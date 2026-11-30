@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
-import { listRelays, putRelay } from '../core/db'
+import { listRelays, putRelay, getProfile } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
 import type { RelayConfig } from '../core/types'
 import { getInstallState, subscribeInstall, doInstall } from '../core/install'
@@ -17,6 +17,21 @@ const updateInfo = ref<UpdateInfo | null>(null)
 const toast = ref('')
 const aboutOpen = ref(false)
 const recoveryInfoOpen = ref(false)
+const myName = ref('')
+const notifyState = ref('')
+
+function refreshNotifyState() {
+  if (typeof Notification === 'undefined') { notifyState.value = '这个浏览器不支持消息提醒'; return }
+  notifyState.value = Notification.permission === 'granted' ? '已开启'
+    : Notification.permission === 'denied' ? '浏览器里已关闭' : '开启后，新消息会提醒你'
+}
+
+async function enableNotify() {
+  // 必须由用户手势触发：浏览器不允许自动申请
+  const ok = await store.requestNotifyPermission()
+  refreshNotifyState()
+  flash(ok ? '消息提醒已开启' : '没拿到提醒权限，可在浏览器设置里打开')
+}
 
 // ---- PWA 安装（事件由 App.vue 全局捕获，这里读取状态） ----
 const canInstall = ref(getInstallState().prompt !== null)
@@ -32,7 +47,7 @@ async function installApp() {
   else if (outcome === 'none') flash('这个浏览器暂时装不了，用下方方法就好')
 }
 
-function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 2500) }
+function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
 
 async function loadRelays() {
   relays.value = await listRelays()
@@ -63,6 +78,8 @@ async function doCheck() {
 
 onMounted(() => {
   loadRelays()
+  refreshNotifyState()
+  getProfile(store.myPub).then(p => { myName.value = p?.displayName || '' }).catch(() => { /* 还没资料 */ })
   const s = getInstallState()
   installed.value = s.installed
   canInstall.value = s.prompt !== null
@@ -83,7 +100,7 @@ onUnmounted(() => { unsubInstall?.() })
       <div class="nc-card nc-u-flex nc-u-gap-4 nc-u-mx-4 nc-u-mt-4 nc-u-cursor" @click="router.push('/profile/edit')">
         <span class="nc-avatar nc-avatar--lg">我</span>
         <div class="nc-u-flex-1">
-          <div class="nc-u-title-lg">{{ store.myPub.slice(0, 8) }}</div>
+          <div class="nc-u-title-lg">{{ myName || '给自己起个名字' }}</div>
           <p class="nc-hint nc-u-hint-flush">点这里，让大家更认识你</p>
         </div>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
@@ -124,6 +141,13 @@ onUnmounted(() => { unsubInstall?.() })
       </div>
 
       <ul class="nc-list nc-u-mt-4">
+        <li class="nc-list-item" @click="enableNotify">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">开启消息提醒</div>
+            <div class="nc-list-item__desc">{{ notifyState }}</div>
+          </div>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+        </li>
         <li class="nc-list-item" @click="recoveryInfoOpen = true">
           <div class="nc-list-item__body"><div class="nc-list-item__title">关于恢复码</div></div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>

@@ -35,6 +35,7 @@ export interface Member {
 export interface Group {
   id: string            // 随机 group_id
   key: string           // base64 群对称密钥（仅本地）
+  keyVersion: number    // 群钥匙版本号，递增防重放
   members: Member[]
   createdAt: number
 }
@@ -80,7 +81,8 @@ export const EVENT_KIND = {
   DM: 1001,
   GROUP: 1002,
   PROFILE: 1003,
-  PUSH_HINT: 1004
+  PUSH_HINT: 1004,
+  BACKUP: 1005
 } as const
 
 export const PROTOCOL_VERSION = '1'

@@ -58,6 +58,10 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   if (ev.kind === EVENT_KIND.DM) {
     const toTag = ev.tags.find(t => t[0] === 'p')?.[1]
     if (toTag !== id.edPubHex) return null
+    // 核心原则「只收通讯录里的人」：陌生人投递一律丢弃。
+    // 群钥匙分发也走 DM，发送者必须是通讯录里的人（拉我进群的人必然在通讯录）。
+    const fromContact = await getContact(ev.pub)
+    if (!fromContact) return null
     contentText = await decryptFrom(id.xSeedHex, ev.content)
     kind = 'dm'; convId = ev.pub
   } else if (ev.kind === EVENT_KIND.GROUP) {
@@ -74,7 +78,7 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   let body: MessageBody
   try { body = jsonToBody(contentText) } catch { return null }
   if (body.type === 'group-key') {
-    await applyGroupKey(body)
+    await applyGroupKey(body, ev.pub, id.edPubHex)
     return null
   }
   // 去重
@@ -91,10 +95,33 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   return msg
 }
 
-async function applyGroupKey(body: MessageBody) {
+// 收到群钥匙：首次加入时建群；更新时校验发送者身份与版本号，防重放。
+async function applyGroupKey(body: MessageBody, fromPub: string, myPubLocal: string) {
   if (!body.groupId || !body.key) return
   const g = await getGroup(body.groupId)
-  if (!g) return // 只接受自己已加入的群的新钥匙
+  if (!g) {
+    // 首次被拉进群：建群记录，邀请人就是发钥匙的人。
+    // 每个用户只对自己的通讯录负责——邀请人必然在我通讯录里（receiveEvent 已校验）。
+    await putGroup({
+      id: body.groupId,
+      key: body.key,
+      keyVersion: body.keyVersion ?? 1,
+      members: [
+        { pubkey: fromPub, invitedBy: fromPub },
+        { pubkey: myPubLocal, invitedBy: fromPub }
+      ],
+      createdAt: Date.now()
+    })
+    return
+  }
+  // 已是群成员：只有「我加入时那位邀请人」或群里的人能换钥匙，且版本号必须递增，防旧钥匙重放。
+  const inviter = g.members.find(m => m.pubkey === myPubLocal)?.invitedBy
+  const senderIsMember = g.members.some(m => m.pubkey === fromPub)
+  if (fromPub !== inviter && !senderIsMember) return
+  const incoming = body.keyVersion ?? 1
+  const current = g.keyVersion ?? 0
+  if (incoming <= current) return // 旧钥匙/重放，忽略
+  g.keyVersion = incoming
   g.key = body.key
   await putGroup(g)
 }
@@ -116,7 +143,7 @@ export async function createGroup(): Promise<string> {
   const id = await getIdentity()
   if (!id) throw new Error('no identity')
   const gid = crypto.randomUUID()
-  await putGroup({ id: gid, key: makeGroupKey(), members: [{ pubkey: id.edPubHex, invitedBy: id.edPubHex }], createdAt: Date.now() })
+  await putGroup({ id: gid, key: makeGroupKey(), keyVersion: 1, members: [{ pubkey: id.edPubHex, invitedBy: id.edPubHex }], createdAt: Date.now() })
   return gid
 }
 
@@ -129,7 +156,7 @@ export async function inviteToGroup(groupId: string, pubkey: string) {
   await putGroup(g)
   // 把当前群钥匙加密发给新成员（否则他解不开群消息）
   if (c.profile?.xpub) {
-    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, text: `【系统】${me.edPubHex.slice(0, 6)} 邀请你加入群聊`, clientId: crypto.randomUUID() }
+    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, keyVersion: 1, text: `【系统】${me.edPubHex.slice(0, 6)} 邀请你加入群聊`, clientId: crypto.randomUUID() }
     const content = await encryptFor(c.profile.xpub, bodyToJson(keyBody))
     const ev = await buildSignedEvent(me.edSeedHex, me.edPubHex, EVENT_KIND.DM, [['p', pubkey], ['v', '1']], content)
     relay.publish(ev)
@@ -144,13 +171,15 @@ export async function kickFromGroup(groupId: string, pubkey: string): Promise<bo
   if (!target || target.invitedBy !== me.edPubHex) return false // 不是我拉的，不能踢
   g.members = g.members.filter(m => m.pubkey !== pubkey)
   g.key = makeGroupKey() // 换钥匙：被踢者旧钥匙失效
+  const nextVer = (g.keyVersion ?? 1) + 1
+  g.keyVersion = nextVer
   await putGroup(g)
   // 给留下的每个成员单独加密分发新钥匙（通过 DM 加密通道）
   for (const m of g.members) {
     if (m.pubkey === me.edPubHex) continue
     const c = await getContact(m.pubkey)
     if (!c?.profile?.xpub) continue
-    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, text: '【系统】群密钥已更新', clientId: crypto.randomUUID() }
+    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, keyVersion: nextVer, text: '【系统】群密钥已更新', clientId: crypto.randomUUID() }
     const content = await encryptFor(c.profile.xpub, bodyToJson(keyBody))
     const ev = await buildSignedEvent(me.edSeedHex, me.edPubHex, EVENT_KIND.DM, [['p', m.pubkey], ['v', '1']], content)
     relay.publish(ev)

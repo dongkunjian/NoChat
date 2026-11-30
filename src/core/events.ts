@@ -10,6 +10,7 @@ export interface MessageBody {
   clientId: string
   groupId?: string   // group-key 分发的群 id
   key?: string       // group-key 分发的新群钥匙
+  keyVersion?: number // 群钥匙版本号，递增防重放
 }
 
 async function sha256Hex(s: string): Promise<string> {

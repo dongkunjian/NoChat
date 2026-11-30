@@ -18,7 +18,7 @@ async function finish() {
   if (!code) { status.value = 'error'; msg.value = '这张邀请没带名片，可能链接不完整'; return }
   try {
     const profile = await parseCard(code)
-    peerName.value = profile.displayName || profile.pubkey.slice(0, 8)
+    peerName.value = profile.displayName || '未命名好友'
     status.value = 'need-name'
   } catch (e) {
     status.value = 'error'

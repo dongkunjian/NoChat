@@ -28,12 +28,12 @@ const EMOJIS = ['😀','😂','🥹','😍','🤔','😎','😭','😡','👍','
 const group = computed(() => store.groupList.find(g => g.id === gid.value))
 const memberCount = computed(() => group.value?.members.length || 0)
 
-function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 2200) }
-function nameOf(c: Contact) { return c.remark || c.profile?.displayName || c.pubkey.slice(0, 8) }
+function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
+function nameOf(c: Contact) { return c.remark || c.profile?.displayName || '未命名好友' }
 function memberName(pub: string) {
   if (pub === store.myPub) return '我'
   const c = store.contactList.find(c => c.pubkey === pub)
-  return c ? nameOf(c) : pub.slice(0, 8)
+  return c ? nameOf(c) : '未命名好友'
 }
 function canKick(pub: string): boolean {
   const m = group.value?.members.find(x => x.pubkey === pub)
@@ -138,11 +138,13 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     </header>
 
     <div ref="listEl" class="nc-chat__messages">
-      <div v-if="!store.messages.length" class="nc-empty">
+      <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
         <div class="nc-empty__icon">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
         </div>
-        还没有消息，说点什么吧
+        <div class="nc-empty__title">群里还没有人说话</div>
+        <p class="nc-empty__desc">把认识的人请进来，这里才热闹得起来。</p>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="showInvite = true">邀请好友入群</button>
       </div>
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
         <span class="nc-avatar nc-avatar--sm">{{ memberName(m.from).slice(0,1) }}</span>

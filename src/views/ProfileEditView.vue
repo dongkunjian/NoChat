@@ -3,7 +3,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
-import { loadImage, cropAvatar, coverBase } from '../core/avatar'
+import { loadImage, cropAvatar, coverSize, type CoverSize } from '../core/avatar'
 
 const store = useAppStore()
 const router = useRouter()
@@ -18,21 +18,23 @@ const toast = ref('')
 const VIEW = 280 // 裁切框屏幕边长 px
 const cropOpen = ref(false)
 const srcImg = ref<HTMLImageElement | null>(null)
-const base = ref(0)      // 图片铺满框时的绘制边长
+const base = ref<CoverSize>({ w: 0, h: 0 }) // 图片等比铺满框时的绘制宽高
 const scale = ref(1)     // 用户缩放倍数（>=1）
 const dx = ref(0)        // 绘制图左上角相对框的偏移
 const dy = ref(0)
 const dragging = ref(false)
 let startX = 0, startY = 0, startDx = 0, startDy = 0
 
-function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 2500) }
+// 当前实际绘制宽高 = 基础宽高 × 缩放，始终保持原图比例
+const dispW = () => base.value.w * scale.value
+const dispH = () => base.value.h * scale.value
+
+function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
 
 function clampOffset() {
   // 限制拖动范围，图片始终盖住裁切框，不留白边
-  const draw = base.value * scale.value
-  const min = VIEW - draw
-  dx.value = Math.min(0, Math.max(min, dx.value))
-  dy.value = Math.min(0, Math.max(min, dy.value))
+  dx.value = Math.min(0, Math.max(VIEW - dispW(), dx.value))
+  dy.value = Math.min(0, Math.max(VIEW - dispH(), dy.value))
 }
 
 async function onAvatar(e: Event) {
@@ -43,10 +45,10 @@ async function onAvatar(e: Event) {
   try {
     const img = await loadImage(file)
     srcImg.value = img
-    base.value = coverBase(img, VIEW)
+    base.value = coverSize(img, VIEW)
     scale.value = 1
-    dx.value = (VIEW - base.value) / 2
-    dy.value = (VIEW - base.value) / 2
+    dx.value = (VIEW - base.value.w) / 2
+    dy.value = (VIEW - base.value.h) / 2
     clampOffset()
     cropOpen.value = true
   } catch { flash('这张图片打不开，换一张试试') }
@@ -78,7 +80,7 @@ function pointerUp() { dragging.value = false }
 
 function confirmCrop() {
   if (!srcImg.value) return
-  avatar.value = cropAvatar(srcImg.value, 256, VIEW, base.value, scale.value, dx.value, dy.value)
+  avatar.value = cropAvatar(srcImg.value, 256, VIEW, dispW(), dispH(), dx.value, dy.value)
   cropOpen.value = false
   flash('头像裁好了')
 }
@@ -160,7 +162,7 @@ onUnmounted(() => window.removeEventListener('pointerup', pointerUp))
         <div class="nc-crop__stage" :style="{ width: VIEW + 'px', height: VIEW + 'px' }"
              @pointerdown="pointerDown" @pointermove="pointerMove">
           <img v-if="srcImg" :src="srcImg.src" alt="裁切预览" draggable="false"
-               :style="{ position:'absolute', left: dx+'px', top: dy+'px', width: base+'px', height: base+'px', transform:`scale(${scale})`, transformOrigin:'top left', userSelect:'none' }" />
+               :style="{ position:'absolute', left: dx+'px', top: dy+'px', width: dispW()+'px', height: dispH()+'px', maxWidth:'none', userSelect:'none' }" />
           <div class="nc-crop__frame"></div>
         </div>
         <div class="nc-crop__zoom">

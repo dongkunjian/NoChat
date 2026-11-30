@@ -56,6 +56,19 @@ export class RelayClient {
     return false
   }
 
+  // 请求历史备份：用一个很早的 since 重新发 REQ，只取发给我的事件（含 BACKUP）。
+  requestBackfill(since: number) {
+    const filters: any[] = [
+      { '#p': [this.myPub], since },
+      { kinds: [1002], since }
+    ]
+    if (this.authors.length) filters.push({ authors: this.authors, kinds: [1003], since })
+    const req = JSON.stringify(['REQ', 'nochat-backfill', ...filters])
+    for (const ws of this.sockets.values()) {
+      if (ws.readyState === WebSocket.OPEN) ws.send(req)
+    }
+  }
+
   private async accept(ev: WireEvent) {
     if (!(await verifyEvent(ev))) return
     this.handlers.forEach(h => h(ev))

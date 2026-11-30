@@ -8,7 +8,7 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.png'],
       manifest: {
         name: 'NoChat 无聊',
         short_name: 'NoChat',
@@ -19,11 +19,11 @@ export default defineConfig({
         start_url: './',
         scope: './',
         icons: [
-          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }
+          { src: 'icon.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // 相对路径，适配 GitHub Pages 子路径部署（/NoChat/）。
         // 用绝对路径 '/index.html' 会错误指向站点根，导致子路径离线导航失效。
         navigateFallback: 'index.html'

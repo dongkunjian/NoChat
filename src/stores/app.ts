@@ -9,6 +9,7 @@ import * as contacts from '../core/contacts'
 import { relay } from '../core/relay'
 import { parseCard, makeMyCard } from '../core/friend'
 import { saveAndPublishProfile } from '../core/identity'
+import { publishBackup, restoreBackupFromRelay } from '../core/backup'
 
 export const useAppStore = defineStore('app', () => {
   const ready = ref(false)
@@ -73,6 +74,7 @@ export const useAppStore = defineStore('app', () => {
     await contacts.addContact(p, remark)
     await refresh()
     configureRelay()
+    publishBackup()
     return p
   }
 
@@ -82,10 +84,25 @@ export const useAppStore = defineStore('app', () => {
     return saveAndPublishProfile(p)
   }
 
-  async function createGroup() { const id = await chat.createGroup(); await refresh(); return id }
-  async function invite(groupId: string, pubkey: string) { await chat.inviteToGroup(groupId, pubkey); await refresh() }
-  async function kick(groupId: string, pubkey: string) { const ok = await chat.kickFromGroup(groupId, pubkey); await refresh(); return ok }
-  async function setRemark(pubkey: string, remark: string) { await contacts.setRemark(pubkey, remark); await refresh() }
+  async function createGroup() { const id = await chat.createGroup(); await refresh(); publishBackup(); return id }
+  async function invite(groupId: string, pubkey: string) { await chat.inviteToGroup(groupId, pubkey); await refresh(); publishBackup() }
+  async function kick(groupId: string, pubkey: string) { const ok = await chat.kickFromGroup(groupId, pubkey); await refresh(); publishBackup(); return ok }
+  async function setRemark(pubkey: string, remark: string) { await contacts.setRemark(pubkey, remark); await refresh(); publishBackup() }
+  async function removeFriend(pubkey: string) { await contacts.removeContact(pubkey); await refresh(); publishBackup() }
+
+  // 恢复流程里调用：从中继取回自备份的通讯录/群。
+  async function restoreBackup() {
+    const res = await restoreBackupFromRelay()
+    if (res) await refresh()
+    return res
+  }
+
+  async function requestNotifyPermission(): Promise<boolean> {
+    if (typeof Notification === 'undefined') return false
+    if (Notification.permission === 'granted') return true
+    if (Notification.permission === 'denied') return false
+    try { return (await Notification.requestPermission()) === 'granted' } catch { return false }
+  }
 
   async function notifyNewMessage() {
     // Web Push 只送提醒不带内容——第一版用 Notification API（页面在前台才有效）
@@ -99,7 +116,8 @@ export const useAppStore = defineStore('app', () => {
   return {
     ready, myPub, recoveryConfirmed, messages, contactList, groupList, activeConv, unread,
     init, refresh, loadMessages, startListening, send, addFriend, myCard,
-    updateProfile, createGroup, invite, kick, setRemark,
+    updateProfile, createGroup, invite, kick, setRemark, removeFriend,
+    requestNotifyPermission, restoreBackup,
     configureRelay
   }
 })

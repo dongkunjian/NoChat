@@ -24,9 +24,13 @@ let timer: number | undefined
 const EMOJIS = ['😀','😂','🥹','😍','🤔','😎','😭','😡','👍','👎','👏','🙏','💪','❤️','✨','🎉','🔥','🌹','☕','🍺','🐶','🐱','🌈','🚀']
 
 const peer = computed(() => store.contactList.find(c => c.pubkey === id.value))
-const title = computed(() => peer.value ? (peer.value.remark || peer.value.profile?.displayName || peer.value.pubkey.slice(0, 8)) : id.value.slice(0, 8))
+const title = computed(() => peer.value
+  ? (peer.value.remark || peer.value.profile?.displayName || '未命名好友')
+  : '未命名好友')
 
-function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 2200) }
+function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
+
+async function sendHello() { draft.value = '你好，在吗？'; await sendText() }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -133,11 +137,14 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     </header>
 
     <div ref="listEl" class="nc-chat__messages">
-      <div v-if="!store.messages.length" class="nc-empty">
+      <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
         <div class="nc-empty__icon">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
         </div>
-        还没有消息，打个招呼吧
+        <div class="nc-empty__title">还没有消息</div>
+        <p class="nc-empty__desc">一句你好，就是聊天的开始。<br/>你们说的话只留在这两台设备上。</p>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="sendHello">打个招呼 👋</button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/add-friend')">去加好友</button>
       </div>
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
         <span class="nc-avatar nc-avatar--sm">

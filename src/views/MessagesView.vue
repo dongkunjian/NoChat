@@ -38,7 +38,7 @@ function summary(id: string): string {
 }
 
 function nameOf(c: Contact): string {
-  return c.remark || c.profile?.displayName || c.pubkey.slice(0, 8)
+  return c.remark || c.profile?.displayName || '未命名好友'
 }
 
 function avatarOf(c: Contact): string { return c.profile?.avatar || '' }

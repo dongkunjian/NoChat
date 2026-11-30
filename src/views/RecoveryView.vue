@@ -9,6 +9,9 @@ const router = useRouter()
 const phrase = ref('')
 const busy = ref(false)
 const error = ref('')
+const toast = ref('')
+
+function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
 
 async function restore() {
   if (phrase.value.trim().split(/\s+/).filter(Boolean).length !== 12) {
@@ -21,7 +24,13 @@ async function restore() {
     await restoreFromPhrase(phrase.value.trim())
     await store.init()
     store.startListening()
-    router.replace('/messages')
+    const backup = await store.restoreBackup()
+    if (backup) {
+      flash(`已找回 ${backup.contacts} 位好友${backup.groups ? `、${backup.groups} 个群` : ''}`)
+      setTimeout(() => router.replace('/messages'), 1400)
+    } else {
+      router.replace('/messages')
+    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '没认出来，请核对恢复码'
   } finally { busy.value = false }
@@ -51,5 +60,6 @@ async function restore() {
         {{ busy ? '正在找回…' : '找回身份' }}
       </button>
     </div>
+    <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>
