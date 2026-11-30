@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  base: './', // 相对路径，适配 GitHub Pages 子路径部署
   plugins: [
     vue(),
     VitePWA({
@@ -15,7 +16,8 @@ export default defineConfig({
         theme_color: '#2E3A8C',
         background_color: '#FFFFFF',
         display: 'standalone',
-        start_url: '/',
+        start_url: './',
+        scope: './',
         icons: [
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }
         ]
