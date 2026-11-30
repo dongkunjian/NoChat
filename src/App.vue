@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
 import { createIdentity } from './core/identity'
 import { setRecoveryConfirmed } from './core/db'
+import { startInstallWatch } from './core/install'
 
 const store = useAppStore()
 const router = useRouter()
@@ -63,14 +64,16 @@ async function enterMain() {
   store.recoveryConfirmed = true
   sessionStorage.removeItem('nochat_pending_phrase')
   showPhrase.value = false
-  // 若是扫码进来（URL 带邀请码），进主界面后直接去完成加好友
+  // 若是扫码进来（URL 带邀请码），进主界面后直接去完成加好友；
+  // 否则新用户第一步就是加好友——不能丢到一个空荡荡的消息页让人无从下手。
   const invite = new URLSearchParams(location.hash.split('?')[1] || '').get('c')
-  router.replace(invite ? `/invite?c=${encodeURIComponent(invite)}` : '/messages')
+  router.replace(invite ? `/invite?c=${encodeURIComponent(invite)}` : '/add-friend')
 }
 
 function goTab(path: string) { router.push(path) }
 
 onMounted(async () => {
+  startInstallWatch()
   try {
     await store.init()
     if (store.myPub && !store.recoveryConfirmed) {
@@ -89,46 +92,85 @@ onMounted(async () => {
 
   <!-- 首次启动引导（恢复流程页面本身独立渲染） -->
   <div v-else-if="!store.myPub && !showRecovery" class="nc-onboard">
-    <div class="nc-onboard__brand">NoChat</div>
-    <div class="nc-onboard__slogan">只和自己认识的人聊天 · 没人能审你、管你</div>
-    <div class="nc-onboard__card">
-      <div style="font-size:22px;font-weight:800;margin-bottom:8px">欢迎使用 NoChat</div>
-      <p class="nc-hint" style="margin:0 0 24px">
-        你的身份会自动生成在本机，不需要手机号、注册或登录。开始后会给你一组<strong>恢复码</strong>，请务必抄好。
+    <div class="nc-onboard__grid"></div>
+
+    <aside class="nc-onboard__aside">
+      <div class="nc-onboard__aside-mark">✦</div>
+      <h1 class="nc-onboard__aside-title">聊点什么，<br/><em>不必向谁解释。</em></h1>
+      <p class="nc-onboard__aside-desc">
+        NoChat 没有主人，也不用谁来批准你。你只和自己认识的人聊天，
+        消息在手机上就锁好，路过的人看不到一个字。
       </p>
-      <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="creating" @click="start">
-        {{ creating ? '正在准备…' : '开始' }}
-      </button>
-      <button class="nc-btn nc-btn--ghost nc-btn--block" style="margin-top:12px" @click="router.push('/recovery')">
-        我有恢复码，恢复身份
-      </button>
-      <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
+      <ul class="nc-onboard__aside-points">
+        <li>不用留手机号，也不用谁来批准你</li>
+        <li>只收通讯录里的人说的话</li>
+        <li>没人能审你、管你、拿走你的关系</li>
+      </ul>
+    </aside>
+
+    <div class="nc-onboard__stage">
+      <div class="nc-onboard__mark">✦</div>
+      <div class="nc-onboard__brand">NoChat</div>
+      <div class="nc-onboard__slogan">无聊一点，自由一点 · 只和自己认识的人聊天</div>
+      <div class="nc-onboard__card">
+        <div class="nc-onboard__title">欢迎来到 NoChat</div>
+        <p class="nc-onboard__intro">
+          你的身份会在本机悄悄生成，不用留手机号，也不用谁来批准你。
+          开始后，我们会给你一组<strong>恢复码</strong>——它是你在这里唯一的凭据，请抄好。
+        </p>
+        <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="creating" @click="start">
+          {{ creating ? '正在为你准备…' : '开始' }}
+        </button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
+          我有恢复码，找回身份
+        </button>
+        <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
+      </div>
     </div>
   </div>
 
   <!-- 强制展示 12 词恢复码（生成这一刻唯一一次） -->
   <div v-else-if="!showRecovery && (showPhrase || needConfirm)" class="nc-onboard">
-    <div class="nc-onboard__brand" style="font-size:24px">抄好你的恢复码</div>
-    <div class="nc-onboard__slogan">这是唯一一次展示，之后不再显示</div>
-    <div class="nc-onboard__card">
-      <div class="nc-warning-box" style="margin-bottom:16px">
-        这是唯一恢复凭据，抄下来，丢了找不回。不要发到微信或任何群聊；换手机时凭它找回身份和通讯录（聊天记录不恢复）。
-      </div>
-      <div class="nc-phrase">
-        <div v-for="(w, i) in phraseWords" :key="i" class="nc-phrase__word">
-          <span class="nc-phrase__no">{{ String(i + 1).padStart(2, '0') }}</span><span>{{ w }}</span>
+    <div class="nc-onboard__grid"></div>
+
+    <aside class="nc-onboard__aside">
+      <div class="nc-onboard__aside-mark">✦</div>
+      <h1 class="nc-onboard__aside-title">这 12 个词，<br/><em>就是你在这里的身份。</em></h1>
+      <p class="nc-onboard__aside-desc">
+        它只出现这一次。抄在纸上、收好，就是给自己留了一条回去的路。
+        换设备时凭它找回身份和通讯录——聊过的字句，只留在当时那台设备上。
+      </p>
+      <ul class="nc-onboard__aside-points">
+        <li>只展示这一次，之后不再显示</li>
+        <li>别发给任何人，也别发到任何群聊</li>
+        <li>丢了它，好友也找不回来</li>
+      </ul>
+    </aside>
+
+    <div class="nc-onboard__stage">
+      <div class="nc-onboard__brand nc-u-title-lg">抄好你的恢复码</div>
+      <div class="nc-onboard__slogan">只展示这一次，收好它，就收好了你的身份</div>
+      <div class="nc-onboard__card">
+        <div class="nc-warning-box nc-u-mb-4">
+          这 12 个词就是你在这里的身份。抄在纸上，别发给任何人，也别发到任何群聊。
+          换设备时凭它找回身份和通讯录；聊天记录只留在当时那台设备上。
         </div>
+        <div class="nc-phrase">
+          <div v-for="(w, i) in phraseWords" :key="i" class="nc-phrase__word">
+            <span class="nc-phrase__no">{{ String(i + 1).padStart(2, '0') }}</span><span>{{ w }}</span>
+          </div>
+        </div>
+        <button class="nc-btn nc-btn--secondary nc-btn--block" @click="copyPhrase">
+          {{ copied ? '已复制，记得收好' : '复制恢复码' }}
+        </button>
+        <label class="nc-check">
+          <input type="checkbox" v-model="confirmed" /> 我已抄好，并放到了安全的地方
+        </label>
+        <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="!confirmed" @click="enterMain">
+          收好了，开始聊天
+        </button>
+        <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
       </div>
-      <button class="nc-btn nc-btn--secondary nc-btn--block" @click="copyPhrase">
-        {{ copied ? '已复制到剪贴板' : '复制恢复码' }}
-      </button>
-      <label class="nc-check">
-        <input type="checkbox" v-model="confirmed" /> 我已抄好并安全保存
-      </label>
-      <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="!confirmed" @click="enterMain">
-        我已抄好，进入
-      </button>
-      <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
     </div>
   </div>
 

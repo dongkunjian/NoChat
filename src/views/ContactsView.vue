@@ -52,14 +52,14 @@ onMounted(() => store.refresh())
       </button>
     </header>
 
-    <div style="padding:12px 16px;border-bottom:1px solid var(--border)">
-      <input v-model="query" class="nc-input" type="search" placeholder="搜索联系人" />
+    <div class="nc-searchbar">
+      <input v-model="query" class="nc-input" type="search" placeholder="在通讯录里找人" />
     </div>
 
     <div class="nc-page__body">
-      <ul class="nc-list" style="margin-bottom:8px">
+      <ul class="nc-list nc-u-mb-3">
         <li class="nc-list-item" @click="router.push('/add-friend')">
-          <span class="nc-avatar" style="background:var(--primary-soft)">
+          <span class="nc-avatar nc-avatar--tint">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
           </span>
           <div class="nc-list-item__body"><div class="nc-list-item__title">新的朋友</div></div>
@@ -67,7 +67,7 @@ onMounted(() => store.refresh())
       </ul>
 
       <div v-if="!filtered.length" class="nc-empty">
-        {{ query ? '没有找到匹配的联系人' : '通讯录还是空的，去添加好友吧' }}
+        {{ query ? '没找到这个人' : '通讯录还是空的，去加个好友吧' }}
       </div>
 
       <template v-else>
