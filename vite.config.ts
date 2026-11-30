@@ -1,0 +1,34 @@
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig({
+  plugins: [
+    vue(),
+    VitePWA({
+      registerType: 'prompt',
+      includeAssets: ['icon.svg'],
+      manifest: {
+        name: 'NoChat 无聊',
+        short_name: 'NoChat',
+        description: '去中心化、无账号、端到端加密的熟人聊天工具',
+        theme_color: '#2E3A8C',
+        background_color: '#FFFFFF',
+        display: 'standalone',
+        start_url: '/',
+        icons: [
+          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }
+        ]
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        navigateFallback: '/index.html'
+      }
+    })
+  ],
+  build: { target: 'es2022' },
+  test: {
+    environment: 'node',
+    setupFiles: ['./src/tests/setup.ts']
+  }
+} as any)

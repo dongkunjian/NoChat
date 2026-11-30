@@ -1,0 +1,79 @@
+// 中继客户端：连接 Nostr 风格 WebSocket 中继，发布/订阅签名事件。
+// 中继只看到密文与路由标签；本客户端负责验签、解密。中继可替换、可多开、断线重连。
+import type { WireEvent, RelayConfig } from './types'
+import { verifyEvent } from './events'
+
+type Handler = (ev: WireEvent) => void
+
+export class RelayClient {
+  private sockets = new Map<string, WebSocket>()
+  private handlers = new Set<Handler>()
+  private myPub = ''
+  private authors: string[] = []
+  private relays: RelayConfig[] = []
+  private since = 0
+
+  configure(myPub: string, relays: RelayConfig[], authors: string[] = []) {
+    this.myPub = myPub
+    this.authors = authors
+    this.relays = relays.filter(r => r.enabled)
+    this.since = Math.floor(Date.now() / 1000) - 60 * 60 * 24 * 7
+  }
+
+  onEvent(h: Handler) { this.handlers.add(h); return () => this.handlers.delete(h) }
+
+  connect() { for (const r of this.relays) this.connectOne(r) }
+
+  private connectOne(r: RelayConfig) {
+    if (this.sockets.has(r.url)) return
+    try {
+      const ws = new WebSocket(r.url)
+      ws.onopen = () => {
+        const filters: any[] = [
+          { '#p': [this.myPub], since: this.since },
+          { kinds: [1002], since: this.since }
+        ]
+        if (this.authors.length) filters.push({ authors: this.authors, kinds: [1003], since: this.since })
+        ws.send(JSON.stringify(['REQ', 'nochat-sub', ...filters]))
+      }
+      ws.onmessage = (m) => {
+        try {
+          const arr = JSON.parse(m.data)
+          if (Array.isArray(arr) && arr[0] === 'EVENT' && arr[2]) this.accept(arr[2] as WireEvent)
+        } catch { /* ignore malformed */ }
+      }
+      ws.onclose = () => {
+        this.sockets.delete(r.url)
+        if (this.relays.some(x => x.url === r.url && x.enabled)) setTimeout(() => this.connectOne(r), 5000)
+      }
+      ws.onerror = () => { /* 单中继失败不影响其他 */ }
+      this.sockets.set(r.url, ws)
+    } catch { /* 中继不可达时跳过 */ }
+  }
+
+  hasConnection(): boolean {
+    for (const ws of this.sockets.values()) if (ws.readyState === WebSocket.OPEN) return true
+    return false
+  }
+
+  private async accept(ev: WireEvent) {
+    if (!(await verifyEvent(ev))) return
+    this.handlers.forEach(h => h(ev))
+  }
+
+  publish(ev: WireEvent): boolean {
+    const msg = JSON.stringify(['EVENT', ev])
+    let sent = false
+    for (const ws of this.sockets.values()) {
+      if (ws.readyState === WebSocket.OPEN) { ws.send(msg); sent = true }
+    }
+    return sent
+  }
+
+  disconnect() {
+    for (const ws of this.sockets.values()) ws.close()
+    this.sockets.clear()
+  }
+}
+
+export const relay = new RelayClient()
