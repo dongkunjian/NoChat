@@ -63,7 +63,9 @@ async function enterMain() {
   store.recoveryConfirmed = true
   sessionStorage.removeItem('nochat_pending_phrase')
   showPhrase.value = false
-  router.replace('/messages')
+  // 若是扫码进来（URL 带邀请码），进主界面后直接去完成加好友
+  const invite = new URLSearchParams(location.hash.split('?')[1] || '').get('c')
+  router.replace(invite ? `/invite?c=${encodeURIComponent(invite)}` : '/messages')
 }
 
 function goTab(path: string) { router.push(path) }

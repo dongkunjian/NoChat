@@ -8,6 +8,7 @@ const routes = [
   { path: '/chat/:id', component: () => import('./views/ChatView.vue') },
   { path: '/group/:id', component: () => import('./views/GroupView.vue') },
   { path: '/add-friend', component: () => import('./views/AddFriendView.vue') },
+  { path: '/invite', component: () => import('./views/InviteView.vue') },
   { path: '/recovery', component: () => import('./views/RecoveryView.vue') },
   { path: '/profile/edit', component: () => import('./views/ProfileEditView.vue') }
 ]

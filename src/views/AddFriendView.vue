@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { makeDynamicCode } from '../core/friend'
+import { inviteUrl } from '../core/config'
+import QRCode from 'qrcode'
 
 const store = useAppStore()
 const router = useRouter()
 const tab = ref<'face' | 'remote'>('face')
 const myName = ref('')
 const myCardJson = ref('')
+const qrDataUrl = ref('')
 const pasteCard = ref('')
 const remark = ref('')
 const toast = ref('')
@@ -21,28 +24,12 @@ function copy(text: string, okMsg: string) {
   navigator.clipboard.writeText(text).then(() => flash(okMsg)).catch(() => flash('复制失败，请手动复制'))
 }
 
-// 装饰性方块图案：真实交换走「复制名片码」，二维码图仅示意
-const qrCells = computed(() => {
-  const cells: boolean[] = []
-  const size = 21
-  const finder = (r: number, c: number) => {
-    const inBox = (br: number, bc: number) => r >= br && r < br + 7 && c >= bc && c < bc + 7
-    if (inBox(0, 0) || inBox(0, 14) || inBox(14, 0)) {
-      const rr = r < 7 ? r : r - 14, cc = c < 7 ? c : c - 14
-      return rr === 0 || rr === 6 || cc === 0 || cc === 6 || (rr >= 2 && rr <= 4 && cc >= 2 && cc <= 4)
-    }
-    return null
-  }
-  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
-    const f = finder(r, c)
-    cells.push(f !== null ? f : ((r * 7 + c * 13 + r * c) % 5 < 2))
-  }
-  return cells
-})
-
 async function loadCard() {
   try {
-    myCardJson.value = JSON.stringify(await store.myCard(myName.value || '我'))
+    const card = JSON.stringify(await store.myCard(myName.value || '我'))
+    myCardJson.value = card
+    // 真二维码：一扫打开 App 并自动加我；含名片码，好友无需念网址
+    qrDataUrl.value = await QRCode.toDataURL(inviteUrl(card), { width: 320, margin: 2, color: { dark: '#2E3A8C', light: '#FFFFFF' } })
   } catch { flash('名片生成失败') }
 }
 
@@ -85,16 +72,14 @@ onMounted(loadCard)
       <!-- 面对面 -->
       <template v-if="tab==='face'">
         <div class="nc-card" style="text-align:center">
-          <div style="font-weight:700;margin-bottom:4px">出示我的二维码</div>
-          <p class="nc-hint" style="margin:0 0 12px">让朋友当面扫你的码；下方「复制名片码」是真正可用的交换方式。</p>
+          <div style="font-weight:700;margin-bottom:4px">扫码加我</div>
+          <p class="nc-hint" style="margin:0 0 12px">让朋友用 NoChat 扫这个码，就能直接打开并加你为好友——不用记网址、不用发链接。</p>
           <input v-model="myName" class="nc-input" placeholder="显示给对方的昵称（可留空）" @change="loadCard" @keyup.enter="loadCard" />
           <div class="nc-qr" style="margin-top:16px">
-            <svg viewBox="0 0 21 21" shape-rendering="crispEdges" aria-label="二维码示意图">
-              <rect width="21" height="21" fill="#fff" />
-              <rect v-for="(on, i) in qrCells" :key="i" :x="i % 21" :y="Math.floor(i / 21)" width="1" height="1" :fill="on ? '#1C1F2A' : '#fff'" />
-            </svg>
+            <img v-if="qrDataUrl" :src="qrDataUrl" alt="加好友二维码" style="width:100%;max-width:240px;height:auto" />
           </div>
-          <button class="nc-btn nc-btn--primary nc-btn--block" style="margin-top:16px" @click="copy(myCardJson, '名片码已复制，发给朋友即可')">复制名片码</button>
+          <button class="nc-btn nc-btn--secondary nc-btn--block" style="margin-top:14px" @click="copy(inviteUrl(myCardJson), '邀请链接已复制')">复制邀请链接</button>
+          <button class="nc-btn nc-btn--primary nc-btn--block" style="margin-top:8px" @click="copy(myCardJson, '名片码已复制，发给朋友即可')">复制名片码</button>
         </div>
 
         <div class="nc-card" style="margin-top:16px">
