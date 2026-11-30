@@ -107,9 +107,9 @@ function voiceLabel(m: Message) { return `${Math.max(1, Math.round((m.media?.dur
 function timeLabel(ts: number) { const d = new Date(ts); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}` }
 
 async function kick(pub: string) {
-  if (!confirm('确定移出该成员？移出后该成员将无法再看群消息。')) return
+  if (!confirm('确定移出这位成员？移出后他将看不到群消息。')) return
   const ok = await store.kick(gid.value, pub)
-  flash(ok ? '已移出成员' : '无法移出该成员')
+  flash(ok ? '已移出' : '没能移出这位成员')
 }
 async function invite(pub: string) {
   try { await store.invite(gid.value, pub); showInvite.value = false; flash('已邀请加入群聊') }
@@ -129,7 +129,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <div style="flex:1;min-width:0;cursor:pointer" @click="showManage = true">
+      <div class="nc-u-clickable-title" @click="showManage = true">
         <div class="nc-header__title">群聊 <span class="nc-header__sub">{{ memberCount }} 位成员</span></div>
       </div>
       <button class="nc-icon-btn" aria-label="群管理" @click="showManage = true">
@@ -138,10 +138,15 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     </header>
 
     <div ref="listEl" class="nc-chat__messages">
-      <div v-if="!store.messages.length" class="nc-empty">还没有消息，说点什么吧</div>
+      <div v-if="!store.messages.length" class="nc-empty">
+        <div class="nc-empty__icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+        </div>
+        还没有消息，说点什么吧
+      </div>
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
-        <span class="nc-avatar" style="width:36px;height:36px;font-size:14px">{{ memberName(m.from).slice(0,1) }}</span>
-        <div style="max-width:70%;min-width:0">
+        <span class="nc-avatar nc-avatar--sm">{{ memberName(m.from).slice(0,1) }}</span>
+        <div class="nc-msg__body">
           <div class="nc-msg__sender">{{ memberName(m.from) }} · {{ timeLabel(m.ts) }}</div>
           <div v-if="m.type === 'text'" class="nc-bubble">{{ m.plaintext }}</div>
           <div v-else-if="m.type === 'emoji'" class="nc-bubble nc-bubble--emoji">{{ m.plaintext }}</div>
@@ -158,19 +163,19 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     </div>
 
     <div class="nc-compose">
-      <div v-if="recording" style="font-size:14px;color:var(--danger);text-align:center">正在录音 {{ recordingSeconds }} 秒 · 再次点击发送</div>
+      <div v-if="recording" class="nc-compose__recording">正在录音 {{ recordingSeconds }} 秒 · 再次点击发送</div>
       <div class="nc-compose__row">
         <button class="nc-icon-btn" aria-label="表情" @click="showEmoji = !showEmoji">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.1 2.1 1.7 3.5 1.7s2.6-.6 3.5-1.7"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>
         </button>
-        <label class="nc-icon-btn" aria-label="图片" style="cursor:pointer">
+        <label class="nc-icon-btn nc-u-cursor" aria-label="图片">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
-          <input type="file" accept="image/*" style="display:none" @change="onImage" />
+          <input type="file" accept="image/*" class="nc-u-hidden" @change="onImage" />
         </label>
-        <button class="nc-icon-btn" aria-label="语音" :style="recording ? 'color:var(--danger)' : ''" @click="toggleRecord">
+        <button class="nc-icon-btn" :class="{ 'nc-u-danger': recording }" aria-label="语音" @click="toggleRecord">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
         </button>
-        <textarea v-model="draft" class="nc-compose__input" rows="1" placeholder="发消息…" @keydown.enter.exact.prevent="sendText" />
+        <textarea v-model="draft" class="nc-compose__input" rows="1" placeholder="说点什么…" @keydown.enter.exact.prevent="sendText" />
         <button class="nc-btn nc-btn--primary nc-btn--sm" :disabled="!draft.trim()" @click="sendText">发送</button>
       </div>
       <div v-if="showEmoji" class="nc-emoji-panel">
@@ -182,16 +187,18 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     <div v-if="showManage" class="nc-overlay" @click.self="showManage = false">
       <div class="nc-sheet">
         <div class="nc-sheet__title">群成员（{{ memberCount }}）</div>
-        <p class="nc-hint" style="margin-top:0">谁拉进来的人，谁负责。只能移出自己邀请的成员；移出后群钥匙会更换。</p>
-        <ul class="nc-list" style="border:1px solid var(--border);border-radius:12px;overflow:hidden">
-          <li v-for="m in group?.members || []" :key="m.pubkey" class="nc-list-item" style="min-height:52px">
-            <span class="nc-avatar" style="width:36px;height:36px;font-size:14px">{{ memberName(m.pubkey).slice(0,1) }}</span>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">谁拉进来的人，谁负责。只能移出自己邀请的成员；移出后群钥匙会更换。</p>
+        <ul class="nc-list nc-list--bordered">
+          <li v-for="m in group?.members || []" :key="m.pubkey" class="nc-list-item nc-list-item--compact">
+            <span class="nc-avatar nc-avatar--sm">{{ memberName(m.pubkey).slice(0,1) }}</span>
             <div class="nc-list-item__body"><div class="nc-list-item__title">{{ memberName(m.pubkey) }}</div></div>
             <button v-if="canKick(m.pubkey)" class="nc-btn nc-btn--danger nc-btn--sm" @click="kick(m.pubkey)">移出</button>
           </li>
         </ul>
-        <button class="nc-btn nc-btn--primary nc-btn--block" style="margin-top:16px" @click="showManage=false;showInvite=true">邀请好友</button>
-        <button class="nc-btn nc-btn--ghost nc-btn--block" style="margin-top:8px" @click="showManage=false">关闭</button>
+        <div class="nc-btn-stack">
+          <button class="nc-btn nc-btn--primary nc-btn--block" @click="showManage=false;showInvite=true">邀请好友</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block" @click="showManage=false">关闭</button>
+        </div>
       </div>
     </div>
 
@@ -202,11 +209,11 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
         <div v-if="!invitable.length" class="nc-empty">通讯录里没有可邀请的好友</div>
         <div class="nc-menu">
           <button v-for="c in invitable" :key="c.pubkey" @click="invite(c.pubkey)">
-            <span class="nc-avatar" style="width:36px;height:36px;font-size:14px">{{ nameOf(c).slice(0,1) }}</span>
+            <span class="nc-avatar nc-avatar--sm">{{ nameOf(c).slice(0,1) }}</span>
             {{ nameOf(c) }}
           </button>
         </div>
-        <button class="nc-btn nc-btn--ghost nc-btn--block" style="margin-top:8px" @click="showInvite=false">取消</button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="showInvite=false">取消</button>
       </div>
     </div>
 

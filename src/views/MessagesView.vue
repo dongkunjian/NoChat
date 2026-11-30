@@ -75,8 +75,17 @@ onMounted(async () => {
     </header>
 
     <div class="nc-page__body">
-      <div v-if="!store.contactList.length && !store.groupList.length" class="nc-empty">
-        还没有会话。点右上角「+」加好友或建群吧。
+      <div v-if="!store.contactList.length && !store.groupList.length" class="nc-empty nc-empty--guide">
+        <div class="nc-empty__icon">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+        </div>
+        <div class="nc-empty__title">还没有人聊天</div>
+        <p class="nc-empty__desc">NoChat 里没有陌生人，也没有搜索。<br/>先把身边的人加进来，就能开始聊了。</p>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
+          去加第一个好友
+        </button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="createGroup">先建个小群看看</button>
       </div>
 
       <template v-else>
@@ -116,11 +125,11 @@ onMounted(async () => {
         <div class="nc-menu">
           <button @click="showMenu = false; pickContact = true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
-            发起单聊（选择联系人）
+            找好友聊两句
           </button>
           <button @click="createGroup">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8v6M14 11h6"/></svg>
-            创建群聊
+            建个小群
           </button>
           <button @click="showMenu = false; router.push('/add-friend')">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
@@ -134,10 +143,10 @@ onMounted(async () => {
     <div v-if="pickContact" class="nc-overlay" @click.self="pickContact = false">
       <div class="nc-sheet">
         <div class="nc-sheet__title">选择联系人</div>
-        <div v-if="!store.contactList.length" class="nc-empty">还没有联系人，先去加好友吧。</div>
+        <div v-if="!store.contactList.length" class="nc-empty">通讯录里还没有人，先去加个好友吧。</div>
         <div class="nc-menu">
           <button v-for="c in store.contactList" :key="c.pubkey" @click="startDM(c.pubkey)">
-            <span class="nc-avatar" style="width:36px;height:36px;font-size:14px">{{ nameOf(c).slice(0, 1) }}</span>
+            <span class="nc-avatar nc-avatar--sm">{{ nameOf(c).slice(0, 1) }}</span>
             {{ nameOf(c) }}
           </button>
         </div>

@@ -12,7 +12,7 @@ const error = ref('')
 
 async function restore() {
   if (phrase.value.trim().split(/\s+/).filter(Boolean).length !== 12) {
-    error.value = '请输入 12 个恢复词，用空格分隔'
+    error.value = '请按顺序输入 12 个恢复词，用空格隔开'
     return
   }
   busy.value = true
@@ -23,7 +23,7 @@ async function restore() {
     store.startListening()
     router.replace('/messages')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '恢复失败，请核对恢复码'
+    error.value = e instanceof Error ? e.message : '没认出来，请核对恢复码'
   } finally { busy.value = false }
 }
 </script>
@@ -34,21 +34,21 @@ async function restore() {
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">恢复身份</span>
+      <span class="nc-header__title">找回身份</span>
     </header>
 
-    <div class="nc-page__body nc-page__scroll" style="padding:24px 16px">
+    <div class="nc-page__body nc-page__scroll nc-u-p-4 nc-u-mt-4">
       <div class="nc-warning-box">
-        请确认：恢复码<strong>只还原身份和通讯录</strong>，<strong>不恢复聊天记录</strong>。聊天记录只存在于当时那台设备上。
+        先说清楚：恢复码<strong>只带回身份和通讯录</strong>，<strong>不带回聊天记录</strong>。聊过的字句，只留在当时那台设备上。
       </div>
-      <div class="nc-field" style="margin-top:24px">
-        <label class="nc-label">12 词恢复码（用空格分隔）</label>
+      <div class="nc-field nc-u-mt-5">
+        <label class="nc-label">12 个恢复词（用空格隔开）</label>
         <textarea v-model="phrase" class="nc-textarea" rows="4" placeholder="例如：ability about above ..."></textarea>
-        <p class="nc-hint">请按顺序输入你当初抄好的 12 个恢复词。</p>
+        <p class="nc-hint">按顺序输入你当初抄好的那 12 个词。</p>
       </div>
       <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
-      <button class="nc-btn nc-btn--primary nc-btn--block" style="margin-top:8px" :disabled="busy" @click="restore">
-        {{ busy ? '正在恢复…' : '恢复' }}
+      <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-2" :disabled="busy" @click="restore">
+        {{ busy ? '正在找回…' : '找回身份' }}
       </button>
     </div>
   </section>

@@ -24,7 +24,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-        navigateFallback: '/index.html'
+        // 相对路径，适配 GitHub Pages 子路径部署（/NoChat/）。
+        // 用绝对路径 '/index.html' 会错误指向站点根，导致子路径离线导航失效。
+        navigateFallback: 'index.html'
       }
     })
   ],
