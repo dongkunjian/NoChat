@@ -1,8 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#2E3A8C"/>
-  <path d="M128 168c0-22 18-40 40-40h176c22 0 40 18 40 40v112c0 22-18 40-40 40H232l-64 56v-56h-8c-18 0-32-14-32-32V168z" fill="none" stroke="#fff" stroke-width="24" stroke-linejoin="round"/>
-  <circle cx="196" cy="224" r="14" fill="#fff"/>
-  <circle cx="256" cy="224" r="14" fill="#fff"/>
-  <circle cx="316" cy="224" r="14" fill="#fff"/>
-  <path d="M96 96l-32-32M416 96l32-32M96 416l-32 32M416 416l32 32" stroke="#8FA0E8" stroke-width="16" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NoChat">
+  <defs>
+    <!-- 左竖：顶部明黄 → 底部橙红 -->
+    <linearGradient id="warm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC32E"/>
+      <stop offset="1" stop-color="#F04A20"/>
+    </linearGradient>
+    <!-- 斜杠：左上深蓝 → 右下亮蓝 -->
+    <linearGradient id="slash" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A5B9E"/>
+      <stop offset="1" stop-color="#20A0E0"/>
+    </linearGradient>
+    <!-- 右竖：顶部亮蓝 → 底部深蓝 -->
+    <linearGradient id="stem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1EA0DE"/>
+      <stop offset="1" stop-color="#0A2E6E"/>
+    </linearGradient>
+    <!-- 气泡底：深蓝 -->
+    <linearGradient id="bubble" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141A4A"/>
+      <stop offset="1" stop-color="#0A0E2C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 圆角方形聊天气泡 + 左下尖角尾巴 -->
+  <path d="M88 68 h296 a52 52 0 0 1 52 52 v224 a52 52 0 0 1 -52 52
+           h-124 l-92 68 v-68 h-80 a52 52 0 0 1 -52 -52 v-224 a52 52 0 0 1 52 -52 z"
+        fill="url(#bubble)"/>
+
+  <!-- 左竖：顶部圆角、底部平 -->
+  <path d="M126 131 a30 30 0 0 1 60 0 v189 h-60 z" fill="url(#warm)"/>
+
+  <!-- 斜杠：宽粗带（忠实参考图，带宽≈竖条宽度） -->
+  <path d="M158 150 L214 150 L386 316 L330 316 Z" fill="url(#slash)"/>
+
+  <!-- 右竖：顶部平、底部半圆往左勾 -->
+  <path d="M326 101 h60 v189 a30 30 0 0 1 -60 0 z" fill="url(#stem)"/>
 </svg>
