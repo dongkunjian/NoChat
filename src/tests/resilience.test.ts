@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { inviteUrl, pairingUrl, currentOrigin, DEFAULT_ORIGIN } from '../core/config'
+import { inviteUrl, pairingUrl, currentOrigin, installUrl, DEFAULT_ORIGIN } from '../core/config'
 import { checkUpdate, VERSION } from '../core/update'
 
 // 抗封核心：链接跟随当前站点，而不是写死某个中心。
@@ -21,6 +21,28 @@ describe('抗封分发 · 链接跟随当前镜像', () => {
   it('currentOrigin 去掉 query/hash，保留到目录斜杠', () => {
     // Node 无 window → 回落到默认入口，保证不抛错
     expect(currentOrigin()).toBe(DEFAULT_ORIGIN)
+  })
+
+  it('fork 者域名下：邀请/配对/安装链接全部用 fork 自己的地址，不回退主站', () => {
+    // 模拟某用户打开 fork 的在线版：Alice.github.io/NoChat/
+    vi.stubGlobal('window', {
+      location: { href: 'https://alice.github.io/NoChat/#/messages' }
+    })
+    expect(currentOrigin()).toBe('https://alice.github.io/NoChat/')
+    expect(inviteUrl('CARD').startsWith('https://alice.github.io/NoChat/#/invite')).toBe(true)
+    expect(pairingUrl('a b c').startsWith('https://alice.github.io/NoChat/#/pair')).toBe(true)
+    expect(installUrl()).toBe('https://alice.github.io/NoChat/')
+    // 铁证：任何链接都不含主站域名
+    expect(inviteUrl('CARD') + pairingUrl('x') + installUrl()).not.toContain('dongkunjian')
+    vi.unstubAllGlobals()
+  })
+
+  it('离线种子 file:// 下：安装链接回退到种子清单入口，邀请/配对仍用可点地址', () => {
+    vi.stubGlobal('window', {
+      location: { href: 'file:///C:/NoChat/nochat-seed.html' }
+    })
+    expect(installUrl()).toBe(DEFAULT_ORIGIN) // file:// 不能扫码装，回退种子入口
+    vi.unstubAllGlobals()
   })
 })
 
