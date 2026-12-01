@@ -32,7 +32,7 @@ html = html.replace(/<link[^>]*rel=["']stylesheet["'][^>]*>/g, '')
 html = html.replace(/<link[^>]*rel=["']manifest["'][^>]*>/g, '')
 
 // manifest 用 data URI 内联（支持的浏览器仍可添加到主屏幕）
-const iconPath = join(seedDir, 'nc-logo-v4.png')
+const iconPath = join(seedDir, 'nc-round-v5.png')
 let manifest = ''
 let inlineIcon = ''
 let logoAssign = ''

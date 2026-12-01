@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       // manifest 换全新文件名：破 Chromium 已装 PWA 对旧 manifest 的缓存，
       // 让系统重新读取图标地址（否则桌面一直显示旧 logo）。
-      manifestFilename: 'nc-manifest-v4.webmanifest',
-      includeAssets: ['nc-logo-v4.png'],
+      manifestFilename: 'nc-manifest-v5.webmanifest',
+      includeAssets: ['nc-round-v5.png', 'nc-maskable-v5.png'],
       manifest: {
         name: 'NoChat 无聊',
         short_name: 'NoChat',
@@ -23,10 +23,12 @@ export default defineConfig({
         display: 'standalone',
         start_url: './',
         scope: './',
-        // 换成带版本号的文件名，强制已安装 PWA 重新抓取图标（修复桌面旧 LOGO）。
-        // v4 用老板修好的无白边 maskable 图；文件名全新，破操作系统图标缓存。
+        // 两个图标分工：any=带圆角（PC 桌面/网页直接显示，好看）；
+        // maskable=铺满方形（手机自适应图标裁圆角时不露白边）。
+        // 文件名全新 v5，破已装 PWA 的图标缓存。
         icons: [
-          { src: 'nc-logo-v4.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          { src: 'nc-round-v5.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'nc-maskable-v5.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
       workbox: {
