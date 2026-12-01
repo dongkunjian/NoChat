@@ -11,7 +11,8 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icon.png'],
+      manifestFilename: 'nc-seed-manifest-v4.webmanifest',
+      includeAssets: ['nc-logo-v4.png'],
       manifest: {
         name: 'NoChat 无聊',
         short_name: 'NoChat',
@@ -21,7 +22,7 @@ export default defineConfig({
         display: 'standalone',
         start_url: './',
         scope: './',
-        icons: [{ src: 'icon.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
+        icons: [{ src: 'nc-logo-v4.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
       },
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: 'index.html' }
     })

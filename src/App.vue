@@ -15,7 +15,7 @@ import ContactsView from './views/ContactsView.vue'
 const store = useAppStore()
 const router = useRouter()
 const route = useRoute()
-const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'icon-v2.png')
+const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-logo-v4.png')
 const myAvatar = ref('')
 
 const booting = ref(true)

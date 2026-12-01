@@ -7,8 +7,13 @@ export default defineConfig({
   plugins: [
     vue(),
     VitePWA({
-      registerType: 'prompt',
-      includeAssets: ['icon-v2.png'],
+      // autoUpdate：新版本 SW 自动激活，老用户下次打开就是新版（不会被旧缓存卡住）。
+      // 安装到桌面的提示仍由应用内 doInstall() 自行控制，不冲突。
+      registerType: 'autoUpdate',
+      // manifest 换全新文件名：破 Chromium 已装 PWA 对旧 manifest 的缓存，
+      // 让系统重新读取图标地址（否则桌面一直显示旧 logo）。
+      manifestFilename: 'nc-manifest-v4.webmanifest',
+      includeAssets: ['nc-logo-v4.png'],
       manifest: {
         name: 'NoChat 无聊',
         short_name: 'NoChat',
@@ -18,9 +23,10 @@ export default defineConfig({
         display: 'standalone',
         start_url: './',
         scope: './',
-        // 换成带版本号的文件名，强制已安装 PWA 重新抓取图标（修复桌面旧 LOGO）
+        // 换成带版本号的文件名，强制已安装 PWA 重新抓取图标（修复桌面旧 LOGO）。
+        // v4 用老板修好的无白边 maskable 图；文件名全新，破操作系统图标缓存。
         icons: [
-          { src: 'icon-v2.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          { src: 'nc-logo-v4.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
         ]
       },
       workbox: {
