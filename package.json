@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "build:seed": "vite build -c vite.config.seed.ts && node scripts/build-seed.mjs",
     "preview": "vite preview",
     "test": "vitest run"
   },

@@ -12,7 +12,7 @@ import ContactsView from './views/ContactsView.vue'
 const store = useAppStore()
 const router = useRouter()
 const route = useRoute()
-const logoSrc = import.meta.env.BASE_URL + 'icon.png'
+const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'icon.png')
 
 const booting = ref(true)
 const creating = ref(false)
@@ -319,7 +319,7 @@ onUnmounted(() => { unsubInstall?.() })
           </span>
           <span class="nc-install-hero__body">
             <strong>{{ installBusy ? '正在安装…' : '安装 NoChat 到桌面' }}</strong>
-            <span>一点就开 · 离线也能用 · 不占应用商店</span>
+            <span>轻点一下就能安装到桌面。</span>
           </span>
           <span class="nc-install-hero__go">{{ installBusy ? '…' : '安装' }}</span>
         </button>
