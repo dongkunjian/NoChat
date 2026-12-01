@@ -69,6 +69,18 @@ export class RelayClient {
     }
   }
 
+  // 按标签一次性查询（如按 NC号找声明）。订阅一小段时间拿回结果后关闭该订阅。
+  queryOnce(filters: any[], subId: string, onEvent: (ev: WireEvent) => void, ttlMs = 8000): () => void {
+    const req = JSON.stringify(['REQ', subId, ...filters])
+    for (const ws of this.sockets.values()) if (ws.readyState === WebSocket.OPEN) ws.send(req)
+    const off = this.onEvent(ev => onEvent(ev))
+    const timer = setTimeout(() => {
+      for (const ws of this.sockets.values()) if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(['CLOSE', subId]))
+      off()
+    }, ttlMs)
+    return () => { clearTimeout(timer); off(); for (const ws of this.sockets.values()) if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(['CLOSE', subId])) }
+  }
+
   private async accept(ev: WireEvent) {
     if (!(await verifyEvent(ev))) return
     this.handlers.forEach(h => h(ev))

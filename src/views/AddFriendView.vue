@@ -2,58 +2,109 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
-import { makeDynamicCode } from '../core/friend'
-import { inviteUrl, APP_ORIGIN } from '../core/config'
+import { inviteUrl } from '../core/config'
 import QRCode from 'qrcode'
 
 const store = useAppStore()
 const router = useRouter()
-const step = ref(1)
 const myName = ref('')
 const myCardJson = ref('')
 const qrDataUrl = ref('')
-const siteQrDataUrl = ref('')
-const pasteCard = ref('')
-const remark = ref('')
+const inviteLink = ref('')
+const peerInput = ref('')
+const greeting = ref('')
+const ncInput = ref('')
+const ncGreeting = ref('')
+const ncBusy = ref(false)
+const ncResult = ref('')
 const toast = ref('')
+const result = ref('')
 const busy = ref(false)
-const dynamicCode = ref(makeDynamicCode())
-const imageFile = ref<File | null>(null)
+let nameTimer: number | undefined
 
 function flash(msg: string) {
   toast.value = msg
   setTimeout(() => { if (toast.value === msg) toast.value = '' }, 3000)
 }
+
 function copy(text: string, okMsg: string) {
   navigator.clipboard.writeText(text).then(() => flash(okMsg)).catch(() => flash('复制没成功，请手动复制'))
 }
 
 async function loadCard() {
   try {
-    const card = JSON.stringify(await store.myCard(myName.value || '我'))
+    const card = JSON.stringify(await store.myCard(myName.value.trim() || '我'))
     myCardJson.value = card
-    qrDataUrl.value = await QRCode.toDataURL(inviteUrl(card), {
+    inviteLink.value = inviteUrl(card)
+    qrDataUrl.value = await QRCode.toDataURL(inviteLink.value, {
       width: 320, margin: 2, color: { dark: '#2E3A8C', light: '#FFFFFF' }
     })
-    siteQrDataUrl.value = await QRCode.toDataURL(APP_ORIGIN, {
-      width: 320, margin: 2, color: { dark: '#2E3A8C', light: '#FFFFFF' }
-    })
-  } catch { flash('名片没做好，请重试') }
+  } catch { flash('这张码没做好，请重试') }
 }
 
-async function add() {
-  if (!pasteCard.value.trim()) { flash('请先粘贴对方名片码'); return }
+function onNameInput() {
+  if (nameTimer) clearTimeout(nameTimer)
+  nameTimer = window.setTimeout(() => { void loadCard() }, 300)
+}
+
+// 完整链接里取 c= 里的名片码；不是链接就按裸名片码处理
+function extractCardJson(input: string): string {
+  const text = input.trim()
+  if (/^(https?:\/\/|#)/i.test(text) || text.includes('?c=')) {
+    const q = text.indexOf('?')
+    if (q < 0) throw new Error('no-card')
+    const code = new URLSearchParams(text.slice(q + 1).split('#')[0]).get('c')
+    if (!code) throw new Error('no-card')
+    return code
+  }
+  return text
+}
+
+// 先做基本结构校验，签名验真交给 store.sendFriendRequest
+function checkCardShape(json: string) {
+  const card = JSON.parse(json) as { p?: { pubkey?: string; xpub?: string } }
+  if (!card?.p?.pubkey || !card.p.xpub) throw new Error('bad-card')
+}
+
+async function send() {
+  if (!peerInput.value.trim()) { flash('请先粘贴对方的邀请链接或名片码'); return }
+  result.value = ''
+  ncResult.value = ''
+  let code: string
+  try {
+    code = extractCardJson(peerInput.value)
+    checkCardShape(code)
+  } catch {
+    flash('这张邀请链接或名片码看不懂，请核对后再试')
+    return
+  }
   busy.value = true
   try {
-    await store.addFriend(pasteCard.value.trim(), remark.value.trim())
-    flash('加上啦')
-    setTimeout(() => router.push('/contacts'), 800)
+    const peer = await store.sendFriendRequest(code, greeting.value.trim())
+    result.value = peer.displayName
+      ? `请求已发出，等 ${peer.displayName} 通过`
+      : '请求已发出，等对方通过'
+    flash('请求已发出，等对方通过')
   } catch {
-    flash('这张名片码看不懂，请核对后再试')
+    flash('请求没发出去，请稍后再试')
   } finally { busy.value = false }
 }
 
-function refreshCode() { dynamicCode.value = makeDynamicCode() }
+async function sendByNC() {
+  if (!ncInput.value.trim()) { flash('请输入对方的 NC号'); return }
+  result.value = ''
+  ncResult.value = ''
+  ncBusy.value = true
+  try {
+    await store.addByNCNumber(ncInput.value.trim(), ncGreeting.value.trim())
+    ncResult.value = '请求已发出，等对方通过'
+    flash('请求已发出，等对方通过')
+  } catch (e) {
+    ncResult.value = ''
+    const msg = e instanceof Error ? e.message : ''
+    flash(msg.includes('没找到') ? '没找到这个 NC号' : '网络没连上，稍后再试')
+  } finally { ncBusy.value = false }
+}
 
 onMounted(loadCard)
 </script>
@@ -67,96 +118,55 @@ onMounted(loadCard)
       <span class="nc-header__title">加好友</span>
     </header>
 
-    <!-- 三步指示：一次只做一件事 -->
-    <div class="nc-steps">
-      <div class="nc-step" :class="{ 'nc-step--active': step === 1, 'nc-step--done': step > 1 }">
-        <span class="nc-step__dot">{{ step > 1 ? '✓' : '1' }}</span><span>让朋友装上</span>
-      </div>
-      <div class="nc-step__bar" :class="{ 'nc-step__bar--done': step > 1 }"></div>
-      <div class="nc-step" :class="{ 'nc-step--active': step === 2, 'nc-step--done': step > 2 }">
-        <span class="nc-step__dot">{{ step > 2 ? '✓' : '2' }}</span><span>让朋友加你</span>
-      </div>
-      <div class="nc-step__bar" :class="{ 'nc-step__bar--done': step > 2 }"></div>
-      <div class="nc-step" :class="{ 'nc-step--active': step === 3 }">
-        <span class="nc-step__dot">3</span><span>加朋友</span>
-      </div>
-    </div>
-
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
-      <!-- 步骤 1 -->
-      <template v-if="step === 1">
-        <div class="nc-card nc-u-center">
-          <div class="nc-card__title">让朋友装上 NoChat</div>
-          <p class="nc-hint nc-u-hint-flush nc-u-mb-3">还没用过的朋友，用手机相机扫这个码就能进站，不用手打网址。</p>
-          <div class="nc-qr">
-            <img v-if="siteQrDataUrl" :src="siteQrDataUrl" alt="NoChat 网站二维码" />
-          </div>
-          <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" @click="copy(APP_ORIGIN, '网址已复制')">复制网址</button>
+      <h2 class="nc-add__section-title">我的邀请码</h2>
+      <div class="nc-card nc-u-center">
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">把这个码给别人，谁扫都能请求加你；你可以通过，也可以不通过。</p>
+        <input v-model="myName" class="nc-input" placeholder="显示给对方的昵称（可留空）"
+          @input="onNameInput" @change="loadCard" @keyup.enter="loadCard" />
+        <div class="nc-qr nc-u-mt-4">
+          <img v-if="qrDataUrl" :src="qrDataUrl" alt="我的邀请二维码" />
         </div>
-        <div class="nc-step-actions nc-u-mt-4">
-          <button class="nc-btn nc-btn--primary nc-btn--block" @click="step = 2">下一步：让朋友加你</button>
-        </div>
-      </template>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4"
+          :disabled="!inviteLink" @click="copy(inviteLink, '邀请链接已复制')">复制我的邀请链接</button>
+      </div>
 
-      <!-- 步骤 2 -->
-      <template v-else-if="step === 2">
-        <div class="nc-card nc-u-center">
-          <div class="nc-card__title">让朋友加你</div>
-          <p class="nc-hint nc-u-hint-flush nc-u-mb-3">填好显示给对方的名字，让朋友扫这张码或打开邀请链接。<strong>他那边就有你了；你还要把他发来的名片码贴到步骤 3，两边都在通讯录里才能聊天。</strong></p>
-          <input v-model="myName" class="nc-input" placeholder="显示给对方的昵称（可留空）" @change="loadCard" @keyup.enter="loadCard" />
-          <div class="nc-qr nc-u-mt-4">
-            <img v-if="qrDataUrl" :src="qrDataUrl" alt="加我二维码" />
-          </div>
-          <div class="nc-btn-stack">
-            <button class="nc-btn nc-btn--secondary nc-btn--block" @click="copy(inviteUrl(myCardJson), '邀请链接已复制')">复制邀请链接</button>
-            <button class="nc-btn nc-btn--ghost nc-btn--block" @click="copy(myCardJson, '名片码已复制，发给朋友就好')">复制名片码</button>
-          </div>
+      <h2 class="nc-add__section-title nc-u-mt-5">加别人</h2>
+      <div class="nc-card">
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">粘贴对方发来的邀请链接或名片码，发一条好友请求给他。</p>
+        <div class="nc-field">
+          <label class="nc-label">对方的邀请链接或名片码</label>
+          <textarea v-model="peerInput" class="nc-textarea" placeholder="粘贴链接（#/invite?c=…）或名片码"></textarea>
         </div>
-        <div class="nc-step-actions nc-u-mt-4">
-          <button class="nc-btn nc-btn--ghost" @click="step = 1">上一步</button>
-          <button class="nc-btn nc-btn--primary" @click="step = 3">下一步：加朋友</button>
+        <div class="nc-field">
+          <label class="nc-label">我是谁（可选，对方会看到）</label>
+          <input v-model="greeting" class="nc-input" placeholder="例如：我是小张" maxlength="60" />
         </div>
-      </template>
+        <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="busy" @click="send">
+          {{ busy ? '正在发送…' : '发送请求' }}
+        </button>
+        <p v-if="result" class="nc-hint nc-u-success">{{ result }}</p>
+        <p class="nc-hint nc-add__safe">恢复码任何时候都不要告诉别人。</p>
+      </div>
 
-      <!-- 步骤 3 -->
-      <template v-else>
-        <div class="nc-card">
-          <div class="nc-card__title">加朋友（互加的另一半）</div>
-          <p class="nc-hint nc-u-hint-flush nc-u-mb-3">朋友那边已经有你了；把他的名片码贴进来，你这边才会有他。两边都在通讯录里，才能聊天。</p>
-          <div class="nc-warning-box nc-u-mb-4">
-            <strong>恢复词任何时候都不要告诉别人。</strong>
-            远程只念下面这 6 位动态码做当面核对；名片通过任何渠道发来，粘贴到下面就好。
-          </div>
-          <div class="nc-u-code-label">当面核对用的动态码</div>
-          <div class="nc-u-code">{{ dynamicCode }}</div>
-          <button class="nc-btn nc-btn--sm nc-btn--ghost" @click="refreshCode">换一个</button>
-          <p class="nc-hint">见不到面时，通个电话只念这 6 位码，确认是本人。</p>
-
-          <div class="nc-field nc-u-mt-4">
-            <label class="nc-label">名片图片（可选，图片内容请当面核对）</label>
-            <label class="nc-btn nc-btn--secondary nc-btn--block nc-u-cursor">
-              从相册选图片
-              <input type="file" accept="image/*" class="nc-u-hidden"
-                @change="imageFile = ($event.target as HTMLInputElement).files?.[0] || null" />
-            </label>
-            <p v-if="imageFile" class="nc-u-file">已选：{{ imageFile.name }}。真正添加请粘贴对方名片码。</p>
-          </div>
-          <div class="nc-field">
-            <label class="nc-label">对方名片码</label>
-            <textarea v-model="pasteCard" class="nc-textarea" placeholder="粘贴对方发来的名片码"></textarea>
-          </div>
-          <div class="nc-field">
-            <label class="nc-label">备注（只存在你自己手机上，可留空）</label>
-            <input v-model="remark" class="nc-input" placeholder="例如：小张" />
-          </div>
-          <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="busy" @click="add">
-            {{ busy ? '正在添加…' : '添加好友' }}
-          </button>
+      <h2 class="nc-add__section-title nc-u-mt-5">用 NC号加人</h2>
+      <div class="nc-card">
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">知道对方的 NC号，也可以直接发请求；通不通过还是他说了算。</p>
+        <div class="nc-field">
+          <label class="nc-label">对方的 NC号</label>
+          <input v-model="ncInput" class="nc-input" placeholder="例如：XIAOWANG7K3M" maxlength="32"
+            @keyup.enter="sendByNC" />
         </div>
-        <div class="nc-step-actions nc-u-mt-4">
-          <button class="nc-btn nc-btn--ghost" @click="step = 2">上一步</button>
+        <div class="nc-field">
+          <label class="nc-label">我是谁（可选，对方会看到）</label>
+          <input v-model="ncGreeting" class="nc-input" placeholder="例如：我是小张" maxlength="60" />
         </div>
-      </template>
+        <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="ncBusy" @click="sendByNC">
+          {{ ncBusy ? '正在查找…' : '发送好友请求' }}
+        </button>
+        <p v-if="ncResult" class="nc-hint nc-u-success">{{ ncResult }}</p>
+        <p class="nc-hint nc-add__safe">找不到这个号，或网络没连上，都会提示你。</p>
+      </div>
     </div>
 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>

@@ -6,3 +6,10 @@ export const APP_ORIGIN = 'https://dongkunjian.github.io/NoChat/'
 export function inviteUrl(cardJson: string): string {
   return `${APP_ORIGIN}#/invite?c=${encodeURIComponent(cardJson)}`
 }
+
+// 跨设备配对链接：把恢复码装进 URL 片段（# 后面，不会发给任何服务器）。
+// 还带上控制公钥：手机扫后能确认这是同一台号，随后 generate 自己的控制私钥来接管。
+// 只给你自己的设备扫——谁拿到这个码，谁就是「你」。
+export function pairingUrl(phrase: string, controlPub = ''): string {
+  return `${APP_ORIGIN}#/pair?p=${encodeURIComponent(phrase)}${controlPub ? `&k=${encodeURIComponent(controlPub)}` : ''}`
+}

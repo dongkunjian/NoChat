@@ -41,13 +41,14 @@ export interface Group {
 }
 
 export type MessageStatus = 'sending' | 'sent' | 'failed'
-export type MessageType = 'text' | 'voice' | 'image' | 'emoji'
+export type MessageType = 'text' | 'voice' | 'image' | 'emoji' | 'file'
 
 // 媒体载荷（图片/语音在发送前加密，明文仅本地留存用于展示）
 export interface MediaPayload {
   mime: string
   dataUrl: string     // 本地明文 dataURL（仅本机存储展示）
   durationMs?: number // 语音时长
+  fileName?: string   // 文件名（文件传输助手）
   cipher?: string     // 加密后的 dataURL（走中继传输）
 }
 
@@ -82,8 +83,33 @@ export const EVENT_KIND = {
   GROUP: 1002,
   PROFILE: 1003,
   PUSH_HINT: 1004,
-  BACKUP: 1005
+  BACKUP: 1005,
+  FRIEND_REQUEST: 1006,  // 扫码=拨号：请求加好友，content 加密给对方
+  FRIEND_ACCEPT: 1007,   // 通过=接听：同意后互进通讯录，content 加密给请求方
+  DEVICE_ANNOUNCE: 1008, // 设备上线广播：让主设备(手机)看到配过对的设备
+  DEVICE_REVOKE: 1009,   // 主设备撤销某设备：目标设备收到后自锁，需重新配对
+  DEVICE_GRANT: 1010,    // 主设备扫码登录码后重新授权：目标设备解锁
+  DEVICE_ROTATE: 1011,   // 控制权转移给手机：副设备删掉本地控制私钥
+  NC_CLAIM: 1012,        // NC号声明：签名公布「这个号 -> 我的名片」，供别人按号加我
+  SELF_NOTE: 1013,       // 文件传输助手：发给我自己的加密消息/文件/图片，跨设备同步
+  DIRECT_SIGNAL: 1014    // 同一 WiFi 直连：交换 WebRTC 连接信息（加密给自己的设备），文件走点对点不经中继
 } as const
+
+// 一台已配对的设备（手机用来管理）
+export interface DeviceInfo {
+  id: string            // 设备唯一标识（配对时生成，写进双方）
+  type: 'phone' | 'tablet' | 'desktop'
+  name: string          // 友好名称，如「我的手机」
+  ts: number            // 最近一次上线时间
+}
+
+// 收到的好友请求（收件箱，临时状态，不进恢复码）
+export interface FriendRequest {
+  pub: string        // 请求方身份公钥
+  card: Profile      // 请求方签名名片（已验签）
+  greeting: string   // 请求方留的一句话，如「我是小王」
+  ts: number
+}
 
 export const PROTOCOL_VERSION = '1'
 

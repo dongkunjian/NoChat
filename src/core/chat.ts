@@ -5,6 +5,27 @@ import { buildSignedEvent, bodyToJson, jsonToBody, profileCanonical, type Messag
 import { EVENT_KIND, type Message, type WireEvent, type Member } from './types'
 import { relay } from './relay'
 
+// ---------- 文件传输助手：发给自己（跨设备） ----------
+export const SELF_CONV = 'self'
+export async function sendSelfNote(body: Omit<MessageBody, 'v' | 'clientId'>): Promise<Message> {
+  const id = await getIdentity()
+  if (!id) throw new Error('no identity')
+  const full: MessageBody = { ...body, v: '1', clientId: crypto.randomUUID() }
+  const content = await encryptFor(id.xPubHex, bodyToJson(full)) // 用我自己的加密公钥——只有我的设备能解开
+  const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.SELF_NOTE,
+    [['p', id.edPubHex], ['v', '1']], content)
+  const msg: Message = {
+    id: ev.id, convId: SELF_CONV, kind: 'dm', from: id.edPubHex, to: id.edPubHex,
+    type: full.type as Message['type'], plaintext: full.text || '',
+    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
+    ciphertext: content, ts: ev.created_at * 1000, status: 'sending'
+  }
+  await putMessage(msg)
+  const sent = relay.publish(ev)
+  msg.status = sent ? 'sent' : 'failed'; await putMessage(msg)
+  return msg
+}
+
 // ---------- 发送单聊 ----------
 export async function sendDM(toPub: string, body: Omit<MessageBody, 'v' | 'clientId'>): Promise<Message> {
   const id = await getIdentity()
@@ -17,7 +38,7 @@ export async function sendDM(toPub: string, body: Omit<MessageBody, 'v' | 'clien
   const msg: Message = {
     id: ev.id, convId: toPub, kind: 'dm', from: id.edPubHex, to: toPub,
     type: full.type as Message['type'], plaintext: full.text || '',
-    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, cipher: content } : undefined,
+    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
     ciphertext: content, ts: ev.created_at * 1000, status: 'sending'
   }
   await putMessage(msg)
@@ -38,7 +59,7 @@ export async function sendGroup(groupId: string, body: Omit<MessageBody, 'v' | '
   const msg: Message = {
     id: ev.id, convId: groupId, kind: 'group', from: id.edPubHex, groupId,
     type: full.type as Message['type'], plaintext: full.text || '',
-    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, cipher: content } : undefined,
+    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
     ciphertext: content, ts: ev.created_at * 1000, status: 'sending'
   }
   await putMessage(msg)
@@ -50,7 +71,30 @@ export async function sendGroup(groupId: string, body: Omit<MessageBody, 'v' | '
 // ---------- 接收事件 ----------
 export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   const id = await getIdentity()
-  if (!id || ev.pub === id.edPubHex) return null
+  if (!id) return null
+
+  // 文件传输助手：发给我自己的消息。签名者必须是我本人；用自己的加密私钥解开。
+  if (ev.kind === EVENT_KIND.SELF_NOTE) {
+    const toTag = ev.tags.find(t => t[0] === 'p')?.[1]
+    if (ev.pub !== id.edPubHex || toTag !== id.edPubHex) return null // 别人伪造的「我的笔记」丢弃
+    let contentText: string
+    try { contentText = await decryptFrom(id.xSeedHex, ev.content) } catch { return null }
+    let body: MessageBody
+    try { body = jsonToBody(contentText) } catch { return null }
+    const existing = await listMessages(SELF_CONV)
+    // 去重：事件 id 或同一密文命中，都是本机已存过的
+    if (existing.some(m => m.id === ev.id || m.ciphertext === ev.content)) return null
+    const msg: Message = {
+      id: ev.id, convId: SELF_CONV, kind: 'dm', from: id.edPubHex, to: id.edPubHex,
+      type: body.type as Message['type'], plaintext: body.text || '',
+      media: body.media ? { mime: body.media.mime, dataUrl: body.media.dataUrl, durationMs: body.media.durationMs, fileName: body.media.fileName, cipher: ev.content } : undefined,
+      ciphertext: ev.content, ts: ev.created_at * 1000, status: 'sent'
+    }
+    await putMessage(msg)
+    return msg
+  }
+
+  if (ev.pub === id.edPubHex) return null
   let contentText: string
   let kind: 'dm' | 'group'
   let convId: string
@@ -88,7 +132,7 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   const msg: Message = {
     id: ev.id, convId, kind, from: ev.pub,
     type: body.type, plaintext: body.text || '',
-    media: body.media ? { mime: body.media.mime, dataUrl: body.media.dataUrl, durationMs: body.media.durationMs, cipher: ev.content } : undefined,
+    media: body.media ? { mime: body.media.mime, dataUrl: body.media.dataUrl, durationMs: body.media.durationMs, fileName: body.media.fileName, cipher: ev.content } : undefined,
     ciphertext: ev.content, ts: ev.created_at * 1000, status: 'sent'
   }
   await putMessage(msg)

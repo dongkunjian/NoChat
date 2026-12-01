@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { listRelays, putRelay, getProfile } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
-import type { RelayConfig } from '../core/types'
+import type { RelayConfig, DeviceInfo } from '../core/types'
 import { getInstallState, subscribeInstall, doInstall } from '../core/install'
+import { getIdentity } from '../core/db'
+import { fromHex } from '../core/crypto'
+import { bytesToPhrase } from '../core/mnemonic'
+import { pairingUrl } from '../core/config'
+import { makeNCNumber } from '../core/nc-number'
+import QRCode from 'qrcode'
 
 const store = useAppStore()
 const router = useRouter()
@@ -19,6 +25,95 @@ const aboutOpen = ref(false)
 const recoveryInfoOpen = ref(false)
 const myName = ref('')
 const notifyState = ref('')
+const pairOpen = ref(false)
+const pairQr = ref('')
+const pairError = ref('')
+const pairBusy = ref(false)
+const devicesOpen = ref(false)
+const confirmDeviceId = ref('')
+const revokeBusy = ref(false)
+const faceBusy = ref(false)
+const ncName = ref('')
+const ncPreview = ref('')
+const ncBusy = ref(false)
+const displayNC = computed(() => store.myNC || ncPreview.value)
+
+function onNCNameInput() {
+  if (!store.myNC && store.myPub) ncPreview.value = makeNCNumber(ncName.value.trim() || '我', store.myPub)
+}
+
+async function setMyNC() {
+  const name = ncName.value.trim()
+  if (!/^[A-Za-z0-9]{2,16}$/.test(name)) { flash('名字请用 2-16 位字母或数字'); return }
+  ncBusy.value = true
+  try {
+    const number = await store.setNCNumber(name)
+    ncPreview.value = number
+    flash('我的 NC号已设置')
+  } catch {
+    flash('没能公布出去，网络没连上，稍后再试')
+  } finally { ncBusy.value = false }
+}
+
+async function copyNC() {
+  if (!displayNC.value) return
+  try { await navigator.clipboard.writeText(displayNC.value); flash('NC号已复制') }
+  catch { flash('复制没成功，请手动复制') }
+}
+
+async function openDevices() {
+  devicesOpen.value = true
+  confirmDeviceId.value = ''
+  await store.refresh()
+}
+
+async function doRevoke(d: DeviceInfo) {
+  if (confirmDeviceId.value !== d.id) { confirmDeviceId.value = d.id; return }
+  revokeBusy.value = true
+  try {
+    const ok = await store.revokeDevice(d.id)
+    if (ok) { flash('已把这台设备移出'); confirmDeviceId.value = '' }
+    else flash('没能把设备移出，稍后再试')
+  } finally { revokeBusy.value = false }
+}
+
+async function toggleFace(e: Event) {
+  const on = (e.target as HTMLInputElement).checked
+  faceBusy.value = true
+  try {
+    if (on) {
+      const ok = await store.enableFace()
+      flash(ok ? '刷脸进入已开启' : '没能用上刷脸，稍后再试')
+    } else {
+      store.disableFace()
+      flash('刷脸进入已关闭')
+    }
+  } finally { faceBusy.value = false }
+}
+
+function deviceTime(ts: number) {
+  const d = new Date(ts)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+async function openPair() {
+  pairOpen.value = true
+  pairQr.value = ''
+  pairError.value = ''
+  pairBusy.value = true
+  try {
+    const id = await getIdentity()
+    if (!id?.seedHex) throw new Error('no local identity')
+    const phrase = bytesToPhrase(fromHex(id.seedHex))
+    const controlPub = await store.myControlPub()
+    pairQr.value = await QRCode.toDataURL(pairingUrl(phrase, controlPub), {
+      width: 320, margin: 2, color: { dark: '#2E3A8C', light: '#FFFFFF' }
+    })
+  } catch {
+    pairError.value = '没能从本机取出恢复码。请用你当初抄好的那组词，在「我有恢复码」页手动恢复。'
+  } finally { pairBusy.value = false }
+}
 
 function refreshNotifyState() {
   if (typeof Notification === 'undefined') { notifyState.value = '这个浏览器不支持消息提醒'; return }
@@ -79,7 +174,13 @@ async function doCheck() {
 onMounted(() => {
   loadRelays()
   refreshNotifyState()
-  getProfile(store.myPub).then(p => { myName.value = p?.displayName || '' }).catch(() => { /* 还没资料 */ })
+  getProfile(store.myPub).then(p => {
+    myName.value = p?.displayName || ''
+    if (!store.myNC && !ncPreview.value && store.myPub) {
+      ncName.value = myName.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 16) || 'ME'
+      onNCNameInput()
+    }
+  }).catch(() => { /* 还没资料 */ })
   const s = getInstallState()
   installed.value = s.installed
   canInstall.value = s.prompt !== null
@@ -104,6 +205,22 @@ onUnmounted(() => { unsubInstall?.() })
           <p class="nc-hint nc-u-hint-flush">点这里，让大家更认识你</p>
         </div>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+      </div>
+
+      <!-- 我的 NC号 -->
+      <div class="nc-card nc-u-mx-4 nc-u-mt-4">
+        <h2 class="nc-add__section-title">我的 NC号</h2>
+        <div v-if="displayNC" class="nc-nc-number">{{ displayNC }}</div>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">把这个号告诉别人，他们就能请求加你；通不通过你说了算。</p>
+        <div class="nc-field">
+          <label class="nc-label">给自己定个名字（2-16 位字母或数字）</label>
+          <input v-model="ncName" class="nc-input" placeholder="例如：XIAOWANG" maxlength="16" @input="onNCNameInput" />
+        </div>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-3" :disabled="ncBusy" @click="setMyNC">
+          {{ ncBusy ? '正在公布…' : '设置我的号' }}
+        </button>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" :disabled="!displayNC" @click="copyNC">复制我的号</button>
+        <p class="nc-hint nc-add__safe">后缀跟着你的身份走，别人改不了；只有你能决定谁加上你。</p>
       </div>
 
       <!-- 安装到桌面 -->
@@ -147,6 +264,30 @@ onUnmounted(() => { unsubInstall?.() })
             <div class="nc-list-item__desc">{{ notifyState }}</div>
           </div>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+        </li>
+        <li v-if="store.isMain" class="nc-list-item" @click="openDevices">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">管理我的设备</div>
+            <div class="nc-list-item__desc">看看哪些设备在用，随时移出</div>
+          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </li>
+        <li v-if="store.faceAvailable" class="nc-list-item nc-list-item--switch">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">刷脸进入</div>
+            <div class="nc-list-item__desc">脸只负责打开这台设备，不参与你的号；换设备靠手机配对或恢复码。</div>
+          </div>
+          <label class="nc-switch" @click.stop>
+            <input type="checkbox" :checked="store.faceEnabled" :disabled="faceBusy" @change="toggleFace" />
+            <span class="nc-switch__track"></span>
+          </label>
+        </li>
+        <li class="nc-list-item" @click="openPair">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">在别的设备上继续用</div>
+            <div class="nc-list-item__desc">点一下出二维码，扫一下就把身份和通讯录带过去</div>
+          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
         <li class="nc-list-item" @click="recoveryInfoOpen = true">
           <div class="nc-list-item__body"><div class="nc-list-item__title">关于恢复码</div></div>
@@ -195,6 +336,52 @@ onUnmounted(() => { unsubInstall?.() })
             <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" @click="addRelay">添加</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- 跨设备配对二维码 -->
+    <div v-if="pairOpen" class="nc-overlay" @click.self="pairOpen = false">
+      <div class="nc-sheet nc-u-center">
+        <div class="nc-sheet__title">在新设备上继续用这个身份</div>
+        <div class="nc-warning-box nc-u-mb-4">
+          这个码等于你的身份，只给你自己的设备扫，别给别人看。
+        </div>
+        <div v-if="pairBusy" class="nc-hint">正在把恢复码做成二维码…</div>
+        <div v-else-if="pairQr" class="nc-qr">
+          <img :src="pairQr" alt="跨设备配对二维码" />
+        </div>
+        <p v-else-if="pairError" class="nc-hint nc-warn">{{ pairError }}</p>
+        <p v-if="pairQr" class="nc-hint">新设备用相机扫这张码，身份和通讯录会自动带过去；聊天记录不会带回。</p>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="pairOpen = false">知道了</button>
+      </div>
+    </div>
+
+    <!-- 设备管理（仅主设备可见） -->
+    <div v-if="devicesOpen" class="nc-overlay" @click.self="devicesOpen = false">
+      <div class="nc-sheet">
+        <div class="nc-sheet__title">管理我的设备</div>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">这些都是用同一份身份在你自己设备上打开的。不认识的，直接移出。</p>
+        <div v-if="!store.devices.length" class="nc-empty nc-empty--guide">
+          <div class="nc-empty__title">还没有别的设备</div>
+          <p class="nc-empty__desc">用「在别的设备上继续用」添加。</p>
+        </div>
+        <div v-for="d in store.devices" :key="d.id" class="nc-device">
+          <span class="nc-device__icon">
+            <svg v-if="d.type === 'phone'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+            <svg v-else-if="d.type === 'tablet'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M11 18h2"/></svg>
+            <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          </span>
+          <div class="nc-device__body">
+            <div class="nc-device__name">{{ d.name }}</div>
+            <div class="nc-device__time">最近上线 {{ deviceTime(d.ts) }}</div>
+          </div>
+          <template v-if="confirmDeviceId === d.id">
+            <button class="nc-btn nc-btn--sm nc-btn--danger" :disabled="revokeBusy" @click="doRevoke(d)">确认移出</button>
+            <button class="nc-btn nc-btn--sm nc-btn--ghost" @click="confirmDeviceId = ''">取消</button>
+          </template>
+          <button v-else class="nc-btn nc-btn--sm nc-btn--ghost" @click="doRevoke(d)">移出</button>
+        </div>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="devicesOpen = false">知道了</button>
       </div>
     </div>
 

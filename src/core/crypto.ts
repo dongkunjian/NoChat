@@ -61,6 +61,13 @@ export async function deriveIdentity(seed: Uint8Array): Promise<IdentityKeys> {
   }
 }
 
+// 从任意 32B Ed25519 私钥种子导出公钥（设备控制权这类独立密钥用）。
+export async function pubFromEdSeed(edSeedHex: string): Promise<string> {
+  const priv = await crypto.subtle.importKey('pkcs8', pkcs8(fromHex(edSeedHex), [0x2b,0x65,0x70]), { name: 'Ed25519' }, true, ['sign'])
+  const jwk = await crypto.subtle.exportKey('jwk', priv)
+  return b64urlToHex(jwk.x!)
+}
+
 export async function sign(edSeedHex: string, data: string): Promise<string> {
   const key = await crypto.subtle.importKey('pkcs8', pkcs8(fromHex(edSeedHex), [0x2b,0x65,0x70]), { name: 'Ed25519' }, false, ['sign'])
   return toHex(await crypto.subtle.sign('Ed25519', key, enc.encode(data)))

@@ -10,6 +10,12 @@ const router = useRouter()
 const showMenu = ref(false)
 const pickContact = ref(false)
 const lastById = ref<Record<string, Message>>({})
+const toast = ref('')
+
+function flash(msg: string, ms = 3000) {
+  toast.value = msg
+  setTimeout(() => { if (toast.value === msg) toast.value = '' }, ms)
+}
 
 // 每个会话的最后一条消息摘要
 async function loadLast() {
@@ -62,6 +68,15 @@ async function startDM(pubkey: string) {
 onMounted(async () => {
   await store.refresh()
   await loadLast()
+  // 刚配对完成的轻提示，不拦路
+  const notice = sessionStorage.getItem('nochat_pair_notice')
+  if (notice) {
+    sessionStorage.removeItem('nochat_pair_notice')
+    flash(notice, 3500)
+    const standalone = window.matchMedia?.('(display-mode: standalone)').matches
+      || (navigator as Navigator & { standalone?: boolean }).standalone
+    if (!standalone) setTimeout(() => flash('在浏览器菜单里选「添加到主屏幕」，就能像 App 一样用', 4500), 3800)
+  }
 })
 </script>
 
@@ -75,6 +90,26 @@ onMounted(async () => {
     </header>
 
     <div class="nc-page__body">
+      <ul class="nc-list nc-u-mb-3">
+        <li class="nc-list-item nc-list-item--pinned" @click="goChat(store.SELF_CONV)">
+          <span class="nc-avatar nc-avatar--tint">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg>
+          </span>
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">文件传输助手</div>
+            <div class="nc-list-item__desc">发给自己的消息·文件·图片</div>
+          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </li>
+        <li class="nc-list-item" @click="router.push('/requests')">
+          <span class="nc-avatar nc-avatar--tint">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
+          </span>
+          <div class="nc-list-item__body"><div class="nc-list-item__title">好友请求</div></div>
+          <span v-if="store.requests.length" class="nc-badge nc-badge--alert">{{ store.requests.length }}</span>
+        </li>
+      </ul>
+
       <div v-if="!store.contactList.length && !store.groupList.length" class="nc-empty nc-empty--guide">
         <div class="nc-empty__icon">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
@@ -152,5 +187,7 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+
+    <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>

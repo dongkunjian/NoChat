@@ -124,6 +124,16 @@ onMounted(() => store.refresh())
       </div>
 
       <div class="nc-page__body">
+        <ul class="nc-list nc-u-mb-3">
+          <li class="nc-list-item" @click="router.push('/requests')">
+            <span class="nc-avatar nc-avatar--tint">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
+            </span>
+            <div class="nc-list-item__body"><div class="nc-list-item__title">新的朋友</div></div>
+            <span v-if="store.requests.length" class="nc-badge nc-badge--alert">{{ store.requests.length }}</span>
+          </li>
+        </ul>
+
         <div v-if="!store.contactList.length" class="nc-empty nc-empty--guide">
           <div class="nc-empty__icon">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
@@ -137,15 +147,6 @@ onMounted(() => store.refresh())
         </div>
 
         <template v-else>
-          <ul class="nc-list nc-u-mb-3">
-            <li class="nc-list-item" @click="router.push('/add-friend')">
-              <span class="nc-avatar nc-avatar--tint">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
-              </span>
-              <div class="nc-list-item__body"><div class="nc-list-item__title">新的朋友</div></div>
-            </li>
-          </ul>
-
           <div v-if="!filtered.length" class="nc-empty">没找到这个人</div>
           <template v-else>
             <div v-for="[letter, cs] in groups" :key="letter">

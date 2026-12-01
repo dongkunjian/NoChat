@@ -4,9 +4,9 @@ import { sign, verify, toHex, fromHex } from './crypto'
 
 export interface MessageBody {
   v: string
-  type: 'text' | 'voice' | 'image' | 'emoji' | 'group-key'
+  type: 'text' | 'voice' | 'image' | 'emoji' | 'file' | 'group-key'
   text?: string
-  media?: { mime: string; dataUrl: string; durationMs?: number }
+  media?: { mime: string; dataUrl: string; durationMs?: number; fileName?: string }
   clientId: string
   groupId?: string   // group-key 分发的群 id
   key?: string       // group-key 分发的新群钥匙

@@ -1,7 +1,7 @@
 // IndexedDB 本地存储（idb）。所有密钥、通讯录、群、消息密文只存本机。
 // 恢复码只恢复 identity / contacts / groups / relays；messages 不进恢复码。
 import { openDB, DBSchema, IDBPDatabase } from 'idb'
-import type { IdentityKeys, Contact, Group, Message, RelayConfig, Profile } from './types'
+import type { IdentityKeys, Contact, Group, Message, RelayConfig, Profile, FriendRequest, DeviceInfo } from './types'
 
 export interface StoredIdentity extends IdentityKeys {
   recoveryConfirmed: boolean
@@ -75,6 +75,52 @@ export async function listRelays(): Promise<RelayConfig[]> {
   const d = await db(); const all = await d.getAll('relays'); return all.length ? all : DEFAULT_RELAYS
 }
 export async function putRelay(r: RelayConfig) { (await db()).put('relays', r) }
+
+// --- friend requests (收件箱，存 kv，不进恢复码) ---
+const REQ_KEY = 'friend-requests'
+export async function listRequests(): Promise<FriendRequest[]> {
+  return (await (await db()).get('kv', REQ_KEY)) || []
+}
+export async function saveRequests(list: FriendRequest[]) { (await db()).put('kv', list, REQ_KEY) }
+export async function addRequest(r: FriendRequest) {
+  const list = await listRequests()
+  if (list.some(x => x.pub === r.pub)) return // 同一人只留一条（最新覆盖在 putRequestIfNewer 处理）
+  list.push(r)
+  await saveRequests(list)
+}
+export async function replaceRequest(r: FriendRequest) {
+  const list = (await listRequests()).filter(x => x.pub !== r.pub)
+  list.push(r)
+  await saveRequests(list)
+}
+export async function delRequest(pub: string) {
+  await saveRequests((await listRequests()).filter(x => x.pub !== pub))
+}
+
+// --- devices / 控制权（存 kv，不进恢复码；丢了控制权设备，需重新配对）---
+const CONTROL_KEY = 'device-control'   // { seedHex, pubHex } —— 只有主设备(手机)持有 seed
+const DEVICE_ID_KEY = 'device-id'      // 本机设备标识
+const DEVICES_KEY = 'devices'          // DeviceInfo[] —— 主设备看到的已配对设备
+
+export async function getControlKey(): Promise<{ seedHex: string; pubHex: string } | undefined> {
+  return (await (await db()).get('kv', CONTROL_KEY))
+}
+export async function saveControlKey(k: { seedHex: string; pubHex: string }) { (await db()).put('kv', k, CONTROL_KEY) }
+export async function deleteControlKey() { (await db()).delete('kv', CONTROL_KEY) }
+export async function getDeviceId(): Promise<string | undefined> { return (await (await db()).get('kv', DEVICE_ID_KEY)) }
+export async function saveDeviceId(id: string) { (await db()).put('kv', id, DEVICE_ID_KEY) }
+export async function listDevices(): Promise<DeviceInfo[]> { return (await (await db()).get('kv', DEVICES_KEY)) || [] }
+export async function saveDevices(list: DeviceInfo[]) { (await db()).put('kv', list, DEVICES_KEY) }
+
+const TRUST_CTRL_KEY = 'trusted-control-pub'
+const REVOKED_KEY = 'device-revoked'
+export async function getTrustedControlPub(): Promise<string> { return (await (await db()).get('kv', TRUST_CTRL_KEY)) || '' }
+export async function saveTrustedControlPub(pub: string) { (await db()).put('kv', pub, TRUST_CTRL_KEY) }
+export async function isRevoked(): Promise<boolean> { return !!(await (await db()).get('kv', REVOKED_KEY)) }
+export async function setRevoked(v: boolean) { (await db()).put('kv', v, REVOKED_KEY) }
+const LOGIN_NONCE_KEY = 'login-nonce'
+export async function getLoginNonce(): Promise<string> { return (await (await db()).get('kv', LOGIN_NONCE_KEY)) || '' }
+export async function saveLoginNonce(n: string) { (await db()).put('kv', n, LOGIN_NONCE_KEY) }
 
 // --- profiles ---
 export async function putProfile(p: Profile) { (await db()).put('profiles', p) }
