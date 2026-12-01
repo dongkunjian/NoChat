@@ -102,6 +102,7 @@ pnpm test         # 跑测试（密码学、业务边界、抗封、fork 互通�
 3. **version.json**：`public/version.json` 的 `version` 递增，`notes` 写清本次变化（离线种子与镜像都靠它报版本）。
 4. **协议变更**：若改了事件 kind / 签名 / 名片结构 / 加密格式，这是破坏互通的大事——要么不改，要么明确版本号并通知所有人；默认保持 `src/core/types.ts` 里的协议不变。
 5. **测试**：`pnpm build && pnpm build:seed && pnpm test` 全绿再发。
+6. **换图标**：logo 要用 maskable 规范（方形铺满、不透明底、无白边）。换图标时必须**同时**改 `manifestFilename` 和图标文件名为全新名字（如 `nc-manifest-v4.webmanifest` / `nc-logo-v4.png`），并同步 index.html、vite.config(.seed).ts、`src/App.vue` 的 logoSrc、`src/stores/app.ts` 通知图标、`scripts/build-seed.mjs` 的 iconPath。只换图标不换 manifest 文件名，已装 PWA 仍显示旧 logo。详见大脑判例。
 
 ## 设计文档
 
