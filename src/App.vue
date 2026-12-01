@@ -61,7 +61,13 @@ function syncInstall() {
   isInstalled.value = s.installed
 }
 
-// 恢复码教程：PC 放左侧宣言下面，手机放卡片下面，内容同一份
+// 首启页的愤怒清单：说穿用户深恶痛绝的事，PC 左栏与手机卡片用同一份
+const grievances = [
+  '你只是说了句真心话，换来一句「违规」',
+  '你什么都没做，号突然就不让你用了',
+  '这也不能发、那也不能提，连聊天都要看脸色',
+  '你的好友、你的群、你聊过的每句话，从来都不属于你'
+]
 const tutorial = [
   { title: '它是什么', body: '这 12 个词就是你的 NoChat 身份。换设备、重装应用，全靠它把你带回来。' },
   { title: '怎么抄、怎么存', body: '抄在纸上，或拍下来离线存在本机相册。别只靠脑子记，也别复制完就关掉页面。' },
@@ -253,34 +259,40 @@ onUnmounted(() => { unsubInstall?.() })
     <div class="nc-onboard__grid"></div>
 
     <aside class="nc-onboard__aside">
-      <div class="nc-onboard__eyebrow">一种更安静的聊天方式</div>
-      <h1 class="nc-onboard__aside-title">把聊天，<br/>还给<em>认识的人。</em></h1>
+      <div class="nc-onboard__eyebrow">我们为什么做 NoChat</div>
+      <h1 class="nc-onboard__aside-title">想聊就聊，<br/><em>去中心化永不封号</em></h1>
+      <p class="nc-onboard__aside-anger">
+        动不动就封号、禁言。<br/>
+        这话不能说，那事不能做。<br/>
+        你没有伤谁害谁，只是说了一句真心话——<strong>凭什么要看别人的脸色？</strong>
+      </p>
       <p class="nc-onboard__aside-desc">
-        没有账号，没有中心，也没有谁在看。
-        NoChat 装在你自己的设备里，消息离开手机前就锁好，
-        中途只传密文——它属于每一个用它的人。
+        这种憋屈，我们都受够了。所以有了 NoChat：<br/>
+        没有平台，没有谁有权封你的号、禁你的言。
+        它装在你自己的设备里，你和你认识的人说了算——
+        <strong>你的关系，谁也拿不走。</strong>
       </p>
       <div class="nc-onboard__features">
         <div class="nc-onboard__feature">
           <span class="nc-onboard__feature-ic">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
           </span>
-          <div><strong>只传密文</strong><span>离开手机前就锁好，谁也拆不开</span></div>
+          <div><strong>这里没有裁判</strong><span>没有平台能封你、禁你、审查你</span></div>
         </div>
         <div class="nc-onboard__feature">
           <span class="nc-onboard__feature-ic">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 2.7-5 6-5s6 2 6 5"/><path d="M16 5a3 3 0 0 1 0 6M18 15c2 .7 3 2.3 3 5"/></svg>
           </span>
-          <div><strong>只和认识的人</strong><span>只收通讯录里的人说的话</span></div>
+          <div><strong>只和认识的人</strong><span>只收通讯录里的人说的话，清清静静</span></div>
         </div>
         <div class="nc-onboard__feature">
           <span class="nc-onboard__feature-ic">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4"/><circle cx="12" cy="12" r="3.2"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
           </span>
-          <div><strong>没有主人</strong><span>没人能关掉它，或拿走你的关系</span></div>
+          <div><strong>话是你的，不是它的</strong><span>离开手机前就锁好，中途只传密文</span></div>
         </div>
       </div>
-      <p class="nc-onboard__aside-note">代码摆在明处：github.com/dongkunjian/NoChat，用不用、信不信，你自己判断。</p>
+      <p class="nc-onboard__aside-note">初心很简单：把聊天，还给普通人。代码摆在明处——github.com/dongkunjian/NoChat。</p>
     </aside>
 
     <div class="nc-onboard__stage">
@@ -291,6 +303,15 @@ onUnmounted(() => { unsubInstall?.() })
       <div class="nc-onboard__brand">NoChat</div>
       <div class="nc-onboard__slogan">无聊一点，自由一点 · 只和自己认识的人聊天</div>
       <div class="nc-onboard__card">
+        <!-- 手机端：愤怒心声 + 初心（PC 左栏已有完整版，这里只在窄屏显示） -->
+        <div class="nc-card-anger">
+          <div class="nc-card-anger__eyebrow">我们为什么做 NoChat</div>
+          <div class="nc-card-anger__title">想聊就聊，<br/><em>去中心化永不封号</em></div>
+          <ul class="nc-card-anger__list">
+            <li v-for="g in grievances" :key="g">{{ g }}</li>
+          </ul>
+          <p class="nc-card-anger__origin">这种憋屈，我们都受够了。所以做了 NoChat——没有谁能封你的号、禁你的言，你的关系谁也拿不走。</p>
+        </div>
         <div class="nc-onboard__title">欢迎来到 NoChat</div>
         <p class="nc-onboard__intro">
           你的身份在本机悄悄生成，不用手机号，也不用谁批准。
