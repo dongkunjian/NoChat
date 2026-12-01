@@ -1,0 +1,1 @@
+const o="https://dongkunjian.github.io/NoChat/";function t(n){return`${o}#/invite?c=${encodeURIComponent(n)}`}function i(n,e=""){return`${o}#/pair?p=${encodeURIComponent(n)}${e?`&k=${encodeURIComponent(e)}`:""}`}export{t as i,i as p};

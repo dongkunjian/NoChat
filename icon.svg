@@ -1,38 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NoChat">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
-    <!-- 左竖：顶部明黄 → 底部橙红 -->
-    <linearGradient id="warm" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFC32E"/>
-      <stop offset="1" stop-color="#F04A20"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#19C5F5"/>
+      <stop offset=".48" stop-color="#087BFA"/>
+      <stop offset="1" stop-color="#073BEE"/>
     </linearGradient>
-    <!-- 斜杠：左上深蓝 → 右下亮蓝 -->
-    <linearGradient id="slash" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1A5B9E"/>
-      <stop offset="1" stop-color="#20A0E0"/>
+    <linearGradient id="bubble" x1=".15" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".72" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EAF3FF"/>
     </linearGradient>
-    <!-- 右竖：顶部亮蓝 → 底部深蓝 -->
-    <linearGradient id="stem" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1EA0DE"/>
-      <stop offset="1" stop-color="#0A2E6E"/>
-    </linearGradient>
-    <!-- 气泡底：深蓝 -->
-    <linearGradient id="bubble" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#141A4A"/>
-      <stop offset="1" stop-color="#0A0E2C"/>
+    <linearGradient id="letters" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#078DF5"/>
+      <stop offset="1" stop-color="#073FEF"/>
     </linearGradient>
   </defs>
-
-  <!-- 圆角方形聊天气泡 + 左下尖角尾巴 -->
-  <path d="M88 68 h296 a52 52 0 0 1 52 52 v224 a52 52 0 0 1 -52 52
-           h-124 l-92 68 v-68 h-80 a52 52 0 0 1 -52 -52 v-224 a52 52 0 0 1 52 -52 z"
-        fill="url(#bubble)"/>
-
-  <!-- 左竖：顶部圆角、底部平 -->
-  <path d="M126 131 a30 30 0 0 1 60 0 v189 h-60 z" fill="url(#warm)"/>
-
-  <!-- 斜杠：宽粗带（忠实参考图，带宽≈竖条宽度） -->
-  <path d="M158 150 L214 150 L386 316 L330 316 Z" fill="url(#slash)"/>
-
-  <!-- 右竖：顶部平、底部半圆往左勾 -->
-  <path d="M326 101 h60 v189 a30 30 0 0 1 -60 0 z" fill="url(#stem)"/>
+  <rect x="0" y="0" width="512" height="512" rx="116" fill="url(#bg)"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round">
+    <path d="M104 106L122 122"/>
+    <path d="M146 78L156 110"/>
+    <path d="M192 78L187 110"/>
+  </g>
+  <path d="M84 252
+    C84 184 144 137 228 130
+    C318 122 412 149 432 211
+    C452 273 426 355 372 382
+    C338 399 292 404 236 400
+    L176 444
+    C161 455 144 442 149 425
+    L168 396
+    C118 370 84 314 84 252Z"
+    fill="url(#bubble)"/>
+  <text x="256" y="316" text-anchor="middle"
+        font-family="Arial Rounded MT Bold, Arial, Helvetica, sans-serif"
+        font-size="130" font-weight="900" font-style="italic"
+        letter-spacing="-9" fill="url(#letters)">NC</text>
 </svg>
