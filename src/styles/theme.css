@@ -435,6 +435,79 @@ svg { display: block; flex: none; }
   border-radius: 50%; background: #7DE4FF; box-shadow: 0 0 0 4px rgba(125, 228, 255, .16);
 }
 .nc-onboard__aside-note { margin-top: var(--space-5); font-size: var(--font-xs); opacity: .6; line-height: 1.7; }
+/* 欢迎页 · 大厂风：眉标 + 特性卡 + 明显安装按钮 */
+.nc-onboard__eyebrow {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  padding: 6px 14px; margin-bottom: var(--space-5);
+  border: 1px solid rgba(255, 255, 255, .28); border-radius: 999px;
+  background: rgba(255, 255, 255, .1); backdrop-filter: blur(8px);
+  font-size: var(--font-xs); font-weight: 700; letter-spacing: .12em;
+  color: #EAF8FF;
+}
+.nc-onboard__eyebrow::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%;
+  background: #7DE4FF; box-shadow: 0 0 0 4px rgba(125, 228, 255, .18);
+}
+.nc-onboard__features {
+  display: flex; flex-direction: column; gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+.nc-onboard__feature {
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  padding: var(--space-3); border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .14);
+}
+.nc-onboard__feature-ic {
+  flex: none; width: 40px; height: 40px; border-radius: 11px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, .14); color: #BFF1FF;
+}
+.nc-onboard__feature-ic svg { width: 22px; height: 22px; }
+.nc-onboard__feature div { display: flex; flex-direction: column; gap: 3px; }
+.nc-onboard__feature strong { font-size: var(--font-md); font-weight: 700; color: #fff; }
+.nc-onboard__feature span { font-size: var(--font-sm); opacity: .72; line-height: 1.5; }
+
+/* 明显的一键安装按钮 */
+.nc-install-hero {
+  display: flex; align-items: center; gap: var(--space-3);
+  width: 100%; margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--primary); border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--primary-soft), #fff);
+  color: var(--text); text-align: left; cursor: pointer;
+  transition: transform .15s, box-shadow .15s;
+}
+.nc-install-hero:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(11, 99, 240, .18); }
+.nc-install-hero:active { transform: translateY(0); }
+.nc-install-hero__ic {
+  flex: none; width: 42px; height: 42px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--primary), var(--accent)); color: #fff;
+  font-size: 20px; font-weight: 800;
+}
+.nc-install-hero__ic svg { width: 22px; height: 22px; }
+.nc-install-hero__body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.nc-install-hero__body strong { font-size: var(--font-md); font-weight: 800; color: var(--primary-deep); }
+.nc-install-hero__body span { font-size: var(--font-xs); color: var(--text-secondary); }
+.nc-install-hero__go {
+  flex: none; padding: 8px 16px; border-radius: var(--radius-pill);
+  background: var(--primary); color: #fff; font-size: var(--font-sm); font-weight: 700;
+}
+.nc-install-hero--done { border-color: var(--success); background: linear-gradient(135deg, #EAF7F0, #fff); cursor: default; }
+.nc-install-hero--done .nc-install-hero__ic { background: var(--success); }
+.nc-install-hero--done .nc-install-hero__body strong { color: var(--success); }
+.nc-install-help {
+  margin: calc(var(--space-4) * -1) 0 var(--space-4); padding: var(--space-2) var(--space-3);
+  font-size: var(--font-xs); color: var(--text-secondary); line-height: 1.6;
+  background: var(--bg-subtle); border-radius: var(--radius-sm);
+}
+/* 窄屏：安装卡收紧，标题不折行、副标题单行省略 */
+@media (max-width: 480px) {
+  .nc-install-hero { gap: var(--space-2); padding: var(--space-3); }
+  .nc-install-hero__ic { width: 38px; height: 38px; border-radius: 10px; }
+  .nc-install-hero__body strong { font-size: var(--font-sm); white-space: nowrap; }
+  .nc-install-hero__body span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nc-install-hero__go { padding: 7px 12px; }
+}
 /* 手机端理念速览：宽屏左栏已有完整版，这里只在窄屏显示 */
 .nc-onboard__manifesto {
   margin-top: var(--space-5); padding-top: var(--space-4);

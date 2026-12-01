@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
 import { createIdentity } from './core/identity'
 import { setRecoveryConfirmed } from './core/db'
-import { startInstallWatch } from './core/install'
+import { startInstallWatch, getInstallState, subscribeInstall, doInstall } from './core/install'
 import QRCode from 'qrcode'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
@@ -41,6 +41,25 @@ const phraseWords = computed(() => (phrase.value ? phrase.value.split(/\s+/).fil
 
 // 扫码进来的人还没装过：首启欢迎页要解释为什么要先建身份
 const hasInvite = computed(() => !!route.query.c)
+
+// 欢迎页的「装到桌面」按钮：走真实 PWA 安装提示；不支持的浏览器给手动指引
+const canInstall = ref(getInstallState().prompt !== null)
+const isInstalled = ref(getInstallState().installed)
+const installBusy = ref(false)
+const showInstallHelp = ref(false)
+let unsubInstall: (() => void) | null = null
+async function installApp() {
+  if (installBusy.value) return
+  installBusy.value = true
+  const outcome = await doInstall()
+  installBusy.value = false
+  if (outcome === 'none') showInstallHelp.value = true // 浏览器不弹安装提示→给手动步骤
+}
+function syncInstall() {
+  const s = getInstallState()
+  canInstall.value = s.prompt !== null
+  isInstalled.value = s.installed
+}
 
 // 恢复码教程：PC 放左侧宣言下面，手机放卡片下面，内容同一份
 const tutorial = [
@@ -160,6 +179,8 @@ watch(() => store.revoked, (revoked) => {
 
 onMounted(async () => {
   startInstallWatch()
+  syncInstall()
+  unsubInstall = subscribeInstall(syncInstall)
   // 收到直连文件就自动保存一次，注册一次即可
   store.onDirectFile((blob, meta) => {
     const url = URL.createObjectURL(blob)
@@ -187,6 +208,7 @@ onMounted(async () => {
     booting.value = false
   }
 })
+onUnmounted(() => { unsubInstall?.() })
 </script>
 
 <template>
@@ -231,18 +253,34 @@ onMounted(async () => {
     <div class="nc-onboard__grid"></div>
 
     <aside class="nc-onboard__aside">
-      <h1 class="nc-onboard__aside-title">聊点什么，<br/><em>不必向谁解释。</em></h1>
+      <div class="nc-onboard__eyebrow">一种更安静的聊天方式</div>
+      <h1 class="nc-onboard__aside-title">把聊天，<br/>还给<em>认识的人。</em></h1>
       <p class="nc-onboard__aside-desc">
-        NoChat 没有主人，也没有总部。它不属于任何公司，不设在任何国家——
-        装在每台用它的设备上，由使用它的人共同撑起来。
+        没有账号，没有中心，也没有谁在看。
+        NoChat 装在你自己的设备里，消息离开手机前就锁好，
+        中途只传密文——它属于每一个用它的人。
       </p>
-      <ul class="nc-onboard__aside-points">
-        <li><strong>没有中心</strong><span>：没有谁能关掉它、审查你，或拿走你的关系</span></li>
-        <li><strong>消息只在你和好友之间</strong><span>：离开手机前就已锁好，中途只传密文</span></li>
-        <li><strong>你自己做主</strong><span>：只收通讯录里的人说的话，每人守自己那道门</span></li>
-        <li><strong>源码公开可查</strong><span>：完整代码放在 github.com/dongkunjian/NoChat，谁都能看</span></li>
-      </ul>
-      <p class="nc-onboard__aside-note">代码摆在明处，用不用、信不信，你自己判断。</p>
+      <div class="nc-onboard__features">
+        <div class="nc-onboard__feature">
+          <span class="nc-onboard__feature-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <div><strong>只传密文</strong><span>离开手机前就锁好，谁也拆不开</span></div>
+        </div>
+        <div class="nc-onboard__feature">
+          <span class="nc-onboard__feature-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 2.7-5 6-5s6 2 6 5"/><path d="M16 5a3 3 0 0 1 0 6M18 15c2 .7 3 2.3 3 5"/></svg>
+          </span>
+          <div><strong>只和认识的人</strong><span>只收通讯录里的人说的话</span></div>
+        </div>
+        <div class="nc-onboard__feature">
+          <span class="nc-onboard__feature-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4"/><circle cx="12" cy="12" r="3.2"/></svg>
+          </span>
+          <div><strong>没有主人</strong><span>没人能关掉它，或拿走你的关系</span></div>
+        </div>
+      </div>
+      <p class="nc-onboard__aside-note">代码摆在明处：github.com/dongkunjian/NoChat，用不用、信不信，你自己判断。</p>
     </aside>
 
     <div class="nc-onboard__stage">
@@ -255,11 +293,31 @@ onMounted(async () => {
       <div class="nc-onboard__card">
         <div class="nc-onboard__title">欢迎来到 NoChat</div>
         <p class="nc-onboard__intro">
-          你的身份会在本机悄悄生成，不用留手机号，也不用谁来批准你。
-          接下来给你的 12 个<strong>恢复码</strong>，比任何密码都重要——它是你在这里唯一的凭据，请抄好。
+          你的身份在本机悄悄生成，不用手机号，也不用谁批准。
+          既然来了，先把它<strong>装到桌面</strong>——下次一点就开，和 App 一样。
         </p>
-        <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="creating" @click="start">
-          {{ creating ? '正在为你准备…' : '开始' }}
+
+        <!-- 明显的安装按钮 -->
+        <button v-if="!isInstalled" class="nc-install-hero" @click="installApp">
+          <span class="nc-install-hero__ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>
+          </span>
+          <span class="nc-install-hero__body">
+            <strong>{{ installBusy ? '正在安装…' : '安装 NoChat 到桌面' }}</strong>
+            <span>一点就开 · 离线也能用 · 不占应用商店</span>
+          </span>
+          <span class="nc-install-hero__go">{{ installBusy ? '…' : '安装' }}</span>
+        </button>
+        <div v-else class="nc-install-hero nc-install-hero--done">
+          <span class="nc-install-hero__ic">✓</span>
+          <span class="nc-install-hero__body"><strong>已装到桌面</strong><span>从桌面图标打开，和 App 一样顺手</span></span>
+        </div>
+        <p v-if="showInstallHelp" class="nc-install-help">
+          用浏览器菜单里的「添加到主屏幕」即可安装；iPhone 请用 Safari 的点分享 → 添加到主屏幕。
+        </p>
+
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="creating" @click="start">
+          {{ creating ? '正在为你准备…' : '开始，创建我的身份' }}
         </button>
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
           我有恢复码，找回身份
