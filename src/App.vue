@@ -61,12 +61,12 @@ function syncInstall() {
   isInstalled.value = s.installed
 }
 
-// 首启页的愤怒清单：说穿用户深恶痛绝的事，PC 左栏与手机卡片用同一份
+// 首启页的愤怒清单：老板逐字定稿，PC 左栏与手机卡片用同一份
 const grievances = [
-  '你只是说了句真心话，换来一句「违规」',
-  '你什么都没做，号突然就不让你用了',
-  '这也不能发、那也不能提，连聊天都要看脸色',
-  '你的好友、你的群、你聊过的每句话，从来都不属于你'
+  '某些平台，动不动就封号、禁言。',
+  '这不能说，那不能做。',
+  '这不能发，那不能转。',
+  '聊个天——凭什么要看别人的脸色？'
 ]
 const tutorial = [
   { title: '它是什么', body: '这 12 个词就是你的 NoChat 身份。换设备、重装应用，全靠它把你带回来。' },
@@ -259,40 +259,27 @@ onUnmounted(() => { unsubInstall?.() })
     <div class="nc-onboard__grid"></div>
 
     <aside class="nc-onboard__aside">
-      <div class="nc-onboard__eyebrow">我们为什么做 NoChat</div>
-      <h1 class="nc-onboard__aside-title">想聊就聊，<br/><em>去中心化永不封号</em></h1>
+      <div class="nc-onboard__eyebrow">畅快聊天 · NoChat</div>
+      <h1 class="nc-onboard__aside-title">想聊就聊，<br/><em>去中心化 永不封号</em></h1>
       <p class="nc-onboard__aside-anger">
-        动不动就封号、禁言。<br/>
-        这话不能说，那事不能做。<br/>
-        你没有伤谁害谁，只是说了一句真心话——<strong>凭什么要看别人的脸色？</strong>
+        某些平台，动不动就封号、禁言。<br/>
+        这不能说，那不能做。<br/>
+        这不能发，那不能转。<br/>
+        <strong>聊个天——凭什么要看别人的脸色？</strong>
+      </p>
+      <p class="nc-onboard__aside-origin">
+        我们受够了！<br/>
+        <strong>NoChat！</strong><br/>
+        我们的聊天自己做主！
       </p>
       <p class="nc-onboard__aside-desc">
-        这种憋屈，我们都受够了。所以有了 NoChat：<br/>
-        没有平台，没有谁有权封你的号、禁你的言。
-        它装在你自己的设备里，你和你认识的人说了算——
-        <strong>你的关系，谁也拿不走。</strong>
+        NoChat，把它装在你自己的设备里，<br/>
+        你的账号、通讯录以及所有聊天信息，谁也拿不走、谁也看不到。<br/>
+        这里没有裁判、没有管理、没有平台、没有服务器。<br/>
+        没有人能封你、禁你、审查你。
       </p>
-      <div class="nc-onboard__features">
-        <div class="nc-onboard__feature">
-          <span class="nc-onboard__feature-ic">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
-          </span>
-          <div><strong>这里没有裁判</strong><span>没有平台能封你、禁你、审查你</span></div>
-        </div>
-        <div class="nc-onboard__feature">
-          <span class="nc-onboard__feature-ic">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 2.7-5 6-5s6 2 6 5"/><path d="M16 5a3 3 0 0 1 0 6M18 15c2 .7 3 2.3 3 5"/></svg>
-          </span>
-          <div><strong>只和认识的人</strong><span>只收通讯录里的人说的话，清清静静</span></div>
-        </div>
-        <div class="nc-onboard__feature">
-          <span class="nc-onboard__feature-ic">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-          </span>
-          <div><strong>话是你的，不是它的</strong><span>离开手机前就锁好，中途只传密文</span></div>
-        </div>
-      </div>
-      <p class="nc-onboard__aside-note">初心很简单：把聊天，还给普通人。代码摆在明处——github.com/dongkunjian/NoChat。</p>
+      <div class="nc-onboard__bigslogan">畅快聊天<br/><span>NoChat</span></div>
+      <p class="nc-onboard__aside-note">代码摆在明处欢迎审查——github.com/dongkunjian/NoChat</p>
     </aside>
 
     <div class="nc-onboard__stage">
@@ -301,21 +288,28 @@ onUnmounted(() => { unsubInstall?.() })
       </div>
       <img class="nc-onboard__logo" :src="logoSrc" alt="NoChat" />
       <div class="nc-onboard__brand">NoChat</div>
-      <div class="nc-onboard__slogan">无聊一点，自由一点 · 只和自己认识的人聊天</div>
+      <div class="nc-onboard__slogan">畅快聊天，自由一点</div>
       <div class="nc-onboard__card">
         <!-- 手机端：愤怒心声 + 初心（PC 左栏已有完整版，这里只在窄屏显示） -->
         <div class="nc-card-anger">
-          <div class="nc-card-anger__eyebrow">我们为什么做 NoChat</div>
-          <div class="nc-card-anger__title">想聊就聊，<br/><em>去中心化永不封号</em></div>
+          <div class="nc-card-anger__eyebrow">畅快聊天 · NoChat</div>
+          <div class="nc-card-anger__title">想聊就聊，<br/><em>去中心化 永不封号</em></div>
           <ul class="nc-card-anger__list">
             <li v-for="g in grievances" :key="g">{{ g }}</li>
           </ul>
-          <p class="nc-card-anger__origin">这种憋屈，我们都受够了。所以做了 NoChat——没有谁能封你的号、禁你的言，你的关系谁也拿不走。</p>
+          <p class="nc-card-anger__origin">我们受够了！<strong>NoChat！</strong>我们的聊天自己做主！</p>
+          <p class="nc-card-anger__desc">
+            NoChat，把它装在你自己的设备里，你的账号、通讯录以及所有聊天信息，谁也拿不走、谁也看不到。<br/>
+            这里没有裁判、没有管理、没有平台、没有服务器。没有人能封你、禁你、审查你。
+          </p>
+          <div class="nc-card-anger__bigslogan">畅快聊天 <span>NoChat</span></div>
+          <p class="nc-card-anger__note">代码摆在明处欢迎审查——github.com/dongkunjian/NoChat</p>
         </div>
         <div class="nc-onboard__title">欢迎来到 NoChat</div>
         <p class="nc-onboard__intro">
-          你的身份在本机悄悄生成，不用手机号，也不用谁批准。
-          既然来了，先把它<strong>装到桌面</strong>——下次一点就开，和 App 一样。
+          你的全球惟一身份只在本机生成，不用手机号、邮箱及其他一切第三方。<br/>
+          聊天内容全程本地加密，不上云端，不备份，不干涉。<br/>
+          轻点一下就能安装到桌面——下次一点就开。
         </p>
 
         <!-- 明显的安装按钮 -->
@@ -343,11 +337,6 @@ onUnmounted(() => { unsubInstall?.() })
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
           我有恢复码，找回身份
         </button>
-        <div class="nc-onboard__manifesto">
-          <div class="nc-onboard__manifesto-title">关于 NoChat</div>
-          <p>没有主人，也没有中心。它装在每台用它的设备上，由使用它的人共同撑起来——没有谁能关掉它，或拿走你的关系。</p>
-          <p>消息离开你的手机前就已锁好，中途只传密文。完整代码公开在 github.com/dongkunjian/NoChat，谁都能查看。</p>
-        </div>
         <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
       </div>
     </div>

@@ -427,8 +427,20 @@ svg { display: block; flex: none; }
   border-left: 3px solid #7DE4FF;
 }
 .nc-onboard__aside-anger strong { color: #7DE4FF; font-weight: 800; }
-.nc-onboard__aside-desc { font-size: var(--font-sm); line-height: 1.8; opacity: .82; max-width: 340px; }
+/* 初心宣言：我们受够了！NoChat！ */
+.nc-onboard__aside-origin {
+  font-size: var(--font-lg); font-weight: 800; line-height: 1.55; color: #fff;
+  margin: 0 0 var(--space-4);
+}
+.nc-onboard__aside-origin strong { color: #7DE4FF; }
+.nc-onboard__aside-desc { font-size: var(--font-sm); line-height: 1.85; opacity: .86; max-width: 360px; }
 .nc-onboard__aside-desc strong { color: #fff; font-weight: 700; }
+/* 大标语：畅快聊天 / NoChat */
+.nc-onboard__bigslogan {
+  margin-top: var(--space-6); font-size: clamp(28px, 3vw, 40px);
+  font-weight: 900; line-height: 1.1; color: #fff; letter-spacing: -.02em;
+}
+.nc-onboard__bigslogan span { color: #7DE4FF; }
 .nc-onboard__aside-points {
   list-style: none; margin: var(--space-6) 0 0; padding: 0;
   display: flex; flex-direction: column; gap: var(--space-3);
@@ -500,10 +512,21 @@ svg { display: block; flex: none; }
   width: 6px; height: 6px; border-radius: 50%; background: var(--danger);
 }
 .nc-card-anger__origin {
-  margin: 0; padding: var(--space-3); border-radius: var(--radius-sm);
+  margin: 0 0 var(--space-3); padding: var(--space-3); border-radius: var(--radius-sm);
   background: var(--primary-wash); color: var(--primary-deep);
-  font-size: var(--font-sm); line-height: 1.65; font-weight: 600;
+  font-size: var(--font-md); line-height: 1.55; font-weight: 800;
 }
+.nc-card-anger__origin strong { color: var(--primary); }
+.nc-card-anger__desc {
+  margin: 0 0 var(--space-3); font-size: var(--font-sm); line-height: 1.75;
+  color: var(--text-secondary);
+}
+.nc-card-anger__bigslogan {
+  margin: var(--space-4) 0 var(--space-2); font-size: var(--font-xl);
+  font-weight: 900; line-height: 1.15; color: var(--primary-deep); letter-spacing: -.01em;
+}
+.nc-card-anger__bigslogan span { color: var(--primary); }
+.nc-card-anger__note { margin: 0; font-size: var(--font-xs); color: var(--text-secondary); line-height: 1.6; }
 
 /* 明显的一键安装按钮 */
 .nc-install-hero {
