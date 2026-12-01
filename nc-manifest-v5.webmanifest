@@ -1,0 +1,1 @@
+{"name":"NoChat 无聊","short_name":"NoChat","description":"去中心化、无账号、端到端加密的熟人聊天工具","start_url":"./","display":"standalone","background_color":"#FFFFFF","theme_color":"#2E3A8C","lang":"en","scope":"./","icons":[{"src":"nc-round-v5.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"nc-maskable-v5.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
