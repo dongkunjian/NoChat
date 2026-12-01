@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "protocol": 1,
+  "notes": "首个公开版本：身份/恢复码、端到端加密、单聊+群聊、加密中继、三端 PWA。",
+  "downloads": [
+    "https://dongkunjian.github.io/NoChat/"
+  ],
+  "also": []
+}
