@@ -37,10 +37,11 @@ export async function publishNCNumber(name: string): Promise<string> {
   const prof = await getProfile(id.edPubHex)
   const card = await makeMyCard(prof?.displayName || '') // 签名名片：含身份+加密公钥
   const content = JSON.stringify({ number, card, ts: Date.now() })
-  for (let i = 0; i < 15 && !relay.hasConnection(); i++) await new Promise(r => setTimeout(r, 200))
+  // 国内慢网络给 8 秒等待；仍连不上则明确提示，让用户知道该换转话站或联网
+  if (!(await relay.waitForConnection(8000))) throw new Error('转话站还没连上，请检查网络或在「我」页添加国内可用的转话站')
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.NC_CLAIM,
     [['p', id.edPubHex], ['n', number], ['v', '1']], content)
-  if (!relay.publish(ev)) throw new Error('中继没连上')
+  if (!relay.publish(ev)) throw new Error('转话站暂时发不出去，请稍后再试或换一个转话站')
   return number
 }
 

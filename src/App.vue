@@ -3,8 +3,11 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
 import { createIdentity } from './core/identity'
-import { setRecoveryConfirmed } from './core/db'
+import { setRecoveryConfirmed, getProfile } from './core/db'
 import { startInstallWatch, getInstallState, subscribeInstall, doInstall } from './core/install'
+import { installUrl } from './core/config'
+import { shareSeed, canShareSeed } from './core/share-seed'
+import { startVersionBeaconLoop } from './core/version-beacon'
 import QRCode from 'qrcode'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
@@ -12,7 +15,8 @@ import ContactsView from './views/ContactsView.vue'
 const store = useAppStore()
 const router = useRouter()
 const route = useRoute()
-const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'icon.png')
+const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'icon-v2.png')
+const myAvatar = ref('')
 
 const booting = ref(true)
 const creating = ref(false)
@@ -47,7 +51,20 @@ const canInstall = ref(getInstallState().prompt !== null)
 const isInstalled = ref(getInstallState().installed)
 const installBusy = ref(false)
 const showInstallHelp = ref(false)
+const installQr = ref('')
 let unsubInstall: (() => void) | null = null
+let stopBeacon: (() => void) | null = null
+
+// 欢迎页「扫码装到手机/平板」二维码：跟随当前站点，扫开即同一欢迎页。
+QRCode.toDataURL(installUrl(), { width: 220, margin: 1, color: { dark: '#2E3A8C', light: '#FFFFFF' } })
+  .then(u => { installQr.value = u }).catch(() => { /* 生成失败就不显示 */ })
+
+// 老用户即种子：把整个 NoChat 当文件分享给身边的人，面对面可传、不依赖公网
+const shareSeedAvailable = ref(canShareSeed())
+async function shareNoChat() {
+  const r = await shareSeed()
+  showGlobalToast(r.message)
+}
 async function installApp() {
   if (installBusy.value) return
   installBusy.value = true
@@ -201,6 +218,9 @@ onMounted(async () => {
   })
   try {
     await store.init()
+    if (store.myPub) {
+      try { myAvatar.value = (await getProfile(store.myPub))?.avatar || '' } catch { /* 还没资料 */ }
+    }
     if (store.myPub && !store.recoveryConfirmed) {
       phrase.value = sessionStorage.getItem('nochat_pending_phrase') || ''
       showPhrase.value = true
@@ -208,13 +228,15 @@ onMounted(async () => {
     if (store.myPub && !store.revoked) {
       store.startListening()
       await store.announceDevice().catch(() => { /* 中继还没连上，不影响本机使用 */ })
+      // 我是活着的种子：定期广播版本，让离线种子/老版本能从用户网发现我有新版
+      stopBeacon = startVersionBeaconLoop(() => installUrl())
     }
     if (store.revoked) await makeLockQr()
   } finally {
     booting.value = false
   }
 })
-onUnmounted(() => { unsubInstall?.() })
+onUnmounted(() => { unsubInstall?.(); stopBeacon?.() })
 </script>
 
 <template>
@@ -284,7 +306,8 @@ onUnmounted(() => { unsubInstall?.() })
 
     <div class="nc-onboard__stage">
       <div v-if="hasInvite" class="nc-onboard__invite-note">
-        你的朋友邀请你加入 NoChat，先给自己建好身份，就能加他。
+        <template v-if="!isInstalled">你的朋友邀请你加入 NoChat。<strong>先装到桌面</strong>，下次一点就开，再把好友加上。</template>
+        <template v-else>你的朋友邀请你加入 NoChat，创建身份后就能加他。</template>
       </div>
       <img class="nc-onboard__logo" :src="logoSrc" alt="NoChat" />
       <div class="nc-onboard__brand">NoChat</div>
@@ -318,18 +341,35 @@ onUnmounted(() => { unsubInstall?.() })
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>
           </span>
           <span class="nc-install-hero__body">
-            <strong>{{ installBusy ? '正在安装…' : '安装 NoChat 到桌面' }}</strong>
-            <span>轻点一下就能安装到桌面。</span>
+            <strong>{{ installBusy ? '正在安装…' : (hasInvite ? '先装 NoChat，再加上好友' : '安装 NoChat 到桌面') }}</strong>
+            <span>{{ hasInvite ? '装好后一点就开，收下朋友的邀请' : '轻点一下就能安装到桌面。' }}</span>
           </span>
           <span class="nc-install-hero__go">{{ installBusy ? '…' : '安装' }}</span>
         </button>
         <div v-else class="nc-install-hero nc-install-hero--done">
-          <span class="nc-install-hero__ic">✓</span>
+          <span class="nc-install-hero__ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </span>
           <span class="nc-install-hero__body"><strong>已装到桌面</strong><span>从桌面图标打开，和 App 一样顺手</span></span>
         </div>
         <p v-if="showInstallHelp" class="nc-install-help">
           用浏览器菜单里的「添加到主屏幕」即可安装；iPhone 请用 Safari 的点分享 → 添加到主屏幕。
         </p>
+
+        <!-- 扫一扫，把 NoChat 装到手机/平板：跟随当前站点，扫开即可一键安装 -->
+        <div v-if="installQr" class="nc-install-scan">
+          <img :src="installQr" alt="扫码装到手机或平板" />
+          <div class="nc-install-scan__text">
+            <strong>用手机或平板扫一扫</strong>
+            <span>扫开就能装到桌面。请用<strong>浏览器扫码</strong>，聊天工具或系统相机可能打不开。</span>
+          </div>
+        </div>
+
+        <!-- 老用户即种子：把整个 App 当文件分享给身边的人，面对面可传、不依赖公网 -->
+        <button class="nc-seed-share" @click="shareNoChat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M8.6 10.5l6.8-4"/></svg>
+          <span><strong>把 NoChat 传给朋友</strong><small>{{ shareSeedAvailable ? '面对面也能传，不用上网、不用 GitHub' : '下载离线种子，发给朋友用浏览器打开' }}</small></span>
+        </button>
 
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="creating" @click="start">
           {{ creating ? '正在为你准备…' : '开始，创建我的身份' }}
@@ -374,7 +414,10 @@ onUnmounted(() => { unsubInstall?.() })
         <div class="nc-warning-box nc-u-mb-3">
           别急着往下走：这 12 个词丢了，你这台设备上的通讯录将永久消失，谁也找不回来。
         </div>
-        <p class="nc-warning-line">❗ 写下之前，别关掉这一页——它不会再显示第二次。</p>
+        <p class="nc-warning-line">
+          <svg class="nc-warning-line__ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+          写下之前，别关掉这一页——它不会再显示第二次。
+        </p>
         <div class="nc-phrase">
           <div v-for="(w, i) in phraseWords" :key="i" class="nc-phrase__word">
             <span class="nc-phrase__no">{{ String(i + 1).padStart(2, '0') }}</span><span>{{ w }}</span>
@@ -416,7 +459,10 @@ onUnmounted(() => { unsubInstall?.() })
         <span>NoChat</span>
       </div>
       <div class="nc-nav-rail__me" @click="goTab('/me')">
-        <span class="nc-avatar">我</span>
+        <span class="nc-avatar">
+          <img v-if="myAvatar" :src="myAvatar" alt="我的头像" />
+          <template v-else>我</template>
+        </span>
         <span class="nc-nav-rail__me-name">我的资料</span>
       </div>
       <div class="nc-nav-rail__group">
@@ -428,7 +474,7 @@ onUnmounted(() => { unsubInstall?.() })
           <span>{{ t.label }}</span>
         </button>
       </div>
-      <div class="nc-nav-rail__foot">只和自己认识的人聊天<br/>没有中心，也没有谁能关掉它。</div>
+      <div class="nc-nav-rail__foot">想聊就聊<br/>去中心化 永不封号</div>
     </nav>
 
     <!-- 中栏：会话 / 通讯录 / 设置导航（手机隐藏） -->

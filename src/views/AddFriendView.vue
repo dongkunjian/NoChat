@@ -121,7 +121,7 @@ onMounted(loadCard)
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
       <h2 class="nc-add__section-title">我的邀请码</h2>
       <div class="nc-card nc-u-center">
-        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">把这个码给别人，谁扫都能请求加你；你可以通过，也可以不通过。</p>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">把这个码给别人，谁扫都能请求加你；你可以通过，也可以不通过。<strong>请让对方用浏览器扫码</strong>——用微信等聊天工具或系统相机扫可能打不开、会被拦。</p>
         <input v-model="myName" class="nc-input" placeholder="显示给对方的昵称（可留空）"
           @input="onNameInput" @change="loadCard" @keyup.enter="loadCard" />
         <div class="nc-qr nc-u-mt-4">

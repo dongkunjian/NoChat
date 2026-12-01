@@ -227,9 +227,15 @@ onUnmounted(() => {
         <div v-else class="nc-empty__title">还没有消息</div>
         <p v-if="isSelf" class="nc-empty__desc">发给自己的文件，别人看不到。<br/>文字、图片、PDF、表格都可以放进来。</p>
         <p v-else class="nc-empty__desc">一句你好，就是聊天的开始。<br/>你们说的话只留在这两台设备上。</p>
-        <button v-if="isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="openFilePicker">发个文件试试 📎</button>
+        <button v-if="isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="openFilePicker">
+          <svg class="nc-btn__ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.3 20.7a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
+          发个文件试试
+        </button>
         <p v-if="isSelf && !store.directAvailable" class="nc-hint nc-u-mt-2">当前浏览器不支持直连</p>
-        <button v-if="!isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="sendHello">打个招呼 👋</button>
+        <button v-if="!isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="sendHello">
+          <svg class="nc-btn__ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+          打个招呼
+        </button>
         <button v-if="!isSelf" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/add-friend')">去加好友</button>
       </div>
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">

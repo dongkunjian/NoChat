@@ -195,11 +195,22 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function notifyNewMessage(body = '你有新消息') {
-    // Web Push 只送提醒不带内容——第一版用 Notification API（页面在前台才有效）
+    // 用 Service Worker 发通知：点通知能跳回应用（new Notification 在部分 PWA 里点了没反应）。
+    // 提醒只带文字不带内容——内容始终只在本机，不经过任何推送服务。
     try {
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        new Notification('NoChat', { body })
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready.catch(() => null)
+        if (reg) {
+          await reg.showNotification('NoChat', {
+            body, tag: 'nochat-msg', icon: './icon-v2.png', badge: './icon-v2.png',
+            data: { url: location.href.split('#')[0] }
+          } as NotificationOptions)
+          return
+        }
       }
+      // 没有 SW（离线种子 file://）时退回普通通知
+      new Notification('NoChat', { body })
     } catch { /* ignore */ }
   }
 

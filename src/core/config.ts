@@ -44,5 +44,17 @@ export function pairingUrl(phrase: string, controlPub = '', base?: string): stri
   return deepLink(`/pair?p=${encodeURIComponent(phrase)}${controlPub ? `&k=${encodeURIComponent(controlPub)}` : ''}`, base)
 }
 
+/**
+ * 「扫码安装」链接：欢迎页上的二维码内容。
+ * 指向当前正在用的这个 http(s) 站点根，手机/平板扫开就是欢迎页，可一键装到桌面。
+ * 铁律：跟随当前站点——从哪个镜像/种子打开就指向哪个，GitHub 挂了活着的镜像照样能装。
+ * 离线种子是 file://，手机打不开，回退到种子清单里的第一个入口。
+ */
+export function installUrl(base?: string): string {
+  let origin = base || currentOrigin()
+  if (!/^https?:\/\//i.test(origin)) origin = MIRRORS[0]
+  return origin.replace(/\/$/, '') + '/'
+}
+
 // 兼容旧引用：APP_ORIGIN 指向历史入口，但新代码应优先用 currentOrigin()。
 export const APP_ORIGIN = DEFAULT_ORIGIN

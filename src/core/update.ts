@@ -74,7 +74,7 @@ export async function checkUpdate(): Promise<UpdateInfo | null> {
   return null
 }
 
-function compareVersion(a: string, b: string): number {
+export function compareVersion(a: string, b: string): number {
   const pa = a.split('.').map(Number), pb = b.split('.').map(Number)
   for (let i = 0; i < 3; i++) {
     const x = pa[i] || 0, y = pb[i] || 0

@@ -72,7 +72,9 @@ async function send() {
       </template>
 
       <template v-else-if="status === 'done'">
-        <div class="nc-invite__ok">✓</div>
+        <div class="nc-invite__ok">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        </div>
         <div class="nc-invite__name">已向 {{ peerName }} 发出好友请求，等对方通过</div>
         <p class="nc-hint">对方通过之后，你们才会在彼此的通讯录里。</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-5" @click="router.replace('/messages')">回去</button>

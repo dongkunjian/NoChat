@@ -1,7 +1,7 @@
 // 离线种子打包：把 dist-seed 里的 JS/CSS/icon 全内联进一个自包含 HTML。
 // 产物 nochat-seed.html 可以用微信/AirDrop/蓝牙/NFC/USB 人传人，对方双击即开。
 // 关键：file:// 下 SW 无法注册，所以移除 SW 脚本；manifest 用 data URI 内联。
-import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const seedDir = resolve('dist-seed')
@@ -62,3 +62,15 @@ html = html.slice(0, bodyIdx) + `<script>${safeJs}<\/script>` + html.slice(bodyI
 
 writeFileSync(outFile, html, 'utf8')
 console.log(`离线种子已生成: ${outFile} (${(Buffer.byteLength(html) / 1024).toFixed(0)} KB)`)
+
+// 同时拷一份到 public/：让主站 build 时把种子作为静态资源发布，
+// 已装用户就能在欢迎页「分享 NoChat」把整个 App 传给身边的人（Web Share / 直连）。
+try {
+  const publicDir = resolve(process.cwd(), 'public')
+  mkdirSync(publicDir, { recursive: true })
+  const pubFile = resolve(publicDir, 'nochat-seed.html')
+  writeFileSync(pubFile, html, 'utf8')
+  console.log(`种子已复制到 public/: ${pubFile}`)
+} catch (e) {
+  console.warn('复制种子到 public 失败（不影响种子本身）:', e.message)
+}

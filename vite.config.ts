@@ -8,7 +8,7 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icon.png'],
+      includeAssets: ['icon-v2.png'],
       manifest: {
         name: 'NoChat 无聊',
         short_name: 'NoChat',
@@ -18,8 +18,9 @@ export default defineConfig({
         display: 'standalone',
         start_url: './',
         scope: './',
+        // 换成带版本号的文件名，强制已安装 PWA 重新抓取图标（修复桌面旧 LOGO）
         icons: [
-          { src: 'icon.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          { src: 'icon-v2.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
         ]
       },
       workbox: {

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { listRelays, putRelay, getProfile } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
+import { probeNetworkVersion } from '../core/version-beacon'
 import type { RelayConfig, DeviceInfo } from '../core/types'
 import { getInstallState, subscribeInstall, doInstall } from '../core/install'
 import { getIdentity } from '../core/db'
@@ -11,6 +12,7 @@ import { fromHex } from '../core/crypto'
 import { bytesToPhrase } from '../core/mnemonic'
 import { pairingUrl } from '../core/config'
 import { makeNCNumber } from '../core/nc-number'
+import { relay } from '../core/relay'
 import QRCode from 'qrcode'
 
 const store = useAppStore()
@@ -24,6 +26,7 @@ const toast = ref('')
 const aboutOpen = ref(false)
 const recoveryInfoOpen = ref(false)
 const myName = ref('')
+const myAvatar = ref('')
 const notifyState = ref('')
 const pairOpen = ref(false)
 const pairQr = ref('')
@@ -37,6 +40,8 @@ const ncName = ref('')
 const ncPreview = ref('')
 const ncBusy = ref(false)
 const displayNC = computed(() => store.myNC || ncPreview.value)
+const relayStatus = ref(relay.getStatus())
+let relayTimer: ReturnType<typeof setInterval> | null = null
 
 function onNCNameInput() {
   if (!store.myNC && store.myPub) ncPreview.value = makeNCNumber(ncName.value.trim() || '我', store.myPub)
@@ -50,8 +55,8 @@ async function setMyNC() {
     const number = await store.setNCNumber(name)
     ncPreview.value = number
     flash('我的 NC号已设置')
-  } catch {
-    flash('没能公布出去，网络没连上，稍后再试')
+  } catch (e) {
+    flash(e instanceof Error ? e.message : '没能公布出去，请检查网络或转话站')
   } finally { ncBusy.value = false }
 }
 
@@ -122,10 +127,28 @@ function refreshNotifyState() {
 }
 
 async function enableNotify() {
-  // 必须由用户手势触发：浏览器不允许自动申请
-  const ok = await store.requestNotifyPermission()
-  refreshNotifyState()
-  flash(ok ? '消息提醒已开启' : '没拿到提醒权限，可在浏览器设置里打开')
+  // 浏览器要求用户手势触发；点了立刻给反馈，避免"没反应"的错觉
+  if (typeof Notification === 'undefined') {
+    flash('这个浏览器不支持消息提醒，换 Chrome / Edge 或手机浏览器试试')
+    return
+  }
+  if (Notification.permission === 'denied') {
+    flash('浏览器里已关闭提醒，请到浏览器设置 → 通知里打开 NoChat')
+    return
+  }
+  if (Notification.permission === 'granted') {
+    flash('消息提醒已经开着')
+    return
+  }
+  notifyState.value = '正在申请提醒权限…'
+  try {
+    const ok = await store.requestNotifyPermission()
+    refreshNotifyState()
+    flash(ok ? '消息提醒已开启' : '没拿到提醒权限，可在浏览器设置里打开')
+  } catch {
+    refreshNotifyState()
+    flash('提醒权限申请失败，可在浏览器设置里手动打开')
+  }
 }
 
 // ---- PWA 安装（事件由 App.vue 全局捕获，这里读取状态） ----
@@ -166,7 +189,20 @@ async function toggleRelay(r: RelayConfig) {
 
 async function doCheck() {
   checking.value = true
+  // 1) 先看站点自带的版本清单（能联网时最快）
   updateInfo.value = await checkUpdate()
+  // 2) 没结果（比如离线种子 file:// 或 GitHub 挂了）→ 从用户网里问活着的种子
+  if (!updateInfo.value) {
+    updateInfo.value = await new Promise<UpdateInfo | null>(resolve => {
+      let done = false
+      probeNetworkVersion(info => {
+        if (done) return
+        done = true
+        resolve({ current: VERSION, latest: info.version, url: info.url, hasUpdate: true, source: `用户网（${info.signals} 个种子确认）` })
+      }, 7000)
+      setTimeout(() => { if (!done) { done = true; resolve(null) } }, 8000)
+    })
+  }
   checking.value = false
   if (!updateInfo.value) flash('暂时没联系上新版本，稍后再试试')
 }
@@ -176,6 +212,7 @@ onMounted(() => {
   refreshNotifyState()
   getProfile(store.myPub).then(p => {
     myName.value = p?.displayName || ''
+    myAvatar.value = p?.avatar || ''
     if (!store.myNC && !ncPreview.value && store.myPub) {
       ncName.value = myName.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 16) || 'ME'
       onNCNameInput()
@@ -189,8 +226,9 @@ onMounted(() => {
     installed.value = cur.installed
     canInstall.value = cur.prompt !== null
   })
+  relayTimer = setInterval(() => { relayStatus.value = relay.getStatus() }, 2000)
 })
-onUnmounted(() => { unsubInstall?.() })
+onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) })
 </script>
 
 <template>
@@ -199,7 +237,10 @@ onUnmounted(() => { unsubInstall?.() })
 
     <div class="nc-page__body nc-page__scroll">
       <div class="nc-card nc-u-flex nc-u-gap-4 nc-u-mx-4 nc-u-mt-4 nc-u-cursor" @click="router.push('/profile/edit')">
-        <span class="nc-avatar nc-avatar--lg">我</span>
+        <span class="nc-avatar nc-avatar--lg">
+          <img v-if="myAvatar" :src="myAvatar" alt="我的头像" />
+          <template v-else>{{ myName ? myName.slice(0,1) : '我' }}</template>
+        </span>
         <div class="nc-u-flex-1">
           <div class="nc-u-title-lg">{{ myName || '给自己起个名字' }}</div>
           <p class="nc-hint nc-u-hint-flush">点这里，让大家更认识你</p>
@@ -294,7 +335,15 @@ onUnmounted(() => { unsubInstall?.() })
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
         <li class="nc-list-item" @click="relaysOpen = !relaysOpen">
-          <div class="nc-list-item__body"><div class="nc-list-item__title">转话站设置</div></div>
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">转话站设置</div>
+            <div class="nc-list-item__desc">
+              <span v-if="relayStatus === 'connected'" class="nc-relay-dot nc-relay-dot--ok"></span>
+              <span v-else-if="relayStatus === 'connecting'" class="nc-relay-dot nc-relay-dot--wait"></span>
+              <span v-else class="nc-relay-dot nc-relay-dot--off"></span>
+              {{ relayStatus === 'connected' ? '已连通，可以加好友、设号' : relayStatus === 'connecting' ? '正在连接转话站…' : '没连上——点这里换国内可用的转话站' }}
+            </div>
+          </div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
         <li class="nc-list-item" @click="doCheck">
@@ -351,7 +400,7 @@ onUnmounted(() => { unsubInstall?.() })
           <img :src="pairQr" alt="跨设备配对二维码" />
         </div>
         <p v-else-if="pairError" class="nc-hint nc-warn">{{ pairError }}</p>
-        <p v-if="pairQr" class="nc-hint">新设备用相机扫这张码，身份和通讯录会自动带过去；聊天记录不会带回。</p>
+        <p v-if="pairQr" class="nc-hint">请让新设备<strong>用浏览器扫码</strong>——用微信等聊天工具或系统相机扫可能打不开、会被拦。扫开后身份和通讯录自动带过去；聊天记录不会带回。</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="pairOpen = false">知道了</button>
       </div>
     </div>

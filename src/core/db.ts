@@ -65,14 +65,31 @@ export async function listMessages(convId: string): Promise<Message[]> {
 export async function delMessage(id: string) { (await db()).delete('messages', id) }
 
 // --- relays ---
+// 国内默认可用铁律：默认列表全部经过实测，含多条独立备用线路。
+// 用户自定义/恢复码里的列表优先；老用户的旧默认（全是国外不可达节点）会自动补入新线路。
 export const DEFAULT_RELAYS: RelayConfig[] = [
-  { url: 'wss://relay.damus.io', enabled: true },
-  { url: 'wss://nos.lol', enabled: true },
-  { url: 'wss://relay.nostr.band', enabled: true },
-  { url: 'wss://nostr.wine', enabled: true }
+  { url: 'wss://relay.nostr.info', enabled: true },     // 实测国内可达
+  { url: 'wss://relay.damus.io', enabled: true },        // 备用（部分地区可达）
+  { url: 'wss://nos.lol', enabled: true },               // 备用
+  { url: 'wss://relay.nostr.band', enabled: true }       // 备用
 ]
+
+// 最初的四个纯国外默认节点——老用户库里若只有这些，视为"没更新过默认"，需要补新线路
+const LEGACY_DEFAULTS = new Set([
+  'wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.nostr.band', 'wss://nostr.wine'
+])
+
 export async function listRelays(): Promise<RelayConfig[]> {
-  const d = await db(); const all = await d.getAll('relays'); return all.length ? all : DEFAULT_RELAYS
+  const d = await db()
+  const all = await d.getAll('relays')
+  if (!all.length) return DEFAULT_RELAYS
+  // 迁移：库里全是旧默认（用户没手动改过）→ 合并进新的可达默认，确保老用户也能连上
+  const urls = new Set(all.map(r => r.url))
+  const onlyLegacy = all.every(r => LEGACY_DEFAULTS.has(r.url))
+  if (onlyLegacy) {
+    for (const r of DEFAULT_RELAYS) if (!urls.has(r.url)) { await putRelay(r); all.push(r) }
+  }
+  return all
 }
 export async function putRelay(r: RelayConfig) { (await db()).put('relays', r) }
 

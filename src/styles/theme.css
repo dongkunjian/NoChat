@@ -627,19 +627,58 @@ svg { display: block; flex: none; }
 .nc-tutorial--aside .nc-tutorial__title { border-bottom-color: rgba(255, 255, 255, .18); }
 .nc-tutorial--aside { margin-top: var(--space-5); max-height: 46vh; overflow-y: auto; padding-right: var(--space-2); }
 
-/* 弹层 / 抽屉 */
+/* 按钮内嵌图标：与文字垂直居中对齐 */
+.nc-btn__ic { display: inline-block; vertical-align: -3px; margin-right: 6px; }
+.nc-warning-line__ic { display: inline-block; vertical-align: -3px; margin-right: 4px; }
+
+/* 欢迎页：扫码装到手机/平板 */
+.nc-install-scan { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 12px; border: 1px solid var(--border, #e3e6f0); border-radius: 14px; background: var(--surface-2, #f7f8fc); }
+.nc-install-scan > img { width: 92px; height: 92px; flex: 0 0 auto; image-rendering: pixelated; border-radius: 8px; background: #fff; }
+.nc-install-scan__text { display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--text-2, #5b6472); }
+.nc-install-scan__text strong { color: var(--text-1, #1f2430); }
+.nc-install-scan__text span strong { color: var(--primary, #2E3A8C); }
+
+/* 老用户即种子：把整个 App 当文件分享 */
+.nc-seed-share { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border, #e3e6f0); border-radius: 14px; background: var(--surface-1, #fff); color: var(--primary, #2E3A8C); text-align: left; cursor: pointer; }
+.nc-seed-share:active { transform: scale(.99); }
+.nc-seed-share > span { display: flex; flex-direction: column; gap: 2px; }
+.nc-seed-share strong { font-size: 14px; color: var(--text-1, #1f2430); }
+.nc-seed-share small { font-size: 12px; color: var(--text-2, #5b6472); }
+
+/* 转话站连接状态点 */
+.nc-relay-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.nc-relay-dot--ok { background: #2bb673; }
+.nc-relay-dot--wait { background: #e9a825; }
+.nc-relay-dot--off { background: #e2564d; }
+
+/* 弹层 / 抽屉 —— 必须完整可见，底部按钮不能被窗口裁掉 */
 .nc-overlay {
   position: fixed; inset: 0; z-index: 50;
   background: rgba(23, 29, 80, .38);
   -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
-  display: flex; align-items: flex-end; justify-content: center;
+  display: flex; align-items: center; justify-content: center; /* 统一居中，PC 矮窗口也不会切底 */
+  padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+  overflow-y: auto;                 /* 弹层本身可滚，内容超高也能看全 */
+  overscroll-behavior: contain;
 }
 .nc-sheet {
   width: 100%; max-width: 480px; background: var(--surface);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  padding: var(--space-5) var(--space-4) calc(var(--space-5) + var(--safe-bottom));
-  max-height: 76vh; overflow-y: auto;
-  box-shadow: 0 -8px 40px rgba(23, 29, 80, .18);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5) var(--space-4) var(--space-5);
+  max-height: calc(100vh - 2 * var(--space-4)); /* 不超过视口，内部滚动 */
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  box-shadow: var(--shadow-raised);
+  margin: auto;                      /* flex 居中时上下都留白，绝不贴底被切 */
+  flex: 0 0 auto;
+}
+/* 移动端仍用底部抽屉观感，但保持可滚动 + 安全区，底部按钮一定露出来 */
+@media (max-width: 480px) {
+  .nc-overlay { align-items: flex-end; padding: 0; }
+  .nc-sheet {
+    max-height: calc(100dvh - 24px);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding-bottom: calc(var(--space-5) + var(--safe-bottom));
+  }
 }
 .nc-sheet__title { font-size: var(--font-lg); font-weight: 700; margin-bottom: var(--space-3); }
 

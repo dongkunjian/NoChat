@@ -56,6 +56,23 @@ export class RelayClient {
     return false
   }
 
+  // 给 UI 用的连接状态：已连接 / 连接中 / 全部不可达
+  getStatus(): 'connected' | 'connecting' | 'offline' {
+    if (this.hasConnection()) return 'connected'
+    for (const ws of this.sockets.values()) if (ws.readyState === WebSocket.CONNECTING) return 'connecting'
+    return 'offline'
+  }
+
+  // 等待任一中继连上，返回是否成功（默认最多 8 秒，给国内慢网络更宽裕的时间）
+  async waitForConnection(timeoutMs = 8000): Promise<boolean> {
+    const start = Date.now()
+    while (Date.now() - start < timeoutMs) {
+      if (this.hasConnection()) return true
+      await new Promise(r => setTimeout(r, 200))
+    }
+    return false
+  }
+
   // 请求历史备份：用一个很早的 since 重新发 REQ，只取发给我的事件（含 BACKUP）。
   requestBackfill(since: number) {
     const filters: any[] = [
