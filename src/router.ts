@@ -6,6 +6,7 @@ const routes = [
   { path: '/contacts', component: () => import('./views/ContactsView.vue') },
   { path: '/requests', component: () => import('./views/RequestsView.vue') },
   { path: '/pair', component: () => import('./views/PairView.vue') },
+  { path: '/claim', component: () => import('./views/ClaimView.vue') },
   { path: '/grant', component: () => import('./views/GrantView.vue') },
   { path: '/me', component: () => import('./views/MeView.vue') },
   { path: '/chat/:id', component: () => import('./views/ChatView.vue') },

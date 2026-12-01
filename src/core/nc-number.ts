@@ -19,7 +19,9 @@ function suffixOf(pubHex: string): string {
   let bits = 0, val = 0, out = ''
   for (const b of bytes) {
     val = (val << 8) | b; bits += 8
-    while (bits >= 5) { out += A32[(val >>> (bits - 5)) & 31]; bits -= 5 }
+    // 字母表是 30 个字符（去掉易混的 I/O/0/1），不是 2 的幂，
+    // 必须用取模不能用 & 31——否则索引 30/31 越界会拼出 undefined 的小写字母。
+    while (bits >= 5) { out += A32[(val >>> (bits - 5)) % A32.length]; bits -= 5 }
   }
   return out.slice(0, 4)
 }

@@ -24,6 +24,8 @@ async function restore() {
     await restoreFromPhrase(phrase.value.trim())
     await store.init()
     store.startListening()
+    // 本会话已用恢复码验证过本人，绕过刷脸门禁，避免刚恢复又被挡
+    sessionStorage.setItem('nochat_face_bypass', '1')
     const backup = await store.restoreBackup()
     if (backup) {
       flash(`已找回 ${backup.contacts} 位好友${backup.groups ? `、${backup.groups} 个群` : ''}`)

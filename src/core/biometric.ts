@@ -58,7 +58,10 @@ export async function unlockWithBiometric(): Promise<boolean> {
     const pub: PublicKeyCredentialRequestOptions = {
       challenge,
       rpId: rpId(),
-      allowCredentials: [{ id: b64urlToBuf(raw), type: 'public-key' }],
+      // 关键：只允许本机平台验证器（Windows Hello / Face ID / 指纹）。
+      // 不限制 transports 时，浏览器会启用跨设备验证（hybrid），弹出「用手机摄像头刷脸」——
+      // 但其它设备并没有这个本机凭证，于是永远卡死。必须显式钉死 internal。
+      allowCredentials: [{ id: b64urlToBuf(raw), type: 'public-key', transports: ['internal'] }],
       userVerification: 'required',
       timeout: 60000
     }

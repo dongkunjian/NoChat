@@ -51,6 +51,19 @@ export class RelayClient {
     } catch { /* 中继不可达时跳过 */ }
   }
 
+  // 按标签打开一个持续订阅（如新设备等待身份交接：#claim=sessionId）。
+  // 与 queryOnce 不同：不自动超时关闭，调用方用 closeSubscription 主动关。
+  openTaggedSubscription(tag: string, value: string, subId: string, sinceSec: number) {
+    const req = JSON.stringify(['REQ', subId, { [`#${tag}`]: [value], since: sinceSec }])
+    for (const ws of this.sockets.values()) if (ws.readyState === WebSocket.OPEN) ws.send(req)
+  }
+
+  closeSubscription(subId: string) {
+    for (const ws of this.sockets.values()) if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(['CLOSE', subId]))
+    }
+  }
+
   hasConnection(): boolean {
     for (const ws of this.sockets.values()) if (ws.readyState === WebSocket.OPEN) return true
     return false

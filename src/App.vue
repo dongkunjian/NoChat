@@ -103,7 +103,7 @@ const tabs = [
 const section = computed(() => {
   const p = route.path
   if (p.startsWith('/contacts') || p === '/requests') return 'contacts'
-  if (p === '/me' || p.startsWith('/profile') || p === '/add-friend' || p === '/invite' || p === '/pair' || p === '/grant') return 'me'
+  if (p === '/me' || p.startsWith('/profile') || p === '/add-friend' || p === '/invite' || p === '/pair' || p === '/claim' || p === '/grant') return 'me'
   return 'messages'
 })
 const isListRoute = computed(() => route.path === '/messages' || (route.path === '/contacts' && !route.query.c))
@@ -116,10 +116,10 @@ function tabActive(path: string) {
   return section.value === (path === '/contacts' ? 'contacts' : path === '/me' ? 'me' : 'messages')
 }
 
-const showRecovery = computed(() => route.path.startsWith('/recovery') || route.path.startsWith('/pair'))
+const showRecovery = computed(() => route.path.startsWith('/recovery') || route.path.startsWith('/pair') || route.path.startsWith('/claim'))
 // 手机扫上线码进来的授权页，即使本机还没身份也要能显示提示
 const showGrant = computed(() => route.path === '/grant')
-const showFaceGate = computed(() => !!store.myPub && store.recoveryConfirmed && store.faceEnabled && !store.revoked && !unlocked.value && !showRecovery.value && !showGrant.value)
+const showFaceGate = computed(() => !!store.myPub && store.recoveryConfirmed && store.faceEnabled && !store.revoked && !unlocked.value && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
 // 主界面需要：有身份 + 已确认恢复码（或恢复流程已走完）
 const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showRecovery.value))
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
@@ -182,14 +182,20 @@ async function makeLockQr() {
 
 async function doUnlock() {
   if (faceBusy.value) return
+  // 本机没有平台验证器就直接说清楚，别去调 WebAuthn——
+  // 否则浏览器会弹「用手机摄像头刷脸」，而手机上没有这个凭证，必然卡死。
+  if (!store.faceAvailable) {
+    faceError.value = '这台设备没有可用的刷脸，请用下面的「恢复码进入」。'
+    return
+  }
   faceBusy.value = true
   faceError.value = ''
   try {
     const ok = await store.unlockFace()
     if (ok) unlocked.value = true
-    else faceError.value = '没认出来，再试一次'
+    else faceError.value = '没认出来，再试一次；实在不行用下面的「恢复码进入」。'
   } catch {
-    faceError.value = '没认出来，再试一次'
+    faceError.value = '没认出来，再试一次；实在不行用下面的「恢复码进入」。'
   } finally {
     faceBusy.value = false
   }
@@ -260,7 +266,7 @@ onUnmounted(() => { unsubInstall?.(); stopBeacon?.() })
     <p class="nc-lock__foot">手机授权后，这里会自动回到主界面。</p>
   </div>
 
-  <!-- 已确认身份的设备：刷脸门禁（不提供恢复码出口，避免覆盖身份） -->
+  <!-- 已确认身份的设备：刷脸门禁（刷脸失败可用恢复码兜底，避免死锁） -->
   <div v-else-if="showFaceGate" class="nc-lock">
     <img class="nc-lock__logo" :src="logoSrc" alt="NoChat" />
     <div class="nc-lock__card">
@@ -272,6 +278,9 @@ onUnmounted(() => { unsubInstall?.(); stopBeacon?.() })
       <p v-if="faceError" class="nc-hint nc-warn">{{ faceError }}</p>
       <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="faceBusy" @click="doUnlock">
         {{ faceBusy ? '正在识别…' : '刷脸进入' }}
+      </button>
+      <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
+        刷不出来？用恢复码进入
       </button>
     </div>
   </div>
@@ -373,6 +382,9 @@ onUnmounted(() => { unsubInstall?.(); stopBeacon?.() })
 
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="creating" @click="start">
           {{ creating ? '正在为你准备…' : '开始，创建我的身份' }}
+        </button>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="router.push('/claim')">
+          从老设备迁移身份（手机扫码确认）
         </button>
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
           我有恢复码，找回身份

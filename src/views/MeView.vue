@@ -103,21 +103,9 @@ function deviceTime(ts: number) {
 }
 
 async function openPair() {
+  // 新的安全流程：新设备出二维码，本设备（有身份）用手机扫后批准。
+  // 不再在本机生成含恢复码的二维码——那等于把身份显示在屏幕上，且方向反了（PC 扫不了手机屏）。
   pairOpen.value = true
-  pairQr.value = ''
-  pairError.value = ''
-  pairBusy.value = true
-  try {
-    const id = await getIdentity()
-    if (!id?.seedHex) throw new Error('no local identity')
-    const phrase = bytesToPhrase(fromHex(id.seedHex))
-    const controlPub = await store.myControlPub()
-    pairQr.value = await QRCode.toDataURL(pairingUrl(phrase, controlPub), {
-      width: 320, margin: 2, color: { dark: '#2E3A8C', light: '#FFFFFF' }
-    })
-  } catch {
-    pairError.value = '没能从本机取出恢复码。请用你当初抄好的那组词，在「我有恢复码」页手动恢复。'
-  } finally { pairBusy.value = false }
 }
 
 function refreshNotifyState() {
@@ -326,7 +314,7 @@ onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) 
         <li class="nc-list-item" @click="openPair">
           <div class="nc-list-item__body">
             <div class="nc-list-item__title">在别的设备上继续用</div>
-            <div class="nc-list-item__desc">点一下出二维码，扫一下就把身份和通讯录带过去</div>
+            <div class="nc-list-item__desc">新设备出码，用这台设备扫码确认后交接身份</div>
           </div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
@@ -388,19 +376,18 @@ onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) 
       </div>
     </div>
 
-    <!-- 跨设备配对二维码 -->
+    <!-- 跨设备迁移引导：新设备出码，本设备扫后批准 -->
     <div v-if="pairOpen" class="nc-overlay" @click.self="pairOpen = false">
       <div class="nc-sheet nc-u-center">
-        <div class="nc-sheet__title">在新设备上继续用这个身份</div>
+        <div class="nc-sheet__title">在别的设备上继续用</div>
         <div class="nc-warning-box nc-u-mb-4">
-          这个码等于你的身份，只给你自己的设备扫，别给别人看。
+          身份只在你自己的设备之间交接，恢复码等于身份，别把二维码给别人扫。
         </div>
-        <div v-if="pairBusy" class="nc-hint">正在把恢复码做成二维码…</div>
-        <div v-else-if="pairQr" class="nc-qr">
-          <img :src="pairQr" alt="跨设备配对二维码" />
-        </div>
-        <p v-else-if="pairError" class="nc-hint nc-warn">{{ pairError }}</p>
-        <p v-if="pairQr" class="nc-hint">请让新设备<strong>用浏览器扫码</strong>——用微信等聊天工具或系统相机扫可能打不开、会被拦。扫开后身份和通讯录自动带过去；聊天记录不会带回。</p>
+        <ol class="nc-steps">
+          <li>在<strong>要迁入的新设备</strong>上打开 NoChat，点「从老设备迁移身份」（新设备还没身份时会看到）。</li>
+          <li>新设备会显示一个二维码。<strong>用你现在这台设备（手机/平板）的浏览器扫它</strong>——用微信等聊天工具扫码可能被拦。</li>
+          <li>这里会弹出确认，点「确认交接」，对方的身份和通讯录就带过去了。聊天记录不会带回。</li>
+        </ol>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="pairOpen = false">知道了</button>
       </div>
     </div>
