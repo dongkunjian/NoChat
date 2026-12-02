@@ -34,13 +34,15 @@ export interface Member {
 
 export interface Group {
   id: string            // 随机 group_id
+  name?: string         // 群名（本地可改；老数据无此字段，UI 显示「群聊」）
+  announcement?: string // 群公告（本地可改）
   key: string           // base64 群对称密钥（仅本地）
   keyVersion: number    // 群钥匙版本号，递增防重放
   members: Member[]
   createdAt: number
 }
 
-export type MessageStatus = 'sending' | 'sent' | 'failed'
+export type MessageStatus = 'sending' | 'sent' | 'failed' | 'retrying'
 export type MessageType = 'text' | 'voice' | 'image' | 'emoji' | 'file'
 
 // 媒体载荷（图片/语音在发送前加密，明文仅本地留存用于展示）
@@ -65,6 +67,8 @@ export interface Message {
   ciphertext: string    // 原始密文（审计/重解用）
   ts: number
   status: MessageStatus
+  seq?: number        // 会话内递增序号，防重放/乱序（老消息无此字段，兼容）
+  clientId?: string   // 发送端生成的唯一 id，跨设备去重
 }
 
 // 中继上传输的事件（Nostr 风格），密文 + 签名，中继看不到内容

@@ -15,6 +15,12 @@ export function fromHex(hex: string): Uint8Array {
   const m = hex.match(/.{2}/g) || []
   return new Uint8Array(m.map(h => parseInt(h, 16)))
 }
+
+/** SHA-256 摘要（hex）。用于种子完整性校验，不用于口令派生。 */
+export async function sha256Hex(data: string | Uint8Array): Promise<string> {
+  const buf = typeof data === 'string' ? enc.encode(data) : data as BufferSource
+  return toHex(await crypto.subtle.digest('SHA-256', buf))
+}
 export function toB64(buf: ArrayBuffer | Uint8Array): string {
   let s = ''
   new Uint8Array(buf instanceof Uint8Array ? buf : buf).forEach(b => s += String.fromCharCode(b))

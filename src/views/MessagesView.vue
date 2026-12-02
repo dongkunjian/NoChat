@@ -10,6 +10,8 @@ const router = useRouter()
 const showMenu = ref(false)
 const pickContact = ref(false)
 const lastById = ref<Record<string, Message>>({})
+const allMessages = ref<Message[]>([])
+const searchQuery = ref('')
 const toast = ref('')
 
 function flash(msg: string, ms = 3000) {
@@ -24,13 +26,44 @@ async function loadLast() {
     ...store.groupList.map(g => g.id)
   ]
   const map: Record<string, Message> = {}
+  const all: Message[] = []
   await Promise.all(ids.map(async id => {
     try {
       const ms = await db.listMessages(id)
       if (ms.length) map[id] = ms[ms.length - 1]
+      all.push(...ms)
     } catch { /* ignore */ }
   }))
   lastById.value = map
+  allMessages.value = all
+}
+
+// 搜索：按会话名 / 消息正文过滤；命中消息显示在哪段对话里。
+const q = computed(() => searchQuery.value.trim().toLowerCase())
+const matchedContacts = computed(() => q.value
+  ? store.contactList.filter(c => nameOf(c).toLowerCase().includes(q.value))
+  : store.contactList)
+const matchedGroups = computed(() => q.value
+  ? store.groupList.filter(g => (g.name || '群聊').toLowerCase().includes(q.value))
+  : store.groupList)
+const matchedMessages = computed(() => {
+  if (!q.value) return []
+  return allMessages.value
+    .filter(m => (m.plaintext || '').toLowerCase().includes(q.value))
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 30)
+})
+function convLabel(id: string): string {
+  const c = store.contactList.find(x => x.pubkey === id)
+  if (c) return nameOf(c)
+  const g = store.groupList.find(x => x.id === id)
+  return g ? (g.name || '群聊') : '文件传输助手'
+}
+function goMessage(m: Message) {
+  searchQuery.value = ''
+  if (m.convId === store.SELF_CONV) router.push('/chat/' + store.SELF_CONV)
+  else if (store.groupList.some(g => g.id === m.convId)) router.push('/group/' + m.convId)
+  else router.push('/chat/' + m.convId)
 }
 
 function summary(id: string): string {
@@ -90,8 +123,13 @@ onMounted(async () => {
     </header>
 
     <div class="nc-page__body">
-      <ul class="nc-list nc-u-mb-3">
-        <li class="nc-list-item nc-list-item--pinned" @click="goChat(store.SELF_CONV)">
+      <label class="nc-search nc-u-mb-3">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input v-model="searchQuery" type="search" placeholder="搜索联系人、群或聊天内容" aria-label="搜索" />
+      </label>
+
+      <ul v-if="!q" class="nc-list nc-u-mb-3">
+        <li class="nc-list-item nc-list-item--pinned" @click="goChat(store.SELF_CONV)" role="button" tabindex="0">
           <span class="nc-avatar nc-avatar--tint">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg>
           </span>
@@ -101,7 +139,7 @@ onMounted(async () => {
           </div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
-        <li class="nc-list-item" @click="router.push('/requests')">
+        <li class="nc-list-item" @click="router.push('/requests')" role="button" tabindex="0">
           <span class="nc-avatar nc-avatar--tint">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
           </span>
@@ -115,7 +153,7 @@ onMounted(async () => {
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
         </div>
         <div class="nc-empty__title">还没有人聊天</div>
-        <p class="nc-empty__desc">NoChat 里没有陌生人，也没有搜索。<br/>先把身边的人加进来，就能开始聊了。</p>
+        <p class="nc-empty__desc">NoChat 里没有陌生人。<br/>先把身边的人加进来，就能开始聊了。</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
           去加第一个好友
@@ -124,32 +162,53 @@ onMounted(async () => {
       </div>
 
       <template v-else>
-        <div class="nc-section-title">单聊</div>
-        <ul class="nc-list">
-          <li v-for="c in store.contactList" :key="c.pubkey" class="nc-list-item" @click="goChat(c.pubkey)">
-            <span class="nc-avatar">
-              <img v-if="avatarOf(c)" :src="avatarOf(c)" :alt="nameOf(c)" />
-              <template v-else>{{ nameOf(c).slice(0, 1) }}</template>
-            </span>
-            <div class="nc-list-item__body">
-              <div class="nc-list-item__title">{{ nameOf(c) }}</div>
-              <div class="nc-list-item__desc">{{ summary(c.pubkey) }}</div>
-            </div>
-            <span v-if="unreadOf(c.pubkey)" class="nc-badge">{{ unreadOf(c.pubkey) }}</span>
-          </li>
-        </ul>
+        <div v-if="q && !matchedContacts.length && !matchedGroups.length && !matchedMessages.length" class="nc-empty">
+          <div class="nc-empty__title">没找到相关的人或聊天</div>
+          <p class="nc-empty__desc">换个词试试。</p>
+        </div>
+        <template v-if="matchedContacts.length">
+          <div class="nc-section-title">单聊</div>
+          <ul class="nc-list">
+            <li v-for="c in matchedContacts" :key="c.pubkey" class="nc-list-item" @click="goChat(c.pubkey)" role="button" tabindex="0">
+              <span class="nc-avatar">
+                <img v-if="avatarOf(c)" :src="avatarOf(c)" :alt="nameOf(c)" />
+                <template v-else>{{ nameOf(c).slice(0, 1) }}</template>
+              </span>
+              <div class="nc-list-item__body">
+                <div class="nc-list-item__title">{{ nameOf(c) }}</div>
+                <div class="nc-list-item__desc">{{ summary(c.pubkey) }}</div>
+              </div>
+              <span v-if="unreadOf(c.pubkey)" class="nc-badge">{{ unreadOf(c.pubkey) }}</span>
+            </li>
+          </ul>
+        </template>
 
-        <div class="nc-section-title">群聊</div>
-        <ul class="nc-list">
-          <li v-for="g in store.groupList" :key="g.id" class="nc-list-item" @click="goGroup(g.id)">
-            <span class="nc-avatar">群</span>
-            <div class="nc-list-item__body">
-              <div class="nc-list-item__title">群聊（{{ g.members.length }} 人）</div>
-              <div class="nc-list-item__desc">{{ summary(g.id) }}</div>
-            </div>
-            <span v-if="unreadOf(g.id)" class="nc-badge">{{ unreadOf(g.id) }}</span>
-          </li>
-        </ul>
+        <template v-if="matchedGroups.length">
+          <div class="nc-section-title">群聊</div>
+          <ul class="nc-list">
+            <li v-for="g in matchedGroups" :key="g.id" class="nc-list-item" @click="goGroup(g.id)" role="button" tabindex="0">
+              <span class="nc-avatar">群</span>
+              <div class="nc-list-item__body">
+                <div class="nc-list-item__title">{{ g.name || '群聊' }}（{{ g.members.length }} 人）</div>
+                <div class="nc-list-item__desc">{{ summary(g.id) }}</div>
+              </div>
+              <span v-if="unreadOf(g.id)" class="nc-badge">{{ unreadOf(g.id) }}</span>
+            </li>
+          </ul>
+        </template>
+
+        <template v-if="q && matchedMessages.length">
+          <div class="nc-section-title">聊天内容（{{ matchedMessages.length }}）</div>
+          <ul class="nc-list">
+            <li v-for="m in matchedMessages" :key="m.id" class="nc-list-item" @click="goMessage(m)" role="button" tabindex="0">
+              <div class="nc-list-item__body">
+                <div class="nc-list-item__title nc-search-msg__conv">{{ convLabel(m.convId) }}</div>
+                <div class="nc-list-item__desc nc-search-msg__text">{{ m.plaintext }}</div>
+              </div>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+            </li>
+          </ul>
+        </template>
       </template>
     </div>
 

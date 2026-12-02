@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
@@ -8,6 +8,7 @@ import { startInstallWatch, getInstallState, subscribeInstall, doInstall } from 
 import { installUrl } from './core/config'
 import { shareSeed, canShareSeed } from './core/share-seed'
 import { startVersionBeaconLoop } from './core/version-beacon'
+import { applyTheme, watchSystemTheme } from './core/theme'
 import QRCode from 'qrcode'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
@@ -54,6 +55,7 @@ const showInstallHelp = ref(false)
 const installQr = ref('')
 let unsubInstall: (() => void) | null = null
 let stopBeacon: (() => void) | null = null
+let stopThemeWatch: (() => void) | null = null
 
 // 欢迎页「扫码装到手机/平板」二维码：跟随当前站点，扫开即同一欢迎页。
 QRCode.toDataURL(installUrl(), { width: 220, margin: 1, color: { dark: '#2E3A8C', light: '#FFFFFF' } })
@@ -207,6 +209,9 @@ watch(() => store.revoked, (revoked) => {
 })
 
 onMounted(async () => {
+  document.addEventListener('keydown', onRoleButtonKey)
+  applyTheme()
+  stopThemeWatch = watchSystemTheme()
   startInstallWatch()
   syncInstall()
   unsubInstall = subscribeInstall(syncInstall)
@@ -242,7 +247,17 @@ onMounted(async () => {
     booting.value = false
   }
 })
-onUnmounted(() => { unsubInstall?.(); stopBeacon?.() })
+onUnmounted(() => { unsubInstall?.(); stopBeacon?.(); stopThemeWatch?.(); document.removeEventListener('keydown', onRoleButtonKey) })
+
+// 无障碍：role="button" 的自定义元素（如可点击列表项）支持键盘 Enter/空格触发
+function onRoleButtonKey(e: KeyboardEvent) {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  const el = e.target as HTMLElement | null
+  if (el?.getAttribute?.('role') === 'button') {
+    e.preventDefault()
+    el.click()
+  }
+}
 </script>
 
 <template>
@@ -389,6 +404,7 @@ onUnmounted(() => { unsubInstall?.(); stopBeacon?.() })
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
           我有恢复码，找回身份
         </button>
+        <p v-if="store.identityError" class="nc-warning-line nc-warn">{{ store.identityError }}</p>
         <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
       </div>
     </div>
@@ -445,6 +461,7 @@ onUnmounted(() => { unsubInstall?.(); stopBeacon?.() })
         <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="!confirmed" @click="enterMain">
           收好了，开始聊天
         </button>
+        <p v-if="store.identityError" class="nc-warning-line nc-warn">{{ store.identityError }}</p>
         <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
       </div>
       <div class="nc-onboard__manifesto">

@@ -1,11 +1,13 @@
 // IndexedDB 本地存储（idb）。所有密钥、通讯录、群、消息密文只存本机。
 // 恢复码只恢复 identity / contacts / groups / relays；messages 不进恢复码。
 import { openDB, DBSchema, IDBPDatabase } from 'idb'
+import { sha256Hex } from './crypto'
 import type { IdentityKeys, Contact, Group, Message, RelayConfig, Profile, FriendRequest, DeviceInfo } from './types'
 
 export interface StoredIdentity extends IdentityKeys {
   recoveryConfirmed: boolean
   createdAt: number
+  seedHash?: string   // seedHex 的 SHA-256，读取时校验完整性（老数据没有则首次读取补写）
 }
 
 interface NoChatDB extends DBSchema {
@@ -17,26 +19,90 @@ interface NoChatDB extends DBSchema {
   profiles: { key: string; value: Profile }
 }
 
+export const DB_VERSION = 2
+
 let dbp: Promise<IDBPDatabase<NoChatDB>> | null = null
 function db() {
-  if (!dbp) dbp = openDB<NoChatDB>('nochat', 1, {
-    upgrade(d) {
-      d.createObjectStore('kv')
-      d.createObjectStore('contacts', { keyPath: 'pubkey' })
-      d.createObjectStore('groups', { keyPath: 'id' })
-      const m = d.createObjectStore('messages', { keyPath: 'id' })
-      m.createIndex('by-conv', 'convId')
-      m.createIndex('by-ts', 'ts')
-      d.createObjectStore('relays', { keyPath: 'url' })
-      d.createObjectStore('profiles', { keyPath: 'pubkey' })
+  if (!dbp) dbp = openDB<NoChatDB>('nochat', DB_VERSION, {
+    upgrade(d, oldVersion) {
+      // v1：原始建表
+      if (oldVersion < 1) {
+        d.createObjectStore('kv')
+        d.createObjectStore('contacts', { keyPath: 'pubkey' })
+        d.createObjectStore('groups', { keyPath: 'id' })
+        const m = d.createObjectStore('messages', { keyPath: 'id' })
+        m.createIndex('by-conv', 'convId')
+        m.createIndex('by-ts', 'ts')
+        d.createObjectStore('relays', { keyPath: 'url' })
+        d.createObjectStore('profiles', { keyPath: 'pubkey' })
+      }
+      // v2 不新增 store/索引（现有 schema 已完整）；字段级迁移交给 runMigrations()，
+      // 因为 upgrade 事务在回调同步结束后即提交，异步回填会触发 TransactionInactiveError。
+      if (oldVersion < 2 && oldVersion >= 1) {
+        // 仅记录标记，实际回填在 open 后的 runMigrations 里做
+      }
     }
   })
   return dbp
 }
 
+/** 数据迁移：在 app 启动、db 打开后调用。幂等，可重复执行。 */
+export async function runMigrations(): Promise<{ groups: number; messages: number }> {
+  const d = await db()
+  let g0 = 0, m0 = 0
+
+  // 群：补 name / announcement 默认字段（老数据没有）
+  const groupsTx = d.transaction('groups', 'readwrite')
+  const allGroups = await groupsTx.store.getAll()
+  for (const g of allGroups as any[]) {
+    let changed = false
+    if (typeof g.name !== 'string') { g.name = '群聊'; changed = true }
+    if (typeof g.announcement !== 'string') { g.announcement = ''; changed = true }
+    if (changed) { await groupsTx.store.put(g); g0++ }
+  }
+  await groupsTx.done
+
+  // 消息：补 clientId（用旧 id 兜底）/ seq（按会话递增）
+  const msgsTx = d.transaction('messages', 'readwrite')
+  const allMsgs = await msgsTx.store.getAll()
+  const seqByConv: Record<string, number> = {}
+  for (const m of allMsgs as any[]) {
+    let changed = false
+    if (!m.clientId) { m.clientId = m.id; changed = true }
+    if (typeof m.seq !== 'number') {
+      seqByConv[m.convId] = (seqByConv[m.convId] || 0) + 1
+      m.seq = seqByConv[m.convId]; changed = true
+    }
+    if (changed) { await msgsTx.store.put(m); m0++ }
+  }
+  await msgsTx.done
+
+  return { groups: g0, messages: m0 }
+}
+
+export async function setMsgBackupEnabled(enabled: boolean): Promise<void> { (await db()).put('kv', enabled, 'msg-backup-enabled') }
+export async function getMsgBackupEnabled(): Promise<boolean> { return !!(await (await db()).get('kv', 'msg-backup-enabled')) }
+
 // --- identity ---
-export async function saveIdentity(id: StoredIdentity) { (await db()).put('kv', id, 'identity') }
-export async function getIdentity(): Promise<StoredIdentity | undefined> { return (await db()).get('kv', 'identity') }
+export async function saveIdentity(id: StoredIdentity) {
+  const full = { ...id, seedHash: await sha256Hex(id.seedHex) }
+  ;(await db()).put('kv', full, 'identity')
+}
+export async function getIdentity(): Promise<StoredIdentity | undefined> {
+  const id = await (await db()).get('kv', 'identity')
+  if (!id) return undefined
+  // 老数据没有摘要 → 补写一个；有摘要但校验不过 → 身份被篡改，拒绝使用
+  if (!id.seedHash) { id.seedHash = await sha256Hex(id.seedHex); await (await db()).put('kv', id, 'identity') }
+  else if (id.seedHash !== await sha256Hex(id.seedHex)) throw new Error('身份数据校验失败，可能被篡改')
+  return id
+}
+/** 显式校验种子完整性（UI 在展示恢复码前调用）。 */
+export async function verifyIdentityIntegrity(): Promise<boolean> {
+  const id = await (await db()).get('kv', 'identity')
+  if (!id?.seedHex) return false
+  const expect = id.seedHash || await sha256Hex(id.seedHex)
+  return expect === await sha256Hex(id.seedHex)
+}
 export async function setRecoveryConfirmed(v: boolean) {
   const d = await db(); const id = await d.get('kv', 'identity'); if (id) { id.recoveryConfirmed = v; await d.put('kv', id, 'identity') }
 }
@@ -63,6 +129,42 @@ export async function listMessages(convId: string): Promise<Message[]> {
   return all.sort((a, b) => a.ts - b.ts)
 }
 export async function delMessage(id: string) { (await db()).delete('messages', id) }
+export async function delMessagesByConv(convId: string): Promise<void> {
+  const d = await db()
+  const tx = d.transaction('messages', 'readwrite')
+  const items = await tx.store.index('by-conv').getAllKeys(convId)
+  for (const k of items) await tx.store.delete(k)
+  await tx.done
+}
+
+// --- 消息序号（每会话递增，防重放/乱序；存 kv，不进恢复码）---
+const SEQ_PREFIX = 'msg-seq:'
+export async function nextSeq(convId: string): Promise<number> {
+  const d = await db()
+  const key = SEQ_PREFIX + convId
+  const cur = (await d.get('kv', key)) as number | undefined
+  const next = (typeof cur === 'number' ? cur : 0) + 1
+  await d.put('kv', next, key)
+  return next
+}
+export async function getMaxSeq(convId: string): Promise<number> {
+  return ((await (await db()).get('kv', SEQ_PREFIX + convId)) as number | undefined) || 0
+}
+
+// 去重：记录已接收的事件 id / clientId（会话内），防止重放。存 kv，不进恢复码。
+const DEDUP_PREFIX = 'msg-dedup:'
+export async function markSeen(convId: string, key: string): Promise<boolean> {
+  // 返回 true 表示首次见到，false 表示已见过
+  const d = await db()
+  const k = DEDUP_PREFIX + convId
+  const set = new Set<string>((await d.get('kv', k)) as string[] | undefined || [])
+  if (set.has(key)) return false
+  set.add(key)
+  // 控制体积：只留最近 500 条
+  if (set.size > 500) { const arr = Array.from(set); for (const x of arr.slice(0, set.size - 500)) set.delete(x) }
+  await d.put('kv', Array.from(set), k)
+  return true
+}
 
 // --- relays ---
 // 国内默认可用铁律：默认列表全部经过实测，含多条独立备用线路。

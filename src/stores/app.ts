@@ -35,8 +35,20 @@ export const useAppStore = defineStore('app', () => {
   const faceAvailable = ref(false)
   const myNC = ref('')
 
+  const identityError = ref('')
+
   async function init() {
-    const id = await db.getIdentity()
+    identityError.value = ''
+    try { await db.runMigrations() } catch { /* 迁移失败不拦截启动，UI 有字段兜底 */ }
+    let id
+    try {
+      id = await db.getIdentity()
+    } catch (e) {
+      // 种子完整性校验失败：身份被篡改，绝不能用假身份继续。给出中文指引，让用户恢复。
+      identityError.value = '本机身份数据校验失败，可能已损坏或被改动。请用恢复码找回身份，或添加设备重新配对。'
+      ready.value = true
+      return
+    }
     if (id) {
       myPub.value = id.edPubHex
       recoveryConfirmed.value = id.recoveryConfirmed
@@ -204,6 +216,10 @@ export const useAppStore = defineStore('app', () => {
   async function createGroup() { const id = await chat.createGroup(); await refresh(); publishBackup(); return id }
   async function invite(groupId: string, pubkey: string) { await chat.inviteToGroup(groupId, pubkey); await refresh(); publishBackup() }
   async function kick(groupId: string, pubkey: string) { const ok = await chat.kickFromGroup(groupId, pubkey); await refresh(); publishBackup(); return ok }
+  async function renameGroup(groupId: string, name: string) { await chat.renameGroup(groupId, name); await refresh(); publishBackup() }
+  async function setGroupAnnouncement(groupId: string, text: string) { await chat.setGroupAnnouncement(groupId, text); await refresh(); publishBackup() }
+  async function leaveGroup(groupId: string) { await chat.leaveGroup(groupId); await refresh(); publishBackup() }
+  async function rotateGroupKey(groupId: string) { const ok = await chat.rotateGroupKey(groupId); return ok }
   async function setRemark(pubkey: string, remark: string) { await contacts.setRemark(pubkey, remark); await refresh(); publishBackup() }
   async function removeFriend(pubkey: string) { await contacts.removeContact(pubkey); await refresh(); publishBackup() }
 
@@ -243,7 +259,7 @@ export const useAppStore = defineStore('app', () => {
 
   return {
     ready, myPub, recoveryConfirmed, messages, contactList, groupList, activeConv, unread, requests,
-    devices, revoked, isMain, faceEnabled, faceAvailable, myNC,
+    devices, revoked, isMain, faceEnabled, faceAvailable, myNC, identityError,
     init, refresh, loadMessages, startListening, send, myCard,
     sendFriendRequest, acceptRequest, ignoreRequest,
     announceDevice, revokeDevice, myLoginCode, grantLogin, takeControl, trustControlPub, becomeSecondary, myControlPub,
@@ -251,6 +267,7 @@ export const useAppStore = defineStore('app', () => {
     setNCNumber, resolveNCNumber, addByNCNumber,
     directSendFile, onDirectFile, onDirectState, resetDirect, directAvailable,
     updateProfile, logout, createGroup, invite, kick, setRemark, removeFriend,
+    renameGroup, setGroupAnnouncement, leaveGroup, rotateGroupKey,
     requestNotifyPermission, restoreBackup,
     configureRelay,
     SELF_CONV: chat.SELF_CONV

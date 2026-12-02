@@ -1,8 +1,8 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, onActivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
-import { listRelays, putRelay, getProfile } from '../core/db'
+import { listRelays, putRelay, getProfile, getMsgBackupEnabled, setMsgBackupEnabled } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
 import { probeNetworkVersion } from '../core/version-beacon'
 import type { RelayConfig, DeviceInfo } from '../core/types'
@@ -14,6 +14,8 @@ import { pairingUrl } from '../core/config'
 import { makeNCNumber } from '../core/nc-number'
 import { devicePairingQr } from '../core/device-pairing'
 import { relay } from '../core/relay'
+import * as biometric from '../core/biometric'
+import { getThemePref, setThemePref, type ThemePref } from '../core/theme'
 import QRCode from 'qrcode'
 
 const store = useAppStore()
@@ -44,11 +46,21 @@ const devicesOpen = ref(false)
 const confirmDeviceId = ref('')
 const revokeBusy = ref(false)
 const faceBusy = ref(false)
+const msgBackup = ref(false)
+const msgBackupBusy = ref(false)
+const themePref = ref<ThemePref>('system')
+const themeOptions: { value: ThemePref; label: string }[] = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' }
+]
+function chooseTheme(v: ThemePref) { setThemePref(v); themePref.value = v }
 const ncName = ref('')
 const ncPreview = ref('')
 const ncBusy = ref(false)
 const displayNC = computed(() => store.myNC || ncPreview.value)
 const relayStatus = ref(relay.getStatus())
+const relayCounts = ref(relay.getStatusCounts())
 let relayTimer: ReturnType<typeof setInterval> | null = null
 
 function onNCNameInput() {
@@ -114,6 +126,16 @@ async function toggleFace(e: Event) {
   } finally { faceBusy.value = false }
 }
 
+async function toggleMsgBackup(e: Event) {
+  const on = (e.target as HTMLInputElement).checked
+  msgBackupBusy.value = true
+  try {
+    await setMsgBackupEnabled(on)
+    msgBackup.value = on
+    flash(on ? '聊天记录自备份已开启，之后换设备能带回聊天' : '聊天记录自备份已关闭')
+  } finally { msgBackupBusy.value = false }
+}
+
 function deviceTime(ts: number) {
   const d = new Date(ts)
   const p = (n: number) => String(n).padStart(2, '0')
@@ -121,6 +143,12 @@ function deviceTime(ts: number) {
 }
 
 async function openPair() {
+  // 老板决策：展示恢复码前，开了刷脸的设备要刷一次脸确认是本人（脸只做门禁，不派生密钥）。
+  // 没开刷脸的设备照常显示，避免把自己锁死。
+  if (store.faceEnabled) {
+    const ok = await biometric.unlockWithBiometric()
+    if (!ok) { flash('刷脸没通过，恢复码不显示'); return }
+  }
   // 出二维码：另一台设备扫一下，同一身份继续用（不带聊天记录）
   pairOpen.value = true
   addDevError.value = ''
@@ -245,6 +273,8 @@ onMounted(() => {
   loadRelays()
   refreshNotifyState()
   loadMyProfile()
+  getMsgBackupEnabled().then(v => { msgBackup.value = v })
+  themePref.value = getThemePref()
   const s = getInstallState()
   installed.value = s.installed
   canInstall.value = s.prompt !== null
@@ -253,7 +283,7 @@ onMounted(() => {
     installed.value = cur.installed
     canInstall.value = cur.prompt !== null
   })
-  relayTimer = setInterval(() => { relayStatus.value = relay.getStatus() }, 2000)
+  relayTimer = setInterval(() => { relayStatus.value = relay.getStatus(); relayCounts.value = relay.getStatusCounts() }, 2000)
 })
 onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) })
 // 从编辑页返回时刷新资料（keep-alive 场景兜底）
@@ -329,62 +359,84 @@ onActivated(() => { loadMyProfile() })
       </div>
 
       <ul class="nc-list nc-u-mt-4">
-        <li class="nc-list-item" @click="enableNotify">
+        <li class="nc-list-item" @click="enableNotify" role="button" tabindex="0">
           <div class="nc-list-item__body">
             <div class="nc-list-item__title">开启消息提醒</div>
             <div class="nc-list-item__desc">{{ notifyState }}</div>
           </div>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
         </li>
-        <li v-if="store.isMain" class="nc-list-item" @click="openDevices">
+        <li v-if="store.isMain" class="nc-list-item" @click="openDevices" role="button" tabindex="0">
           <div class="nc-list-item__body">
             <div class="nc-list-item__title">管理我的设备</div>
             <div class="nc-list-item__desc">看看哪些设备在用，随时移出</div>
           </div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
+        <li class="nc-list-item">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">外观</div>
+            <div class="nc-list-item__desc">浅色、深色，或跟着系统走</div>
+          </div>
+        </li>
+        <div class="nc-theme-picker">
+          <button v-for="o in themeOptions" :key="o.value"
+            class="nc-theme-picker__btn" :class="{ 'nc-theme-picker__btn--on': themePref === o.value }"
+            @click="chooseTheme(o.value)">{{ o.label }}</button>
+        </div>
         <li v-if="store.faceAvailable" class="nc-list-item nc-list-item--switch">
           <div class="nc-list-item__body">
             <div class="nc-list-item__title">刷脸进入</div>
-            <div class="nc-list-item__desc">脸只负责打开这台设备，不参与你的号；换设备靠手机配对或恢复码。</div>
+            <div class="nc-list-item__desc">刷脸快速进入，展示恢复码时再刷一次确认本人；脸不参与你的号。</div>
           </div>
           <label class="nc-switch" @click.stop>
             <input type="checkbox" :checked="store.faceEnabled" :disabled="faceBusy" @change="toggleFace" />
             <span class="nc-switch__track"></span>
           </label>
         </li>
-        <li class="nc-list-item" @click="openPair">
+        <li class="nc-list-item nc-list-item--switch">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">聊天记录自备份</div>
+            <div class="nc-list-item__desc">默认关。开启后聊天记录加密备份到转话站，换设备能带回；不开则只留本机。</div>
+          </div>
+          <label class="nc-switch" @click.stop>
+            <input type="checkbox" :checked="msgBackup" :disabled="msgBackupBusy" @change="toggleMsgBackup" />
+            <span class="nc-switch__track"></span>
+          </label>
+        </li>
+        <li class="nc-list-item" @click="openPair" role="button" tabindex="0">
           <div class="nc-list-item__body">
             <div class="nc-list-item__title">在别的设备上继续用</div>
             <div class="nc-list-item__desc">新设备出码，用这台设备扫码确认后交接身份</div>
           </div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
-        <li class="nc-list-item" @click="recoveryInfoOpen = true">
+        <li class="nc-list-item" @click="recoveryInfoOpen = true" role="button" tabindex="0">
           <div class="nc-list-item__body"><div class="nc-list-item__title">关于恢复码</div></div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
-        <li class="nc-list-item" @click="relaysOpen = !relaysOpen">
+        <li class="nc-list-item" @click="relaysOpen = !relaysOpen" role="button" tabindex="0">
           <div class="nc-list-item__body">
             <div class="nc-list-item__title">转话站设置</div>
             <div class="nc-list-item__desc">
               <span v-if="relayStatus === 'connected'" class="nc-relay-dot nc-relay-dot--ok"></span>
+              <span v-if="relayStatus === 'partial'" class="nc-relay-dot nc-relay-dot--wait"></span>
               <span v-else-if="relayStatus === 'connecting'" class="nc-relay-dot nc-relay-dot--wait"></span>
               <span v-else class="nc-relay-dot nc-relay-dot--off"></span>
-              {{ relayStatus === 'connected' ? '已连通，可以加好友、设号' : relayStatus === 'connecting' ? '正在连接转话站…' : '没连上——点这里换国内可用的转话站' }}
+              {{ relayStatus === 'connected' ? `已连通（${relayCounts.online}/${relayCounts.total} 条转话站）` : relayStatus === 'partial' ? `部分连通（${relayCounts.online}/${relayCounts.total} 条），消息照常收发` : relayStatus === 'connecting' ? '正在连接转话站…' : '没连上——点这里换国内可用的转话站' }}
             </div>
           </div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
-        <li class="nc-list-item" @click="doCheck">
+        <li class="nc-list-item" @click="doCheck" role="button" tabindex="0">
           <div class="nc-list-item__body"><div class="nc-list-item__title">看看有没有新版</div></div>
           <span class="nc-list-item__aside">{{ checking ? '正在看…' : '' }}</span>
         </li>
-        <li class="nc-list-item" @click="aboutOpen = true">
+        <li class="nc-list-item" @click="aboutOpen = true" role="button" tabindex="0">
           <div class="nc-list-item__body"><div class="nc-list-item__title">关于 NoChat</div></div>
           <span class="nc-list-item__aside">v{{ VERSION }}</span>
         </li>
-        <li class="nc-list-item nc-list-item--danger" @click="logoutOpen = true">
+        <li class="nc-list-item nc-list-item--danger" @click="logoutOpen = true" role="button" tabindex="0">
           <div class="nc-list-item__body">
             <div class="nc-list-item__title">退出登录</div>
             <div class="nc-list-item__desc">清空这台设备上的全部数据，恢复码可以找回身份</div>

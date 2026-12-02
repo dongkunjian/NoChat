@@ -90,6 +90,29 @@ pnpm build   # 产物在 dist/
 
 ---
 
+## 维护者：部署流程标准化
+
+两条发布线彼此独立，缺任一条 NoChat 都能活：
+
+- **`gh-dist` 分支**：网站构建产物（`dist/`），GitHub Pages 从这条分支出在线版。
+- **`main` 分支**：源码 + 文档，任何人 clone 都能自己构建、自己 fork。
+
+统一入口脚本放在项目目录之外（`C:\Users\dongk\ego\nochat-deploy.ps1`），**绝不写进会被推送的项目文件**——避免把发布 token 带进公开仓库：
+
+```powershell
+# 只做前置检查（项目/token/产物齐全），不真的发
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File nochat-deploy.ps1 check
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File nochat-deploy.ps1 dist   # 发 gh-dist
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File nochat-deploy.ps1 src    # 发 main
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File nochat-deploy.ps1 all    # 先 src 后 dist
+```
+
+发布前必须：构建 `pnpm build && pnpm build:seed`、`pnpm test` 全绿、递增 `public/version.json`。token 优先读环境变量 `NOCHAT_GH_TOKEN`，否则从既有部署脚本读取。
+
+> 部署脚本只在本地跑，GitHub 只是众多镜像之一。哪天这个账号没了，别人 clone `main`、或拿离线种子，一样能把 NoChat 继续跑下去。
+
+---
+
 ## 四、专业名词对照（给看到代码的人）
 
 - 「转话站」= relay，只传密文的公开中继，看不到内容、随时能换。

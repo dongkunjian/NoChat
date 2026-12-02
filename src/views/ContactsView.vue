@@ -125,7 +125,7 @@ onMounted(() => store.refresh())
 
       <div class="nc-page__body">
         <ul class="nc-list nc-u-mb-3">
-          <li class="nc-list-item" @click="router.push('/requests')">
+          <li class="nc-list-item" @click="router.push('/requests')" role="button" tabindex="0">
             <span class="nc-avatar nc-avatar--tint">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
             </span>
@@ -152,7 +152,7 @@ onMounted(() => store.refresh())
             <div v-for="[letter, cs] in groups" :key="letter">
               <div class="nc-section-title">{{ letter }}</div>
               <ul class="nc-list">
-                <li v-for="c in cs" :key="c.pubkey" class="nc-list-item" @click="openContact(c)">
+                <li v-for="c in cs" :key="c.pubkey" class="nc-list-item" @click="openContact(c)" role="button" tabindex="0">
                   <span class="nc-avatar">
                     <img v-if="c.profile?.avatar" :src="c.profile.avatar" :alt="nameOf(c)" />
                     <template v-else>{{ nameOf(c).slice(0, 1) }}</template>

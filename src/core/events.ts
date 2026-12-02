@@ -8,6 +8,7 @@ export interface MessageBody {
   text?: string
   media?: { mime: string; dataUrl: string; durationMs?: number; fileName?: string }
   clientId: string
+  seq?: number        // 会话内递增序号，接收端据此防重放/乱序（老消息无此字段）
   groupId?: string   // group-key 分发的群 id
   key?: string       // group-key 分发的新群钥匙
   keyVersion?: number // 群钥匙版本号，递增防重放

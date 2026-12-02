@@ -46,3 +46,14 @@ describe('群钥匙版本号单调递增', () => {
     expect(shouldAccept(0, 2)).toBe(false) // 旧钥匙
   })
 })
+
+describe('聊天记录自备份开关（默认关）', () => {
+  it('默认关闭，显式打开后为 true，可再关掉', async () => {
+    await db.clearAll()
+    expect(await db.getMsgBackupEnabled()).toBe(false) // 默认关，守默认隐私
+    await db.setMsgBackupEnabled(true)
+    expect(await db.getMsgBackupEnabled()).toBe(true)
+    await db.setMsgBackupEnabled(false)
+    expect(await db.getMsgBackupEnabled()).toBe(false)
+  })
+})

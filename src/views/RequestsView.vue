@@ -76,6 +76,7 @@ async function ignore(r: FriendRequest) {
             <div class="nc-list-item__body">
               <div class="nc-list-item__title">{{ nameOf(r) }}</div>
               <div class="nc-list-item__desc">{{ r.greeting || '想加你为好友' }}</div>
+              <div v-if="r.card?.bio" class="nc-list-item__desc nc-request-card__bio">{{ r.card.bio }}</div>
             </div>
             <span class="nc-list-item__aside">{{ timeOf(r.ts) }}</span>
           </div>
