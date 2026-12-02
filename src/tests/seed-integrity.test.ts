@@ -1,7 +1,7 @@
-﻿import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { randomSeed, bytesToPhrase } from '../core/mnemonic'
 import { deriveIdentity, sha256Hex, fromHex } from '../core/crypto'
-import { getIdentity, saveIdentity, verifyIdentityIntegrity, clearAll, type StoredIdentity } from '../core/db'
+import { getIdentity, saveIdentity, verifyIdentityIntegrity, clearAll, type StoredIdentity, DB_VERSION } from '../core/db'
 
 // 种子完整性校验：种子存 IndexedDB 但带 SHA-256 摘要，读取时校验防篡改。
 // 老用户数据没有摘要，首次读取要能自动补写（向后兼容）。
@@ -36,7 +36,7 @@ describe('种子完整性校验', () => {
     await saveIdentity(id)
     // 直接用原始 idb 写坏 seedHex（摘要保持旧的），模拟恶意脚本绕过封装篡改
     const { openDB } = await import('idb')
-    const d = await openDB('nochat', 2)
+    const d = await openDB('nochat', DB_VERSION)
     const stored = await d.get('kv', 'identity')
     await d.put('kv', { ...stored, seedHex: '00'.repeat(12) }, 'identity')
     d.close()
@@ -46,7 +46,7 @@ describe('种子完整性校验', () => {
   it('老数据没有摘要时自动补写，兼容旧版本', async () => {
     const id = await makeId()
     const { openDB } = await import('idb')
-    const d = await openDB('nochat', 2)
+    const d = await openDB('nochat', DB_VERSION)
     await d.put('kv', { ...id, seedHash: undefined }, 'identity') // 模拟老数据
     d.close()
     const got = await getIdentity()

@@ -7,6 +7,25 @@
     <link rel="icon" type="image/png" href="./nc-round-v5.png" />
     <link rel="apple-touch-icon" href="./nc-maskable-v5.png" />
     <title>NoChat 无聊</title>
+    <!-- T3-7 首屏防闪白：在样式表解析前就把主题定下来。
+         原来 applyTheme() 要等 App.vue onMounted 才跑，暗色用户会先看到一帧白屏。
+         读的值与 src/core/theme.ts 完全一致（localStorage 键 nochat-theme）。 -->
+    <script>
+      (function () {
+        try {
+          var p = localStorage.getItem('nochat-theme');
+          var dark = p === 'dark' || (p !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
+    <style>
+      /* 首屏底色：跟着主题走，避免脚本跑完到 CSS 加载之间还闪一下白 */
+      html[data-theme="dark"] { background: #0E1016; color-scheme: dark; }
+      html[data-theme="light"] { background: #F7F7F9; color-scheme: light; }
+    </style>
   </head>
   <body>
     <div id="app"></div>

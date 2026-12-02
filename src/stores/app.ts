@@ -1,7 +1,12 @@
 // Pinia store：UI 与核心层的桥梁。所有页面通过它读写数据，不直接碰 core。
+//
+// 多端（方案 §4 C1-15~C1-18）：三端平等，每端都持同一份身份。
+//  - deviceList  = 本号设备清单（含已移出项，status 显示灰字「已移出」）
+//  - deviceRemoved = 本机被移出（软下线）：只显示顶部提示条，不全屏锁死
+//  - syncReady / lastSyncAt = 同步通道状态，UI 可据此提示「正在同步…」
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { Message, Contact, Group, Profile, FriendRequest } from '../core/types'
+import type { Message, Contact, Group, Profile, FriendRequest, DeviceInfo } from '../core/types'
 import { EVENT_KIND } from '../core/types'
 import * as db from '../core/db'
 import * as identity from '../core/identity'
@@ -14,7 +19,9 @@ import * as device from '../core/device'
 import * as ncnum from '../core/nc-number'
 import * as biometric from '../core/biometric'
 import * as direct from '../core/direct'
-import type { DeviceInfo } from '../core/types'
+import * as sync from '../core/sync'
+import * as handoff from '../core/handoff'
+import type { HandoffClaim, HandoffMeta } from '../core/handoff'
 import { saveAndPublishProfile } from '../core/identity'
 import { publishBackup, restoreBackupFromRelay } from '../core/backup'
 
@@ -28,24 +35,34 @@ export const useAppStore = defineStore('app', () => {
   const activeConv = ref('')
   const unread = ref<Record<string, number>>({})
   const requests = ref<FriendRequest[]>([])
-  const devices = ref<DeviceInfo[]>([])
-  const revoked = ref(false)
-  const isMain = ref(false)
+  /** 本号设备清单（三端平等；含已移出项） */
+  const deviceList = ref<DeviceInfo[]>([])
+  /** 本机 deviceId（"我的设备"列表里标"本机"用） */
+  const deviceMe = ref('')
+  /** 本机已被移出（软下线）：只显示顶部提示条 */
+  const deviceRemoved = ref(false)
+  /** 同步通道就绪（首发 snapshot 之后 true） */
+  const syncReady = ref(false)
+  /** 最近一次应用同步包的时间戳（0=从未） */
+  const lastSyncAt = ref(0)
   const faceEnabled = ref(false)
   const faceAvailable = ref(false)
   const myNC = ref('')
+  /** 退出登录的原因：自己点的 / 被移出的（UI 文案不同） */
+  const logoutReason = ref<'self' | 'removed'>('self')
 
   const identityError = ref('')
 
   async function init() {
     identityError.value = ''
     try { await db.runMigrations() } catch { /* 迁移失败不拦截启动，UI 有字段兜底 */ }
+    try { await db.purgeLegacyControlKeys() } catch { /* 旧控制密钥清理失败不影响使用 */ }
     let id
     try {
       id = await db.getIdentity()
     } catch (e) {
       // 种子完整性校验失败：身份被篡改，绝不能用假身份继续。给出中文指引，让用户恢复。
-      identityError.value = '本机身份数据校验失败，可能已损坏或被改动。请用恢复码找回身份，或添加设备重新配对。'
+      identityError.value = '本机的身份信息好像不对劲，可能被改动过。请用恢复码找回，或在另一台设备上把这台设备添加进来。'
       ready.value = true
       return
     }
@@ -56,11 +73,13 @@ export const useAppStore = defineStore('app', () => {
     await refresh()
     if (id) configureRelay()
     if (id) {
-      await device.initMyDevice()
-      isMain.value = await device.iAmMain()
-      revoked.value = await device.amIRevoked()
+      const me = await device.initMyDevice()
+      deviceMe.value = me.id
+      deviceRemoved.value = await device.amIRemoved()
       faceEnabled.value = biometric.biometricEnabled()
       faceAvailable.value = await biometric.biometricAvailable()
+      lastSyncAt.value = await db.getLastSyncAt()
+      await refresh()
     }
     ready.value = true
   }
@@ -73,13 +92,24 @@ export const useAppStore = defineStore('app', () => {
     contactList.value = await db.listContacts()
     groupList.value = await db.listGroups()
     requests.value = await db.listRequests()
-    devices.value = await device.pairedDevices()
+    deviceList.value = await device.pairedDevices()
   }
 
   async function loadMessages(convId: string) {
     activeConv.value = convId
     messages.value = await chat.listMessages(convId)
     unread.value[convId] = 0
+  }
+
+  /** 同步包应用后的收尾：刷新列表、记录时间、通知 UI（window 事件，UI 可选用）。 */
+  async function afterSyncApplied(op: string) {
+    lastSyncAt.value = Date.now()
+    await refresh()
+    try {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('nochat:sync-applied', { detail: { op, at: lastSyncAt.value } }))
+      }
+    } catch { /* 无 window 环境忽略 */ }
   }
 
   // 中继事件统一入口，由 App.vue 注册一次
@@ -96,14 +126,16 @@ export const useAppStore = defineStore('app', () => {
         if (ok) { await refresh(); configureRelay(); publishBackup(); await notifyNewMessage('对方通过了你的好友请求') }
         return
       }
-      // 设备控制：撤销/授权/上线广播/控制权转移
+      // 设备事件：上线广播（互相补快照）/ 被移出（软下线）/ 已废除的 GRANT·ROTATE（忽略）
       if (ev.kind === EVENT_KIND.DEVICE_ANNOUNCE || ev.kind === EVENT_KIND.DEVICE_REVOKE ||
           ev.kind === EVENT_KIND.DEVICE_GRANT || ev.kind === EVENT_KIND.DEVICE_ROTATE) {
         const r = await device.handleDeviceEvent(ev)
-        if (r) {
+        if (r === 'device') await refresh()
+        if (r === 'removed') {
+          // 软下线：停订阅、停同步，UI 只显示顶部提示条（方案 §6.2）
+          deviceRemoved.value = true
+          try { relay.closeSubscription('nochat-sub') } catch { /* 未连接忽略 */ }
           await refresh()
-          if (r === 'revoked') revoked.value = true
-          if (r === 'granted') { revoked.value = false; await notifyNewMessage('已在这台设备重新上线') }
         }
         return
       }
@@ -111,6 +143,28 @@ export const useAppStore = defineStore('app', () => {
       if (ev.kind === EVENT_KIND.DIRECT_SIGNAL) {
         await direct.handleDirectSignal(ev)
         return
+      }
+      // 多端同步包：消息副本走 chat.receiveEvent；通讯录/群/设置/设备清单/快照走 sync.receiveSyncPacket
+      if (ev.kind === EVENT_KIND.SELF_SYNC) {
+        if (ev.pub !== myPub.value) return
+        const packet = await sync.openSelfSync(ev)
+        if (packet) {
+          if (packet.op === 'msg' || packet.op === 'note') {
+            const msg = await chat.receiveEvent(ev)
+            if (msg) {
+              if (msg.convId === activeConv.value) messages.value.push(msg)
+              else unread.value[msg.convId] = (unread.value[msg.convId] || 0) + 1
+              await afterSyncApplied(packet.op)
+            }
+            return
+          }
+          const changed = await sync.receiveSyncPacket(packet)
+          syncReady.value = true
+          lastSyncAt.value = Date.now()
+          if (changed) await afterSyncApplied(packet.op)
+          else await refresh()
+          return
+        }
       }
       const msg = await chat.receiveEvent(ev)
       if (msg) {
@@ -120,6 +174,16 @@ export const useAppStore = defineStore('app', () => {
       }
     })
     relay.connect()
+    // 连上中继后：补发离线队列 + 发一次全量快照（新设备/离线端借此一次补齐）
+    const pump = async () => {
+      if (!relay.hasConnection()) return
+      try {
+        await sync.syncOnOnline()
+        syncReady.value = true
+      } catch { /* 同步失败不影响聊天 */ }
+    }
+    void pump()
+    setInterval(pump, 60000)
   }
 
   async function send(convId: string, body: { type: 'text'|'voice'|'image'|'emoji'; text?: string; media?: any }) {
@@ -152,15 +216,34 @@ export const useAppStore = defineStore('app', () => {
   }
   async function ignoreRequest(pub: string) { await friendReq.ignoreRequest(pub); await refresh() }
 
-  // 设备控制（手机=主设备）
+  // ---------- 设备（三端平等，方案 §3.4） ----------
   async function announceDevice() { await device.announceDevice() }
-  async function revokeDevice(id: string) { const ok = await device.revokeDevice(id); await refresh(); return ok }
-  async function myLoginCode() { return device.myLoginCode() }
-  async function grantLogin(id: string, nonce: string) { return device.grantLogin(id, nonce) }
-  async function takeControl() { await device.takeControl(); isMain.value = true }
-  async function trustControlPub(pub: string) { await device.trustControlPub(pub) }
-  async function becomeSecondary(pub: string) { await device.becomeSecondary(pub); isMain.value = false }
-  async function myControlPub() { return device.myControlPub() }
+  /** 移出某台设备（任何一端都能做）。成功返回 true。 */
+  async function removeDevice(id: string) {
+    const ok = await device.revokeDevice(id)
+    await refresh()
+    return ok
+  }
+  /** 兼容旧名：移出设备。 */
+  async function revokeDevice(id: string) { return removeDevice(id) }
+  /** 给设备改名（同步给其他端）。 */
+  async function renameDevice(id: string, name: string) {
+    await device.renameDevice(id, name)
+    await refresh()
+  }
+  /** 新设备：生成一次性「添加设备」二维码（TTL 180s，不含任何身份信息）。 */
+  async function addDeviceClaim(): Promise<HandoffClaim> { return handoff.createClaim() }
+  /** 老设备：批准交接（任何一端都能批准）。 */
+  async function approveAddDevice(sessionId: string, newXPubB64url: string, phrase: string): Promise<boolean> {
+    const ok = await handoff.approveHandoff(sessionId, newXPubB64url, phrase)
+    if (ok) await refresh()
+    return ok
+  }
+  /** 新设备：等待老设备批准；cb(phrase, fromPub, meta)。返回 cancel()。 */
+  function waitAddDevice(claim: HandoffClaim, cb: (phrase: string, fromPub: string, meta: HandoffMeta) => void): () => void {
+    return handoff.waitForHandoff(claim.sessionId, claim.xSeedHex, cb)
+  }
+
   async function enableFace() { const ok = await biometric.enableBiometric(); faceEnabled.value = ok; return ok }
   function disableFace() { biometric.disableBiometric(); faceEnabled.value = false }
   async function unlockFace() { return biometric.unlockWithBiometric() }
@@ -187,9 +270,12 @@ export const useAppStore = defineStore('app', () => {
   }
 
   // 退出登录：清空本机所有数据（身份、通讯录、消息），回到首次启动欢迎页
-  async function logout() {
+  async function logout(reason: 'self' | 'removed' = 'self') {
     try { relay.disconnect() } catch { /* 未连接时忽略 */ }
+    logoutReason.value = reason
     await db.clearAll()
+    sync._resetSyncQueue()
+    sync.resetDeviceIdCache()
     myPub.value = ''
     recoveryConfirmed.value = false
     messages.value = []
@@ -198,9 +284,11 @@ export const useAppStore = defineStore('app', () => {
     activeConv.value = ''
     unread.value = {}
     requests.value = []
-    devices.value = []
-    revoked.value = false
-    isMain.value = false
+    deviceList.value = []
+    deviceMe.value = ''
+    deviceRemoved.value = false
+    syncReady.value = false
+    lastSyncAt.value = 0
     faceEnabled.value = false
     faceAvailable.value = false
     myNC.value = ''
@@ -259,10 +347,14 @@ export const useAppStore = defineStore('app', () => {
 
   return {
     ready, myPub, recoveryConfirmed, messages, contactList, groupList, activeConv, unread, requests,
-    devices, revoked, isMain, faceEnabled, faceAvailable, myNC, identityError,
+    deviceList, deviceMe, deviceRemoved, syncReady, lastSyncAt, logoutReason,
+    // 兼容期别名：devices 与 deviceList 指向同一个 ref，旧 .vue 不会崩
+    devices: deviceList,
+    faceEnabled, faceAvailable, myNC, identityError,
     init, refresh, loadMessages, startListening, send, myCard,
     sendFriendRequest, acceptRequest, ignoreRequest,
-    announceDevice, revokeDevice, myLoginCode, grantLogin, takeControl, trustControlPub, becomeSecondary, myControlPub,
+    announceDevice, removeDevice, revokeDevice, renameDevice,
+    addDeviceClaim, approveAddDevice, waitAddDevice,
     enableFace, disableFace, unlockFace,
     setNCNumber, resolveNCNumber, addByNCNumber,
     directSendFile, onDirectFile, onDirectState, resetDirect, directAvailable,

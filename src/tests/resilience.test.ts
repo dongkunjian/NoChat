@@ -1,8 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
-import { inviteUrl, pairingUrl, currentOrigin, installUrl, DEFAULT_ORIGIN } from '../core/config'
+import { inviteUrl, currentOrigin, installUrl, DEFAULT_ORIGIN } from '../core/config'
+import { createClaim } from '../core/handoff'
 import { checkUpdate, VERSION } from '../core/update'
 
 // 抗封核心：链接跟随当前站点，而不是写死某个中心。
+// 主路径已从「配对链接（明文恢复码进 URL）」改为「添加设备二维码（一次性 session，不含身份）」，
+// 但「跟随当前镜像」的铁律不变：add-device 码也要指向正在用的那个地址。
 describe('抗封分发 · 链接跟随当前镜像', () => {
   it('inviteUrl 指向传入的镜像 base，而不是硬编码 GitHub', () => {
     const u = inviteUrl('CARD', 'https://mirror.example/nc/')
@@ -10,12 +13,11 @@ describe('抗封分发 · 链接跟随当前镜像', () => {
     expect(u).not.toContain('github')
   })
 
-  it('pairingUrl 指向传入的镜像 base，恢复码与公钥都在片段里', () => {
-    const u = pairingUrl('a b c', 'KPUB', 'https://mirror.example/nc/')
-    expect(u).toContain('https://mirror.example/nc/#/pair?')
-    expect(u).toContain('p=a%20b%20c')
-    expect(u).toContain('k=KPUB')
-    expect(u).not.toContain('github')
+  it('添加设备码（createClaim）指向传入的镜像 base，含一次性 session 与临时 xPub', async () => {
+    const claim = await createClaim('https://mirror.example/nc/')
+    expect(claim.url).toContain('https://mirror.example/nc/#/add-device?s=')
+    expect(claim.url).toContain('&x=')
+    expect(claim.url).not.toContain('github')
   })
 
   it('currentOrigin 去掉 query/hash，保留到目录斜杠', () => {
@@ -23,25 +25,28 @@ describe('抗封分发 · 链接跟随当前镜像', () => {
     expect(currentOrigin()).toBe(DEFAULT_ORIGIN)
   })
 
-  it('fork 者域名下：邀请/配对/安装链接全部用 fork 自己的地址，不回退主站', () => {
+  it('fork 者域名下：邀请/添加设备/安装链接全部用 fork 自己的地址，不回退主站', async () => {
     // 模拟某用户打开 fork 的在线版：Alice.github.io/NoChat/
     vi.stubGlobal('window', {
       location: { href: 'https://alice.github.io/NoChat/#/messages' }
     })
     expect(currentOrigin()).toBe('https://alice.github.io/NoChat/')
     expect(inviteUrl('CARD').startsWith('https://alice.github.io/NoChat/#/invite')).toBe(true)
-    expect(pairingUrl('a b c').startsWith('https://alice.github.io/NoChat/#/pair')).toBe(true)
+    const claim = await createClaim()
+    expect(claim.url.startsWith('https://alice.github.io/NoChat/#/add-device')).toBe(true)
     expect(installUrl()).toBe('https://alice.github.io/NoChat/')
     // 铁证：任何链接都不含主站域名
-    expect(inviteUrl('CARD') + pairingUrl('x') + installUrl()).not.toContain('dongkunjian')
+    expect(inviteUrl('CARD') + claim.url + installUrl()).not.toContain('dongkunjian')
     vi.unstubAllGlobals()
   })
 
-  it('离线种子 file:// 下：安装链接回退到种子清单入口，邀请/配对仍用可点地址', () => {
+  it('离线种子 file:// 下：安装链接回退到种子清单入口，邀请/添加设备仍用可点地址', async () => {
     vi.stubGlobal('window', {
       location: { href: 'file:///C:/NoChat/nochat-seed.html' }
     })
     expect(installUrl()).toBe(DEFAULT_ORIGIN) // file:// 不能扫码装，回退种子入口
+    const claim = await createClaim()
+    expect(claim.url.startsWith('file:///C:/NoChat/nochat-seed.html/#/add-device?s=')).toBe(true)
     vi.unstubAllGlobals()
   })
 })

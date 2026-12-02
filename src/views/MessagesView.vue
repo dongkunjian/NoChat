@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { relay } from '../core/relay'
 import * as db from '../core/db'
 import type { Message, Contact } from '../core/types'
 
@@ -18,6 +19,11 @@ function flash(msg: string, ms = 3000) {
   toast.value = msg
   setTimeout(() => { if (toast.value === msg) toast.value = '' }, ms)
 }
+
+// 转话站掉线：顶部给一条不拦截的提示，别让用户以为"消息坏了"
+const relayStatus = ref(relay.getStatus())
+const relayDown = computed(() => relayStatus.value === 'offline')
+let relayTimer: ReturnType<typeof setInterval> | null = null
 
 // 每个会话的最后一条消息摘要
 async function loadLast() {
@@ -110,7 +116,10 @@ onMounted(async () => {
       || (navigator as Navigator & { standalone?: boolean }).standalone
     if (!standalone) setTimeout(() => flash('在浏览器菜单里选「添加到主屏幕」，就能像 App 一样用', 4500), 3800)
   }
+  relayTimer = setInterval(() => { relayStatus.value = relay.getStatus() }, 2000)
 })
+
+onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
 </script>
 
 <template>
@@ -121,6 +130,14 @@ onMounted(async () => {
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </header>
+
+    <!-- 连不上转话站：如实告诉用户现在收不到新消息，并给一条能走的路（方案 §5 / §6.3） -->
+    <div v-if="relayDown" class="nc-banner nc-banner--warn">
+      <div class="nc-banner__body">
+        没连上转话站。别人发来的新消息暂时收不到——你发出去的也会一直排队，等连上再送。
+      </div>
+      <button class="nc-btn nc-btn--sm nc-btn--ghost" @click="router.push('/me')">换一个转话站</button>
+    </div>
 
     <div class="nc-page__body">
       <label class="nc-search nc-u-mb-3">
@@ -152,13 +169,14 @@ onMounted(async () => {
         <div class="nc-empty__icon">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
         </div>
-        <div class="nc-empty__title">还没有人聊天</div>
+        <div class="nc-empty__title">先加一个人</div>
         <p class="nc-empty__desc">NoChat 里没有陌生人。<br/>先把身边的人加进来，就能开始聊了。</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
           去加第一个好友
         </button>
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="createGroup">先建个小群看看</button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/devices')">我的设备</button>
       </div>
 
       <template v-else>

@@ -37,12 +37,8 @@ export function inviteUrl(cardJson: string, base?: string): string {
   return deepLink(`/invite?c=${encodeURIComponent(cardJson)}`, base)
 }
 
-// 跨设备配对链接：把恢复码装进 URL 片段（# 后面，不会发给任何服务器）。
-// 还带上控制公钥：手机扫后能确认这是同一台号，随后 generate 自己的控制私钥来接管。
-// 只给你自己的设备扫——谁拿到这个码，谁就是「你」。
-export function pairingUrl(phrase: string, controlPub = '', base?: string): string {
-  return deepLink(`/pair?p=${encodeURIComponent(phrase)}${controlPub ? `&k=${encodeURIComponent(controlPub)}` : ''}`, base)
-}
+// 「添加设备」链接已废除（方案 §0/§3.4）：二维码里的恢复码明文进 URL 是不该有的主路径。
+// 添加设备的码是 handoff.createClaim() 生成的一次性 session（#/add-device?s=...&x=...），不含身份。
 
 /**
  * 「扫码安装」链接：欢迎页上的二维码内容。

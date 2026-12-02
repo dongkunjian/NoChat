@@ -35,7 +35,7 @@ describe('新设备发起 + 老设备批准 的身份交接协议', () => {
 
     // 1) 新设备生成二维码（无身份）
     const claim = await createClaim('https://fork.example.github.io/NoChat')
-    expect(claim.url).toContain('/#/claim?s=')
+    expect(claim.url).toContain('/#/add-device?s=')
     expect(claim.url).toContain('fork.example.github.io')
     // 关键安全：二维码里绝不能出现 12 词、身份公钥、私钥
     expect(claim.url).not.toContain(oldPhrase.split(' ')[0])

@@ -317,13 +317,13 @@ onUnmounted(() => {
         <div class="nc-sheet__title">直连传文件</div>
         <p class="nc-hint nc-u-hint-flush nc-u-mb-3">同一 WiFi 下直连传，不限大小，不经服务器。</p>
 
-        <div v-if="!store.devices.length" class="nc-empty nc-empty--guide">
+        <div v-if="!store.deviceList.length" class="nc-empty nc-empty--guide">
           <div class="nc-empty__title">还没有其它设备</div>
-          <p class="nc-empty__desc">先在『我』页把手机/平板/电脑配对到同一个号。</p>
+          <p class="nc-empty__desc">先在「我」→「我的设备」里，把另一台手机或电脑添加进来。</p>
         </div>
         <template v-else>
           <div class="nc-direct-devices">
-            <button v-for="d in store.devices" :key="d.id" class="nc-direct-device"
+            <button v-for="d in store.deviceList" :key="d.id" class="nc-direct-device"
               :class="{ 'nc-direct-device--on': directSelected === d.id }" @click="directSelected = d.id">
               <span class="nc-device__icon">
                 <svg v-if="d.type === 'phone'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>

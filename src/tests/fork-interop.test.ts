@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { randomSeed } from '../core/mnemonic'
 import { deriveIdentity, encryptFor, decryptFrom, sign, verify } from '../core/crypto'
 import { profileCanonical } from '../core/events'
-import { inviteUrl, pairingUrl } from '../core/config'
+import { inviteUrl } from '../core/config'
+import { createClaim } from '../core/handoff'
 
 // 老板诉求：「任何其他用户 fork 我的仓库后，只要底层一样，我们所有用户都可能互相添加。」
 // 证明：署名名片与加好友握手里没有任何「部署地址」字段——不同 origin（GitHub / fork / 离线种子）
@@ -46,11 +47,16 @@ describe('fork 互通 · 不同部署地址的用户可互相添加', () => {
     expect(plain.greeting).toBe('加个好友')
   })
 
-  it('配对链接在不同部署上产物同构（恢复码+公钥在片段，域名各不相同）', () => {
-    const a = pairingUrl('词1 词2', 'KPUB', 'https://github-host/')
-    const b = pairingUrl('词1 词2', 'KPUB', 'https://fork-host/')
+  it('添加设备码在不同部署上产物同构（一次性 session 在片段，域名各不相同）', async () => {
+    const a = (await createClaim('https://github-host/')).url
+    const b = (await createClaim('https://fork-host/')).url
     const frag = (u: string) => u.split('#')[1]
-    expect(frag(a)).toBe(frag(b)) // 载荷一致
+    // 片段里都只有路由 + 一次性 session + 临时 xPub，不含任何部署地址
+    expect(frag(a)).toMatch(/^\/add-device\?s=[^&]+&x=[^&]+$/)
+    expect(frag(b)).toMatch(/^\/add-device\?s=[^&]+&x=[^&]+$/)
+    expect(frag(a).split('?')[0]).toBe(frag(b).split('?')[0]) // 路由同构
+    expect(frag(a)).not.toContain('github-host')
+    expect(frag(b)).not.toContain('fork-host')
     expect(a.split('#')[0]).not.toBe(b.split('#')[0]) // 域名不同
   })
 })

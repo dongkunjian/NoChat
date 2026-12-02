@@ -3,7 +3,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { inviteUrl } from '../core/config'
-import QRCode from 'qrcode'
+import { makeQr } from '../core/qr'
 
 const store = useAppStore()
 const router = useRouter()
@@ -36,9 +36,7 @@ async function loadCard() {
     const card = JSON.stringify(await store.myCard(myName.value.trim() || '我'))
     myCardJson.value = card
     inviteLink.value = inviteUrl(card)
-    qrDataUrl.value = await QRCode.toDataURL(inviteLink.value, {
-      width: 320, margin: 2, color: { dark: '#2E3A8C', light: '#FFFFFF' }
-    })
+    qrDataUrl.value = await makeQr(inviteLink.value, { width: 320, margin: 2 })
   } catch { flash('这张码没做好，请重试') }
 }
 

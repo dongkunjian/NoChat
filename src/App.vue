@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
@@ -9,7 +9,7 @@ import { installUrl } from './core/config'
 import { shareSeed, canShareSeed } from './core/share-seed'
 import { startVersionBeaconLoop } from './core/version-beacon'
 import { applyTheme, watchSystemTheme } from './core/theme'
-import QRCode from 'qrcode'
+import { makeQr } from './core/qr'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
 
@@ -26,11 +26,9 @@ const confirmed = ref(false)
 const showPhrase = ref(false)
 const copied = ref(false)
 const error = ref('')
+// 恢复码页的教程默认折叠：12 词教程不再整屏铺开（方案 §1.2 A2）
+const tutorialOpen = ref(false)
 
-// 被主设备移出后的锁定页：只显示上线码 + 刷新，等手机重新授权
-const lockQr = ref('')
-const lockBusy = ref(false)
-const lockError = ref('')
 // 本机开了刷脸时的冷启动门禁；授权回来后直接放行，不再重复问脸
 const unlocked = ref(false)
 const faceBusy = ref(false)
@@ -58,7 +56,8 @@ let stopBeacon: (() => void) | null = null
 let stopThemeWatch: (() => void) | null = null
 
 // 欢迎页「扫码装到手机/平板」二维码：跟随当前站点，扫开即同一欢迎页。
-QRCode.toDataURL(installUrl(), { width: 220, margin: 1, color: { dark: '#2E3A8C', light: '#FFFFFF' } })
+// 颜色统一走 core/qr.ts（暗色下也保持深色前景 + 白底）。
+makeQr(installUrl(), { width: 220, margin: 1 })
   .then(u => { installQr.value = u }).catch(() => { /* 生成失败就不显示 */ })
 
 // 老用户即种子：把整个 NoChat 当文件分享给身边的人，面对面可传、不依赖公网
@@ -91,7 +90,7 @@ const tutorial = [
   { title: '它是什么', body: '这 12 个词就是你的 NoChat 身份。换设备、重装应用，全靠它把你带回来。' },
   { title: '怎么抄、怎么存', body: '抄在纸上，或拍下来离线存在本机相册。别只靠脑子记，也别复制完就关掉页面。' },
   { title: '丢了会怎样', body: '这个身份的通讯录将永久消失，身份也无法找回，没有人能帮你——包括我们。' },
-  { title: '换手机怎么用', body: '新设备打开 NoChat → 点「我有恢复码」→ 输入这 12 个词 → 身份和通讯录自动带回；聊天记录不带回。' },
+  { title: '换手机怎么用', body: '在新设备上点「我已经有身份，添加这台设备」→ 扫老设备出的码；老设备不在手边就点「输入恢复码」，输入这 12 个词。身份和通讯录自动带回；聊天记录不带回。' },
   { title: '三不要', body: '不要发给任何人；不要发到任何群聊；不要截图存网盘。' }
 ]
 
@@ -105,7 +104,7 @@ const tabs = [
 const section = computed(() => {
   const p = route.path
   if (p.startsWith('/contacts') || p === '/requests') return 'contacts'
-  if (p === '/me' || p.startsWith('/profile') || p === '/add-friend' || p === '/invite' || p === '/pair' || p === '/claim' || p === '/grant') return 'me'
+  if (p === '/me' || p.startsWith('/profile') || p === '/add-friend' || p === '/invite' || p === '/devices' || p === '/add-device') return 'me'
   return 'messages'
 })
 const isListRoute = computed(() => route.path === '/messages' || (route.path === '/contacts' && !route.query.c))
@@ -113,15 +112,16 @@ const detailProps = computed<Record<string, unknown>>(() =>
   route.path === '/contacts' && route.query.c ? { pane: 'detail' } : {}
 )
 const detailCentered = computed(() => section.value === 'me'
-  || route.path === '/add-friend' || route.path === '/invite' || route.path === '/requests' || route.path === '/pair')
+  || route.path === '/add-friend' || route.path === '/invite' || route.path === '/requests')
 function tabActive(path: string) {
   return section.value === (path === '/contacts' ? 'contacts' : path === '/me' ? 'me' : 'messages')
 }
 
-const showRecovery = computed(() => route.path.startsWith('/recovery') || route.path.startsWith('/pair') || route.path.startsWith('/claim'))
-// 手机扫上线码进来的授权页，即使本机还没身份也要能显示提示
-const showGrant = computed(() => route.path === '/grant')
-const showFaceGate = computed(() => !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !store.revoked && !unlocked.value && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
+// 恢复/添加设备这些页面在没有身份时也要能独立渲染，不能被欢迎页盖住
+const showRecovery = computed(() => route.path.startsWith('/recovery') || route.path.startsWith('/add-device'))
+// 手机扫「添加设备」码进来的批准页，即使本机还没身份也要能显示提示
+const showGrant = computed(() => route.path.startsWith('/add-device') && !!route.query.s)
+const showFaceGate = computed(() => !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
 // 主界面需要：有身份 + 已确认恢复码（或恢复流程已走完）
 const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showRecovery.value))
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
@@ -159,28 +159,14 @@ async function enterMain() {
   store.recoveryConfirmed = true
   sessionStorage.removeItem('nochat_pending_phrase')
   showPhrase.value = false
-  // 若是扫码进来（URL 带邀请码），进主界面后直接去完成加好友；
-  // 否则新用户第一步就是加好友——不能丢到一个空荡荡的消息页让人无从下手。
+  // 方案 §1.2 A2：不再突兀地跳去加好友——落到消息页，
+  // 空态里本来就有「去加第一个好友」的大按钮。
+  // 唯一例外是扫码进来（URL 带邀请码）的人，直接去把好友加上。
   const invite = new URLSearchParams(location.hash.split('?')[1] || '').get('c')
-  router.replace(invite ? `/invite?c=${encodeURIComponent(invite)}` : '/add-friend')
+  router.replace(invite ? `/invite?c=${encodeURIComponent(invite)}` : '/messages')
 }
 
 function goTab(path: string) { router.push(path) }
-
-async function makeLockQr() {
-  lockBusy.value = true
-  lockError.value = ''
-  try {
-    const url = await store.myLoginCode()
-    lockQr.value = await QRCode.toDataURL(url, {
-      width: 260, margin: 2, color: { dark: '#2E3A8C', light: '#FFFFFF' }
-    })
-  } catch {
-    lockError.value = '上线码没生成出来，点下面的按钮再试一次。'
-  } finally {
-    lockBusy.value = false
-  }
-}
 
 async function doUnlock() {
   if (faceBusy.value) return
@@ -203,9 +189,9 @@ async function doUnlock() {
   }
 }
 
-watch(() => store.revoked, (revoked) => {
-  if (revoked) makeLockQr()
-  else { unlocked.value = true; lockQr.value = '' }
+watch(() => store.deviceRemoved, (removed) => {
+  // 被移出不再锁全屏，只在顶部给一条提示条（方案 §3.4.4 / U2-8）
+  if (!removed) unlocked.value = true
 })
 
 onMounted(async () => {
@@ -236,13 +222,12 @@ onMounted(async () => {
       phrase.value = sessionStorage.getItem('nochat_pending_phrase') || ''
       showPhrase.value = true
     }
-    if (store.myPub && !store.revoked) {
+    if (store.myPub && !store.deviceRemoved) {
       store.startListening()
       await store.announceDevice().catch(() => { /* 中继还没连上，不影响本机使用 */ })
       // 我是活着的种子：定期广播版本，让离线种子/老版本能从用户网发现我有新版
       stopBeacon = startVersionBeaconLoop(() => installUrl())
     }
-    if (store.revoked) await makeLockQr()
   } finally {
     booting.value = false
   }
@@ -262,24 +247,6 @@ function onRoleButtonKey(e: KeyboardEvent) {
 
 <template>
   <div v-if="booting" class="nc-loading">正在打开…</div>
-
-  <!-- 被主设备移出：任何路由都只显示这一页，等手机扫上线码重新授权 -->
-  <div v-else-if="store.revoked" class="nc-lock">
-    <img class="nc-lock__logo" :src="logoSrc" alt="NoChat" />
-    <div class="nc-lock__card">
-      <div class="nc-lock__title">这台设备已被主设备移出</div>
-      <p class="nc-lock__lead">
-        开机没被移出的话可以直接用；现在请用你的手机 NoChat 扫下面的上线码重新上线。
-      </p>
-      <div v-if="lockBusy" class="nc-hint">正在准备上线码…</div>
-      <div v-else-if="lockQr" class="nc-qr nc-qr--lock"><img :src="lockQr" alt="上线码" /></div>
-      <p v-if="lockError" class="nc-hint nc-warn">{{ lockError }}</p>
-      <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" :disabled="lockBusy" @click="makeLockQr">
-        {{ lockBusy ? '正在刷新…' : '刷新上线码' }}
-      </button>
-    </div>
-    <p class="nc-lock__foot">手机授权后，这里会自动回到主界面。</p>
-  </div>
 
   <!-- 已确认身份的设备：刷脸门禁（刷脸失败可用恢复码兜底，避免死锁） -->
   <div v-else-if="showFaceGate" class="nc-lock">
@@ -320,7 +287,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
       </p>
       <p class="nc-onboard__aside-desc">
         NoChat，把它装在你自己的设备里，<br/>
-        你的账号、通讯录以及所有聊天信息，谁也拿不走、谁也看不到。<br/>
+        你的身份、通讯录以及所有聊天信息，谁也拿不走、谁也看不到。<br/>
         这里没有裁判、没有管理、没有平台、没有服务器。<br/>
         没有人能封你、禁你、审查你。
       </p>
@@ -346,7 +313,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
           </ul>
           <p class="nc-card-anger__origin">我们受够了！<strong>NoChat！</strong>我们的聊天自己做主！</p>
           <p class="nc-card-anger__desc">
-            NoChat，把它装在你自己的设备里，你的账号、通讯录以及所有聊天信息，谁也拿不走、谁也看不到。<br/>
+            NoChat，把它装在你自己的设备里，你的身份、通讯录以及所有聊天信息，谁也拿不走、谁也看不到。<br/>
             这里没有裁判、没有管理、没有平台、没有服务器。没有人能封你、禁你、审查你。
           </p>
           <div class="nc-card-anger__bigslogan">畅快聊天 <span>NoChat</span></div>
@@ -396,14 +363,12 @@ function onRoleButtonKey(e: KeyboardEvent) {
         </button>
 
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="creating" @click="start">
-          {{ creating ? '正在为你准备…' : '开始，创建我的身份' }}
+          {{ creating ? '正在为你准备…' : '创建我的身份' }}
         </button>
-        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="router.push('/claim')">
-          从老设备迁移身份（手机扫码确认）
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="router.push('/add-device')">
+          我已经有身份，添加这台设备
         </button>
-        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
-          我有恢复码，找回身份
-        </button>
+        <p class="nc-onboard__footline">不用手机号，不用邮箱。装到桌面，下次一点就开。</p>
         <p v-if="store.identityError" class="nc-warning-line nc-warn">{{ store.identityError }}</p>
         <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
       </div>
@@ -415,37 +380,23 @@ function onRoleButtonKey(e: KeyboardEvent) {
     <div class="nc-onboard__grid"></div>
 
     <aside class="nc-onboard__aside">
-      <h1 class="nc-onboard__aside-title">这 12 个词，<br/><em>就是你的 NoChat 身份。</em></h1>
+      <h1 class="nc-onboard__aside-title">这 12 个词，<br/><em>就是你的身份。</em></h1>
       <p class="nc-onboard__aside-desc">
-        它只出现这一次。抄在纸上、收好，就是给自己留了一条回去的路。
-        换设备时凭它找回身份和通讯录——聊过的字句，只留在当时那台设备上。
+        它就是你的身份。换手机、加设备，全靠它。
+        它只出现这一次——抄在纸上、收好，就是给自己留了一条回去的路。
       </p>
       <ul class="nc-onboard__aside-points">
         <li>只展示这一次，之后不再显示</li>
         <li>别发给任何人，也别发到任何群聊</li>
-        <li>丢了它，这个身份上的通讯录再也找不回来</li>
+        <li>丢了它，这个号上的通讯录就再也找不回来</li>
       </ul>
-      <div class="nc-tutorial nc-tutorial--aside">
-        <div class="nc-tutorial__title">恢复码使用教程</div>
-        <section v-for="(s, i) in tutorial" :key="i" class="nc-tutorial__section">
-          <h3>{{ i + 1 }}. {{ s.title }}</h3>
-          <p>{{ s.body }}</p>
-        </section>
-      </div>
     </aside>
 
     <div class="nc-onboard__stage">
       <img class="nc-onboard__logo nc-onboard__logo--sm" :src="logoSrc" alt="NoChat" />
-      <div class="nc-onboard__brand nc-u-title-lg">抄好你的恢复码</div>
-      <div class="nc-onboard__slogan">只展示这一次，收好它，就收好了你的身份</div>
+      <div class="nc-onboard__brand nc-u-title-lg">抄好这 12 个词</div>
+      <div class="nc-onboard__slogan">它就是你的身份。换手机、加设备，全靠它。</div>
       <div class="nc-onboard__card">
-        <div class="nc-warning-box nc-u-mb-3">
-          别急着往下走：这 12 个词丢了，你这台设备上的通讯录将永久消失，谁也找不回来。
-        </div>
-        <p class="nc-warning-line">
-          <svg class="nc-warning-line__ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
-          写下之前，别关掉这一页——它不会再显示第二次。
-        </p>
         <div class="nc-phrase">
           <div v-for="(w, i) in phraseWords" :key="i" class="nc-phrase__word">
             <span class="nc-phrase__no">{{ String(i + 1).padStart(2, '0') }}</span><span>{{ w }}</span>
@@ -456,11 +407,31 @@ function onRoleButtonKey(e: KeyboardEvent) {
         </button>
         <p class="nc-warning-copy">光复制不算收好：抄到纸上或离线存好，别只留在剪贴板里。</p>
         <label class="nc-check nc-check--strong">
-          <input type="checkbox" v-model="confirmed" /> 我已抄好并离线收好；我明白丢了它，这个身份的通讯录就再也找不回来。
+          <input type="checkbox" v-model="confirmed" /> 我已抄好并离线收好
         </label>
         <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="!confirmed" @click="enterMain">
-          收好了，开始聊天
+          收好了，开始用
         </button>
+
+        <!-- 教程默认收起，不再整屏铺（方案 §1.2 A2） -->
+        <div class="nc-fold">
+          <button class="nc-fold__head" :class="{ 'nc-fold__head--open': tutorialOpen }" @click="tutorialOpen = !tutorialOpen">
+            <span>恢复码使用教程</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div v-if="tutorialOpen" class="nc-fold__body">
+            <section v-for="(s, i) in tutorial" :key="i" class="nc-tutorial__section">
+              <h3>{{ i + 1 }}. {{ s.title }}</h3>
+              <p>{{ s.body }}</p>
+            </section>
+          </div>
+        </div>
+
+        <!-- §6.3 逐字：恢复码页底部 -->
+        <p class="nc-dev-foot nc-u-mt-4">
+          这 12 个词只出现这一次。丢了它，这个号上的通讯录就再也找不回来，没有人能帮你——包括我们。
+        </p>
+
         <p v-if="store.identityError" class="nc-warning-line nc-warn">{{ store.identityError }}</p>
         <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
       </div>
@@ -469,18 +440,19 @@ function onRoleButtonKey(e: KeyboardEvent) {
         <p>没有主人，也没有中心。它装在每台用它的设备上，由使用它的人共同撑起来——没有谁能关掉它，或拿走你的关系。</p>
         <p>消息离开你的手机前就已锁好，中途只传密文。完整代码公开在 github.com/dongkunjian/NoChat，谁都能查看。</p>
       </div>
-      <div class="nc-tutorial nc-tutorial--mobile">
-        <div class="nc-tutorial__title">恢复码使用教程</div>
-        <section v-for="(s, i) in tutorial" :key="i" class="nc-tutorial__section">
-          <h3>{{ i + 1 }}. {{ s.title }}</h3>
-          <p>{{ s.body }}</p>
-        </section>
-      </div>
     </div>
   </div>
 
   <!-- 主界面：≥1024px 三栏，手机单栏 -->
   <div v-else class="nc-shell">
+    <!-- 被移出：只给一条顶部提示条，不再全屏锁（方案 §3.4.4） -->
+    <div v-if="store.deviceRemoved" class="nc-banner">
+      <div class="nc-banner__body">
+        这台设备已被移出。它不会再收到新消息，也不会再同步通讯录——但上面的旧消息还在。
+      </div>
+      <button class="nc-btn nc-btn--sm nc-btn--ghost" @click="router.push('/add-device')">重新添加</button>
+    </div>
+
     <!-- 左栏：导航聚拢在顶部 -->
     <nav class="nc-nav-rail">
       <div class="nc-nav-rail__brand">

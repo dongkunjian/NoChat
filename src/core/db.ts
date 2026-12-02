@@ -2,7 +2,7 @@
 // 恢复码只恢复 identity / contacts / groups / relays；messages 不进恢复码。
 import { openDB, DBSchema, IDBPDatabase } from 'idb'
 import { sha256Hex } from './crypto'
-import type { IdentityKeys, Contact, Group, Message, RelayConfig, Profile, FriendRequest, DeviceInfo } from './types'
+import type { IdentityKeys, Contact, Group, Message, RelayConfig, Profile, FriendRequest, DeviceInfo, SyncOp } from './types'
 
 export interface StoredIdentity extends IdentityKeys {
   recoveryConfirmed: boolean
@@ -14,17 +14,20 @@ interface NoChatDB extends DBSchema {
   kv: { key: string; value: any }
   contacts: { key: string; value: Contact }
   groups: { key: string; value: Group }
-  messages: { key: string; value: Message; indexes: { 'by-conv': string; 'by-ts': number } }
+  messages: { key: string; value: Message; indexes: { 'by-conv': string; 'by-ts': number; 'by-clientid': string } }
   relays: { key: string; value: RelayConfig }
   profiles: { key: string; value: Profile }
 }
 
-export const DB_VERSION = 2
+// v3：多端同步（SELF_SYNC）——messages 增加 by-clientid 索引（L2 去重，避免全量扫会话）；
+// kv 增加 sync-rev / sync-pending / msg-seq 水位（见 sync.ts）。upgrade 里只做同步建索引，
+// 不在 upgrade 事务里异步回填（upgrade 回调同步结束即提交，异步会 TransactionInactiveError）。
+export const DB_VERSION = 3
 
 let dbp: Promise<IDBPDatabase<NoChatDB>> | null = null
 function db() {
   if (!dbp) dbp = openDB<NoChatDB>('nochat', DB_VERSION, {
-    upgrade(d, oldVersion) {
+    upgrade(d, oldVersion, _newVersion, tx) {
       // v1：原始建表
       if (oldVersion < 1) {
         d.createObjectStore('kv')
@@ -36,10 +39,15 @@ function db() {
         d.createObjectStore('relays', { keyPath: 'url' })
         d.createObjectStore('profiles', { keyPath: 'pubkey' })
       }
-      // v2 不新增 store/索引（现有 schema 已完整）；字段级迁移交给 runMigrations()，
-      // 因为 upgrade 事务在回调同步结束后即提交，异步回填会触发 TransactionInactiveError。
-      if (oldVersion < 2 && oldVersion >= 1) {
-        // 仅记录标记，实际回填在 open 后的 runMigrations 里做
+      // v2 不新增 store/索引（现有 schema 已完整）；字段级迁移交给 runMigrations()。
+      // v3：消息按 clientId 建索引（同步 API，老数据缺 clientId 的不进索引，runMigrations 会补）。
+      // 必须写成 oldVersion < 3，不能加 oldVersion >= 1——全新安装时 oldVersion === 0，
+      // 那样索引就永远建不出来（老库 v1→v3 能建、新装反而不行）。
+      if (oldVersion < 3) {
+        // 用 upgrade 回调第 4 个参数（versionchange 事务）取已有 store：
+        // IDBDatabase.objectStore 在部分实现（含测试用的 fake-indexeddb）上并不存在，
+        // 而事务上的 objectStore 是规范行为，新装与老库升级都能用。
+        tx.objectStore('messages').createIndex('by-clientid', 'clientId')
       }
     }
   })
@@ -77,11 +85,36 @@ export async function runMigrations(): Promise<{ groups: number; messages: numbe
   }
   await msgsTx.done
 
+  // 同步水位：老数据从没写过 sync-rev，用本地数据的时间戳初始化一次，避免首次 snapshot 把
+  // 别端更旧的数据当成"更新"覆盖回来（只补缺失的 key，已有水位不动，幂等）。
+  const revMap = await getSyncRevMap()
+  let revChanged = false
+  for (const c of await listContacts()) {
+    const k = `contact:${c.pubkey}`
+    if (revMap[k] === undefined) { revMap[k] = c.addedAt || 0; revChanged = true }
+  }
+  for (const g of await listGroups()) {
+    const k = `group:${g.id}`
+    if (revMap[k] === undefined) { revMap[k] = g.createdAt || 0; revChanged = true }
+  }
+  if (revChanged) await (await db()).put('kv', revMap, 'sync-rev')
+
   return { groups: g0, messages: m0 }
 }
 
 export async function setMsgBackupEnabled(enabled: boolean): Promise<void> { (await db()).put('kv', enabled, 'msg-backup-enabled') }
 export async function getMsgBackupEnabled(): Promise<boolean> { return !!(await (await db()).get('kv', 'msg-backup-enabled')) }
+
+// 清理旧版主副设备模型留下的控制密钥类数据（三端平等后不再需要）。
+// 只删 kv 里的遗留键，不动身份/通讯录/消息；幂等，可每次启动调用。
+export async function purgeLegacyControlKeys(): Promise<void> {
+  const d = await db()
+  for (const k of ['device-control', 'trusted-control-pub', 'login-nonce']) await d.delete('kv', k)
+  // 旧的「已撤销」标记语义已变（全屏锁死 → 软下线），读一次迁移到新键后删掉
+  const legacyRevoked = await d.get('kv', 'device-revoked')
+  if (legacyRevoked) await d.put('kv', true, 'device-removed')
+  await d.delete('kv', 'device-revoked')
+}
 
 // --- identity ---
 export async function saveIdentity(id: StoredIdentity) {
@@ -106,6 +139,11 @@ export async function verifyIdentityIntegrity(): Promise<boolean> {
 export async function setRecoveryConfirmed(v: boolean) {
   const d = await db(); const id = await d.get('kv', 'identity'); if (id) { id.recoveryConfirmed = v; await d.put('kv', id, 'identity') }
 }
+/** 测试专用：关掉单例连接（migration 测试要以 v2 重建旧库）。生产代码别调。 */
+export async function closeForTest(): Promise<void> {
+  if (dbp) { const d = await dbp; d.close(); dbp = null }
+}
+
 export async function clearAll() { const d = await db(); for (const s of ['kv','contacts','groups','messages','relays','profiles'] as const) await d.clear(s) }
 
 // --- contacts ---
@@ -123,10 +161,18 @@ export async function delGroup(id: string) { (await db()).delete('groups', id) }
 // --- messages ---
 export async function putMessage(m: Message) { (await db()).put('messages', m) }
 export async function getMessage(id: string) { return (await db()).get('messages', id) }
+// 排序口径（方案 §3.3）：ts 为唯一排序依据；同 ts 时按 clientId 字典序稳定排序，
+// 避免两台设备同一秒发消息时顺序抖动。
 export async function listMessages(convId: string): Promise<Message[]> {
   const d = await db()
   const all = await d.getAllFromIndex('messages', 'by-conv', convId)
-  return all.sort((a, b) => a.ts - b.ts)
+  return all.sort((a, b) => a.ts - b.ts || String(a.clientId || a.id).localeCompare(String(b.clientId || b.id)))
+}
+/** 按 clientId 查消息（L2 去重：同一件事的原始投递与跨端副本要认成同一条）。 */
+export async function listMessagesByClientId(clientId: string): Promise<Message[]> {
+  if (!clientId) return []
+  const d = await db()
+  return d.getAllFromIndex('messages', 'by-clientid', clientId)
 }
 export async function delMessage(id: string) { (await db()).delete('messages', id) }
 export async function delMessagesByConv(convId: string): Promise<void> {
@@ -136,8 +182,21 @@ export async function delMessagesByConv(convId: string): Promise<void> {
   for (const k of items) await tx.store.delete(k)
   await tx.done
 }
+/**
+ * 测试专用：模拟切换到一台**全新的空设备**——本机消息、seq 水位、去重集合全部清空。
+ * 单库测试里切换 deviceId 时必须显式调用：真实场景下新设备本地什么都没有，
+ * 否则上一台设备的行会被 L1/L2/L3 误判成"本端已有"，副本永远进不去。生产代码别调。
+ */
+export async function resetLocalStateForTest(): Promise<void> {
+  const d = await db()
+  await d.clear('messages')
+  for (const k of await d.getAllKeys('kv')) {
+    const s = String(k)
+    if (s.startsWith('msg-seq:') || s.startsWith('msg-dedup:')) await d.delete('kv', k)
+  }
+}
 
-// --- 消息序号（每会话递增，防重放/乱序；存 kv，不进恢复码）---
+// --- 消息序号（发送端本地单调计数，防重放/乱序；存 kv，不进恢复码）---
 const SEQ_PREFIX = 'msg-seq:'
 export async function nextSeq(convId: string): Promise<number> {
   const d = await db()
@@ -149,6 +208,21 @@ export async function nextSeq(convId: string): Promise<number> {
 }
 export async function getMaxSeq(convId: string): Promise<number> {
   return ((await (await db()).get('kv', SEQ_PREFIX + convId)) as number | undefined) || 0
+}
+export async function getSeqFloor(convId: string): Promise<number> {
+  return getMaxSeq(convId)
+}
+/**
+ * 把本机某会话的 seq 水位推到 seq（只升不降）。
+ * 收到任何「发自我的消息」（原始回环或跨端副本）时调用：B 端同步了 A 端 seq=12 的消息后，
+ * B 端下一条从 13 开始，避免同一会话里出现两条相同 seq。
+ */
+export async function bumpSeqFloor(convId: string, seq?: number): Promise<number> {
+  const cur = await getMaxSeq(convId)
+  if (typeof seq !== 'number' || !Number.isFinite(seq)) return cur
+  const next = Math.max(cur, Math.floor(seq))
+  if (next !== cur) await (await db()).put('kv', next, SEQ_PREFIX + convId)
+  return next
 }
 
 // 去重：记录已接收的事件 id / clientId（会话内），防止重放。存 kv，不进恢复码。
@@ -216,30 +290,50 @@ export async function delRequest(pub: string) {
   await saveRequests((await listRequests()).filter(x => x.pub !== pub))
 }
 
-// --- devices / 控制权（存 kv，不进恢复码；丢了控制权设备，需重新配对）---
-const CONTROL_KEY = 'device-control'   // { seedHex, pubHex } —— 只有主设备(手机)持有 seed
+// --- devices（三端平等，存 kv，不进恢复码）---
 const DEVICE_ID_KEY = 'device-id'      // 本机设备标识
-const DEVICES_KEY = 'devices'          // DeviceInfo[] —— 主设备看到的已配对设备
+const DEVICES_KEY = 'devices'          // DeviceInfo[] —— 本号下的设备清单（各端同步）
 
-export async function getControlKey(): Promise<{ seedHex: string; pubHex: string } | undefined> {
-  return (await (await db()).get('kv', CONTROL_KEY))
-}
-export async function saveControlKey(k: { seedHex: string; pubHex: string }) { (await db()).put('kv', k, CONTROL_KEY) }
-export async function deleteControlKey() { (await db()).delete('kv', CONTROL_KEY) }
-export async function getDeviceId(): Promise<string | undefined> { return (await (await db()).get('kv', DEVICE_ID_KEY)) }
+export async function getDeviceId(): Promise<string | undefined> { return (await db()).get('kv', DEVICE_ID_KEY) }
 export async function saveDeviceId(id: string) { (await db()).put('kv', id, DEVICE_ID_KEY) }
 export async function listDevices(): Promise<DeviceInfo[]> { return (await (await db()).get('kv', DEVICES_KEY)) || [] }
 export async function saveDevices(list: DeviceInfo[]) { (await db()).put('kv', list, DEVICES_KEY) }
 
-const TRUST_CTRL_KEY = 'trusted-control-pub'
-const REVOKED_KEY = 'device-revoked'
-export async function getTrustedControlPub(): Promise<string> { return (await (await db()).get('kv', TRUST_CTRL_KEY)) || '' }
-export async function saveTrustedControlPub(pub: string) { (await db()).put('kv', pub, TRUST_CTRL_KEY) }
-export async function isRevoked(): Promise<boolean> { return !!(await (await db()).get('kv', REVOKED_KEY)) }
-export async function setRevoked(v: boolean) { (await db()).put('kv', v, REVOKED_KEY) }
-const LOGIN_NONCE_KEY = 'login-nonce'
-export async function getLoginNonce(): Promise<string> { return (await (await db()).get('kv', LOGIN_NONCE_KEY)) || '' }
-export async function saveLoginNonce(n: string) { (await db()).put('kv', n, LOGIN_NONCE_KEY) }
+// 本机是否已被移出（软下线：不再同步，但本地旧数据仍在——无中心做不到远程销毁）
+const REMOVED_KEY = 'device-removed'
+export async function isRemoved(): Promise<boolean> { return !!(await (await db()).get('kv', REMOVED_KEY)) }
+export async function setRemoved(v: boolean) { (await db()).put('kv', v, REMOVED_KEY) }
+
+// --- 多端同步水位（方案 §3.2.6）---
+const SYNC_REV_KEY = 'sync-rev'        // Record<'contact:<pub>'|'group:<id>'|'setting:<key>'|'device:<id>', number>
+const SYNC_PENDING_KEY = 'sync-pending' // SyncOp[] —— 崩溃后可恢复
+const SYNC_LAST_KEY = 'sync-last-at'   // 最近一次成功应用同步包的时间
+
+export async function getSyncRevMap(): Promise<Record<string, number>> {
+  return ((await (await db()).get('kv', SYNC_REV_KEY)) as Record<string, number>) || {}
+}
+/** 读某个同步 key 的 rev 水位（本机见过/写过的最大值）。 */
+export async function getSyncRev(key: string): Promise<number> {
+  return (await getSyncRevMap())[key] || 0
+}
+/** 写 rev 水位（只升不降，返回写入后的值）。 */
+export async function setSyncRev(key: string, rev: number): Promise<number> {
+  const map = await getSyncRevMap()
+  const next = Math.max(map[key] || 0, Number.isFinite(rev) ? rev : 0)
+  if (next !== map[key]) { map[key] = next; await (await db()).put('kv', map, SYNC_REV_KEY) }
+  return next
+}
+/** 本机所有同步水位里的最大值（snapshot 的 rev 用）。 */
+export async function maxSyncRev(): Promise<number> {
+  const map = await getSyncRevMap()
+  return Object.values(map).reduce((a, b) => Math.max(a, b), 0)
+}
+export async function getPendingSyncOps(): Promise<SyncOp[]> {
+  return ((await (await db()).get('kv', SYNC_PENDING_KEY)) as SyncOp[]) || []
+}
+export async function savePendingSyncOps(ops: SyncOp[]) { (await db()).put('kv', ops.slice(-200), SYNC_PENDING_KEY) }
+export async function getLastSyncAt(): Promise<number> { return ((await (await db()).get('kv', SYNC_LAST_KEY)) as number) || 0 }
+export async function setLastSyncAt(ts: number) { (await db()).put('kv', ts, SYNC_LAST_KEY) }
 
 // --- profiles ---
 export async function putProfile(p: Profile) { (await db()).put('profiles', p) }
