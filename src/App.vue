@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
@@ -119,7 +119,7 @@ function tabActive(path: string) {
 const showRecovery = computed(() => route.path.startsWith('/recovery') || route.path.startsWith('/pair') || route.path.startsWith('/claim'))
 // 手机扫上线码进来的授权页，即使本机还没身份也要能显示提示
 const showGrant = computed(() => route.path === '/grant')
-const showFaceGate = computed(() => !!store.myPub && store.recoveryConfirmed && store.faceEnabled && !store.revoked && !unlocked.value && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
+const showFaceGate = computed(() => !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !store.revoked && !unlocked.value && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
 // 主界面需要：有身份 + 已确认恢复码（或恢复流程已走完）
 const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showRecovery.value))
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)

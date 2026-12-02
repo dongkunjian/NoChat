@@ -1,4 +1,4 @@
-/* NoChat 设计系统 · 深靛蓝 + 暖光点缀
+﻿/* NoChat 设计系统 · 深靛蓝 + 暖光点缀
    克制、安静、有手感。所有 view 复用这里的变量与通用类。
    类名契约保持不变；新增类以 nc-u- 前缀标记，方便收敛散落内联样式。 */
 
@@ -962,6 +962,8 @@ svg { display: block; flex: none; }
 .nc-lock__foot { margin: 0; color: rgba(255,255,255,.68); font-size: var(--font-xs); }
 .nc-qr--lock { width: 220px; height: 220px; margin: var(--space-5) auto 0; }
 .nc-list-item--switch { cursor: default; }
+.nc-list-item--danger .nc-list-item__title { color: var(--danger); }
+.nc-list-item--danger svg { color: var(--danger); }
 .nc-switch { position: relative; display: inline-flex; flex: none; cursor: pointer; }
 .nc-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .nc-switch__track {
@@ -1134,6 +1136,10 @@ svg { display: block; flex: none; }
 
 @media (max-width: 1023px) {
   .nc-detail-placeholder { display: none !important; }
+  /* 手机单栏：详情页不撑高，底部 TabBar 始终贴底 */
+  .nc-shell__detail { min-height: 0; }
+  .nc-shell__detail > .nc-page { height: auto; min-height: 100%; }
+  .nc-shell__detail > .nc-page .nc-page__body { flex: 1 1 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

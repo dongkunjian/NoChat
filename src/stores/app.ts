@@ -174,6 +174,33 @@ export const useAppStore = defineStore('app', () => {
     return saveAndPublishProfile(p)
   }
 
+  // 退出登录：清空本机所有数据（身份、通讯录、消息），回到首次启动欢迎页
+  async function logout() {
+    try { relay.disconnect() } catch { /* 未连接时忽略 */ }
+    await db.clearAll()
+    myPub.value = ''
+    recoveryConfirmed.value = false
+    messages.value = []
+    contactList.value = []
+    groupList.value = []
+    activeConv.value = ''
+    unread.value = {}
+    requests.value = []
+    devices.value = []
+    revoked.value = false
+    isMain.value = false
+    faceEnabled.value = false
+    faceAvailable.value = false
+    myNC.value = ''
+    // 会话级标记也要清：否则退出后重新建号会跳过刷脸门 / 显示上一个号的恢复码
+    try {
+      sessionStorage.removeItem('nochat_face_bypass')
+      sessionStorage.removeItem('nochat_pending_phrase')
+      sessionStorage.removeItem('nochat_pair_notice')
+    } catch { /* 无 sessionStorage 环境忽略 */ }
+    ready.value = false
+  }
+
   async function createGroup() { const id = await chat.createGroup(); await refresh(); publishBackup(); return id }
   async function invite(groupId: string, pubkey: string) { await chat.inviteToGroup(groupId, pubkey); await refresh(); publishBackup() }
   async function kick(groupId: string, pubkey: string) { const ok = await chat.kickFromGroup(groupId, pubkey); await refresh(); publishBackup(); return ok }
@@ -223,7 +250,7 @@ export const useAppStore = defineStore('app', () => {
     enableFace, disableFace, unlockFace,
     setNCNumber, resolveNCNumber, addByNCNumber,
     directSendFile, onDirectFile, onDirectState, resetDirect, directAvailable,
-    updateProfile, createGroup, invite, kick, setRemark, removeFriend,
+    updateProfile, logout, createGroup, invite, kick, setRemark, removeFriend,
     requestNotifyPermission, restoreBackup,
     configureRelay,
     SELF_CONV: chat.SELF_CONV

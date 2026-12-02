@@ -1,5 +1,5 @@
-<script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+﻿<script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted, onActivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { listRelays, putRelay, getProfile } from '../core/db'
@@ -12,6 +12,7 @@ import { fromHex } from '../core/crypto'
 import { bytesToPhrase } from '../core/mnemonic'
 import { pairingUrl } from '../core/config'
 import { makeNCNumber } from '../core/nc-number'
+import { devicePairingQr } from '../core/device-pairing'
 import { relay } from '../core/relay'
 import QRCode from 'qrcode'
 
@@ -24,8 +25,15 @@ const checking = ref(false)
 const updateInfo = ref<UpdateInfo | null>(null)
 const toast = ref('')
 const aboutOpen = ref(false)
+const logoutOpen = ref(false)
+const addDevQr = ref('')
+const addDevPhrase = ref('')
+const addDevBusy = ref(false)
+const addDevError = ref('')
+const logoutBusy = ref(false)
 const recoveryInfoOpen = ref(false)
 const myName = ref('')
+const myBio = ref('')
 const myAvatar = ref('')
 const notifyState = ref('')
 const pairOpen = ref(false)
@@ -66,6 +74,16 @@ async function copyNC() {
   catch { flash('复制没成功，请手动复制') }
 }
 
+async function doLogout() {
+  logoutBusy.value = true
+  try {
+    await store.logout()
+    logoutOpen.value = false
+    router.replace('/')
+  } catch { flash('退出没成功，再试一次') }
+  finally { logoutBusy.value = false }
+}
+
 async function openDevices() {
   devicesOpen.value = true
   confirmDeviceId.value = ''
@@ -103,15 +121,31 @@ function deviceTime(ts: number) {
 }
 
 async function openPair() {
-  // 新的安全流程：新设备出二维码，本设备（有身份）用手机扫后批准。
-  // 不再在本机生成含恢复码的二维码——那等于把身份显示在屏幕上，且方向反了（PC 扫不了手机屏）。
+  // 出二维码：另一台设备扫一下，同一身份继续用（不带聊天记录）
   pairOpen.value = true
+  addDevError.value = ''
+  addDevQr.value = ''
+  addDevPhrase.value = ''
+  addDevBusy.value = true
+  try {
+    const { url, phrase } = await devicePairingQr()
+    addDevQr.value = await QRCode.toDataURL(url, { width: 220, margin: 1, color: { dark: '#2E3A8C', light: '#FFFFFF' } })
+    addDevPhrase.value = phrase
+  } catch (e) {
+    addDevError.value = e instanceof Error ? e.message : '没能生成配对码，稍后再试'
+  } finally { addDevBusy.value = false }
+}
+
+async function copyAddDevPhrase() {
+  if (!addDevPhrase.value) return
+  try { await navigator.clipboard.writeText(addDevPhrase.value); flash('恢复码已复制') }
+  catch { flash('复制没成功，请手动抄写') }
 }
 
 function refreshNotifyState() {
   if (typeof Notification === 'undefined') { notifyState.value = '这个浏览器不支持消息提醒'; return }
-  notifyState.value = Notification.permission === 'granted' ? '已开启'
-    : Notification.permission === 'denied' ? '浏览器里已关闭' : '开启后，新消息会提醒你'
+  notifyState.value = Notification.permission === 'granted' ? '打开应用时有新消息提醒'
+    : Notification.permission === 'denied' ? '浏览器里已关闭' : '开启后，打开应用时能收到新消息提醒'
 }
 
 async function enableNotify() {
@@ -195,17 +229,22 @@ async function doCheck() {
   if (!updateInfo.value) flash('暂时没联系上新版本，稍后再试试')
 }
 
-onMounted(() => {
-  loadRelays()
-  refreshNotifyState()
+function loadMyProfile() {
+  if (!store.myPub) return
   getProfile(store.myPub).then(p => {
     myName.value = p?.displayName || ''
     myAvatar.value = p?.avatar || ''
+    myBio.value = p?.bio || ''
     if (!store.myNC && !ncPreview.value && store.myPub) {
       ncName.value = myName.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 16) || 'ME'
       onNCNameInput()
     }
   }).catch(() => { /* 还没资料 */ })
+}
+onMounted(() => {
+  loadRelays()
+  refreshNotifyState()
+  loadMyProfile()
   const s = getInstallState()
   installed.value = s.installed
   canInstall.value = s.prompt !== null
@@ -217,6 +256,8 @@ onMounted(() => {
   relayTimer = setInterval(() => { relayStatus.value = relay.getStatus() }, 2000)
 })
 onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) })
+// 从编辑页返回时刷新资料（keep-alive 场景兜底）
+onActivated(() => { loadMyProfile() })
 </script>
 
 <template>
@@ -231,7 +272,8 @@ onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) 
         </span>
         <div class="nc-u-flex-1">
           <div class="nc-u-title-lg">{{ myName || '给自己起个名字' }}</div>
-          <p class="nc-hint nc-u-hint-flush">点这里，让大家更认识你</p>
+          <p v-if="myBio" class="nc-hint nc-u-hint-flush">{{ myBio }}</p>
+          <p v-else class="nc-hint nc-u-hint-flush">点这里，让大家更认识你</p>
         </div>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
       </div>
@@ -342,6 +384,13 @@ onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) 
           <div class="nc-list-item__body"><div class="nc-list-item__title">关于 NoChat</div></div>
           <span class="nc-list-item__aside">v{{ VERSION }}</span>
         </li>
+        <li class="nc-list-item nc-list-item--danger" @click="logoutOpen = true">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">退出登录</div>
+            <div class="nc-list-item__desc">清空这台设备上的全部数据，恢复码可以找回身份</div>
+          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+        </li>
       </ul>
 
       <!-- 升级提示 -->
@@ -376,19 +425,23 @@ onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) 
       </div>
     </div>
 
-    <!-- 跨设备迁移引导：新设备出码，本设备扫后批准 -->
+    <!-- 添加设备 / 在别的设备上继续用：出码，另一台设备扫 -->
     <div v-if="pairOpen" class="nc-overlay" @click.self="pairOpen = false">
       <div class="nc-sheet nc-u-center">
         <div class="nc-sheet__title">在别的设备上继续用</div>
-        <div class="nc-warning-box nc-u-mb-4">
-          身份只在你自己的设备之间交接，恢复码等于身份，别把二维码给别人扫。
-        </div>
-        <ol class="nc-steps">
-          <li>在<strong>要迁入的新设备</strong>上打开 NoChat，点「从老设备迁移身份」（新设备还没身份时会看到）。</li>
-          <li>新设备会显示一个二维码。<strong>用你现在这台设备（手机/平板）的浏览器扫它</strong>——用微信等聊天工具扫码可能被拦。</li>
-          <li>这里会弹出确认，点「确认交接」，对方的身份和通讯录就带过去了。聊天记录不会带回。</li>
-        </ol>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="pairOpen = false">知道了</button>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">用另一台设备打开 NoChat，扫码即可——同一身份、同一通讯录，聊天记录不带走。</p>
+        <div v-if="addDevBusy" class="nc-empty nc-empty--guide"><div class="nc-empty__title">正在生成…</div></div>
+        <div v-else-if="addDevError" class="nc-warning-box">{{ addDevError }}</div>
+        <template v-else-if="addDevQr">
+          <img :src="addDevQr" alt="添加设备二维码" class="nc-qr--lock" />
+          <div class="nc-warning-box nc-u-mt-3">
+            恢复码等于身份，<strong>只扫自己设备的码，别给别人</strong>。
+            手机扫不了？把下面这 12 个词抄到新设备的恢复页。
+          </div>
+          <p class="nc-phrase nc-u-mt-2 nc-u-strong">{{ addDevPhrase }}</p>
+          <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" @click="copyAddDevPhrase">复制恢复码</button>
+        </template>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-3" @click="pairOpen = false">完成</button>
       </div>
     </div>
 
@@ -417,7 +470,8 @@ onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) 
           </template>
           <button v-else class="nc-btn nc-btn--sm nc-btn--ghost" @click="doRevoke(d)">移出</button>
         </div>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="devicesOpen = false">知道了</button>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" @click="openPair">添加设备</button>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-2" @click="devicesOpen = false">知道了</button>
       </div>
     </div>
 
@@ -440,6 +494,21 @@ onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) 
         <p class="nc-hint">版本 {{ VERSION }}</p>
         <p class="nc-hint">只和自己认识的人自由聊天。<br/>没人能审你、管你、拿走你的关系。</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-2" @click="aboutOpen = false">关闭</button>
+      </div>
+    </div>
+
+    <!-- 退出确认 -->
+    <div v-if="logoutOpen" class="nc-overlay" @click.self="logoutOpen = false">
+      <div class="nc-sheet nc-u-center">
+        <div class="nc-sheet__title">退出登录</div>
+        <div class="nc-warning-box nc-u-mb-4">
+          退出会清空这台设备上的身份、通讯录和聊天记录，<strong>不可恢复</strong>。
+          想以后回来，先用你的 12 个恢复词（或先把身份迁到别的设备）。
+        </div>
+        <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="logoutBusy" @click="doLogout">
+          {{ logoutBusy ? '正在退出…' : '确认退出' }}
+        </button>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" :disabled="logoutBusy" @click="logoutOpen = false">先不退</button>
       </div>
     </div>
 

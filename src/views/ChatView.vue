@@ -1,8 +1,9 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { compressImage } from '../core/image'
+import { getProfile } from '../core/db'
 import type { Message } from '../core/types'
 
 const store = useAppStore()
@@ -34,6 +35,7 @@ let timer: number | undefined
 
 const EMOJIS = ['😀','😂','🥹','😍','🤔','😎','😭','😡','👍','👎','👏','🙏','💪','❤️','✨','🎉','🔥','🌹','☕','🍺','🐶','🐱','🌈','🚀']
 
+const myProfileData = ref<{ displayName: string; avatar: string } | null>(null)
 const peer = computed(() => store.contactList.find(c => c.pubkey === id.value))
 const title = computed(() => isSelf.value
   ? '文件传输助手'
@@ -195,6 +197,10 @@ watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
 onMounted(async () => {
   store.onDirectState((s) => { directState.value = s })
   if (isSelf.value) void store.refresh()
+  try {
+    const p = await getProfile(store.myPub)
+    myProfileData.value = { displayName: p?.displayName || '', avatar: p?.avatar || '' }
+  } catch { /* 还没资料 */ }
   await store.loadMessages(id.value)
   scrollBottom()
 })
@@ -240,7 +246,9 @@ onUnmounted(() => {
       </div>
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
         <span class="nc-avatar nc-avatar--sm">
-          {{ m.from === store.myPub ? '我' : title.slice(0, 1) }}
+          <img v-if="m.from === store.myPub && myProfileData?.avatar" :src="myProfileData.avatar" alt="" />
+          <img v-else-if="m.from !== store.myPub && peer?.profile?.avatar" :src="peer.profile.avatar" alt="" />
+          <template v-else>{{ m.from === store.myPub ? (myProfileData?.displayName || '我').slice(0, 1) : title.slice(0, 1) }}</template>
         </span>
         <div class="nc-msg__body">
           <div class="nc-msg__sender">{{ m.from === store.myPub ? '我' : title }} · {{ timeLabel(m.ts) }}</div>

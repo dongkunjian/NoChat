@@ -170,15 +170,24 @@ async function applyGroupKey(body: MessageBody, fromPub: string, myPubLocal: str
   await putGroup(g)
 }
 
+/** 只接受更新的资料，防止 relay 迟到重放的旧资料冲掉新头像/昵称。updatedAt 在签名范围内。 */
+export function shouldAcceptProfile(local: { updatedAt?: number } | undefined, incoming: { updatedAt?: number }): boolean {
+  if (!local) return true
+  return typeof incoming.updatedAt === 'number' && incoming.updatedAt > (local.updatedAt || 0)
+}
+
 async function receiveProfile(ev: WireEvent) {
   try {
     const p = JSON.parse(ev.content)
     if (p?.pubkey !== ev.pub || !p?.xpub) return
     const ok = await verify(p.pubkey, p.sig, profileCanonical(p))
     if (!ok) return
-    await putProfile(p)
-    const c = await getContact(ev.pub)
-    if (c) { c.profile = p; await putContact(c) }
+    const local = await getProfile(ev.pub)
+    if (shouldAcceptProfile(local, p)) {
+      await putProfile(p)
+      const c = await getContact(ev.pub)
+      if (c) { c.profile = p; await putContact(c) }
+    }
   } catch { /* ignore bad profile */ }
 }
 
