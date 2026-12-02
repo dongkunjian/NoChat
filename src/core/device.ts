@@ -1,0 +1,199 @@
+// 设备清单（三端平等，方案 §3.4）。
+//
+// 旧模型（主设备持控制私钥、副设备只验签、被踢设备全屏锁死 + 扫码重新上线）已废除：
+//  - 每台设备 = 一个独立 deviceId + 同一份身份密钥；**没有主设备**。
+//  - 任何一台设备都能：发消息、加好友、改资料、**添加设备、移出设备**。
+//  - 设备事件全部用**身份私钥**签名（能进本号订阅、别人伪造不了），再加 rev 防重放。
+//  - 「移出」= 软下线：不再同步，但本地旧数据仍在。无中心做不到远程销毁（见方案 §6）。
+import {
+  getIdentity, getDeviceId, saveDeviceId, listDevices, saveDevices,
+  isRemoved, setRemoved
+} from './db'
+import { toHex } from './crypto'
+import { buildSignedEvent } from './events'
+import { EVENT_KIND } from './types'
+import type { WireEvent, DeviceInfo } from './types'
+import { relay } from './relay'
+import { syncDevice, syncOnPeerOnline } from './sync'
+
+/** 判定本机设备形态（只用于给清单起个默认名，不参与任何权限）。 */
+export function deviceType(): DeviceInfo['type'] {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+  if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Macintosh/i.test(ua) && (navigator as any).maxTouchPoints > 1)) return 'tablet'
+  if (/Android|iPhone|iPod|Mobile/i.test(ua)) return 'phone'
+  return 'desktop'
+}
+
+function defaultDeviceName(type: DeviceInfo['type']): string {
+  return type === 'phone' ? '我的手机' : type === 'tablet' ? '我的平板' : '我的电脑'
+}
+
+async function waitRelay() {
+  for (let i = 0; i < 15 && !relay.hasConnection(); i++) await new Promise(r => setTimeout(r, 200))
+}
+
+/**
+ * 本机启动：分配设备标识并登记进设备清单。不再生成任何控制密钥（三端平等）。
+ * 返回本机 deviceId。
+ */
+export async function initMyDevice(): Promise<{ id: string; isMain: boolean }> {
+  let id = await getDeviceId()
+  if (!id) { id = toHex(crypto.getRandomValues(new Uint8Array(16))); await saveDeviceId(id) }
+  const list = await listDevices()
+  if (!list.some(d => d.id === id)) {
+    const type = deviceType()
+    const entry: DeviceInfo = { id, type, name: defaultDeviceName(type), ts: Date.now(), status: 'active', rev: Date.now() }
+    await saveDevices([...list, entry])
+    syncDevice(entry)
+  }
+  // 三端平等：isMain 恒为 true，仅为旧调用方保留返回值形状（store 不再暴露 isMain）。
+  return { id, isMain: true }
+}
+
+/** 设备清单（含已移出项，UI 用 status 显示灰字「已移出」）。 */
+export async function pairedDevices(): Promise<DeviceInfo[]> { return listDevices() }
+
+/**
+ * 上线广播：让同号的其他端发现本机。
+ * 收到 DEVICE_ANNOUNCE 的端会回一份 op:'snapshot'，新设备借此一次补齐通讯录/群/设备清单。
+ */
+export async function announceDevice(): Promise<void> {
+  const id = await getIdentity()
+  if (!id) return
+  await initMyDevice()
+  await waitRelay()
+  const deviceId = (await getDeviceId())!
+  const list = await listDevices()
+  const me = list.find(d => d.id === deviceId)
+  const body = JSON.stringify({
+    deviceId, type: me?.type || deviceType(), name: me?.name || defaultDeviceName(deviceType()),
+    rev: me?.rev || Date.now()
+  })
+  const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.DEVICE_ANNOUNCE,
+    [['p', id.edPubHex], ['d', deviceId], ['v', '1']], body)
+  relay.publish(ev)
+}
+
+/**
+ * 把某台设备移出（三端平等：任何一端都能做）。
+ * 事件用**身份私钥**签名（buildSignedEvent 已签），body 带 rev 防重放；
+ * 成功后本机清单标 status:'removed' 并广播 op:'device' 同步包。
+ *
+ * 诚实口径：这只是「不再给它同步」，不是远程销毁——它手里的旧数据还在。
+ */
+export async function revokeDevice(targetDeviceId: string): Promise<boolean> {
+  const id = await getIdentity()
+  if (!id) return false
+  const myId = await getDeviceId()
+  if (!myId) return false
+  if (targetDeviceId === myId) return false // 移出自己请走「退出登录」，这里不做
+  await waitRelay()
+  const rev = Date.now()
+  const body = JSON.stringify({ targetDeviceId, rev, by: myId, ts: rev })
+  const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.DEVICE_REVOKE,
+    [['p', id.edPubHex], ['d', targetDeviceId], ['v', '1']], body)
+  const ok = relay.publish(ev)
+  if (ok) {
+    const list = await listDevices()
+    const idx = list.findIndex(d => d.id === targetDeviceId)
+    if (idx >= 0) {
+      const entry: DeviceInfo = { ...list[idx], status: 'removed', rev }
+      const next = list.slice(); next[idx] = entry
+      await saveDevices(next)
+      syncDevice(entry, rev)
+    }
+  }
+  return ok
+}
+
+/** 给设备改名（本地清单 + 同步给其他端）。 */
+export async function renameDevice(id: string, name: string): Promise<void> {
+  const clean = (name || '').trim().slice(0, 20)
+  if (!id || !clean) return
+  const list = await listDevices()
+  const idx = list.findIndex(d => d.id === id)
+  if (idx < 0) return
+  const rev = Date.now()
+  const entry: DeviceInfo = { ...list[idx], name: clean, rev }
+  const next = list.slice(); next[idx] = entry
+  await saveDevices(next)
+  syncDevice(entry, rev)
+}
+
+/**
+ * 收到设备事件：
+ *  - DEVICE_ANNOUNCE：登记设备 + 回一份 snapshot（新设备一次补齐）
+ *  - DEVICE_REVOKE：命中本机 → **软下线**（status:'removed'，不停摆全屏锁），并停止订阅
+ *  - DEVICE_GRANT / DEVICE_ROTATE：已废除，忽略（老版本可能还在发）
+ * 返回给 store 用的结果类型。
+ */
+export async function handleDeviceEvent(ev: WireEvent): Promise<'device' | 'removed' | null> {
+  const id = await getIdentity()
+  if (!id) return null
+  if (ev.pub !== id.edPubHex) return null // 设备事件只可能由本号设备发出
+  const myId = await getDeviceId()
+  const dTag = ev.tags.find(t => t[0] === 'd')?.[1]
+
+  if (ev.kind === EVENT_KIND.DEVICE_ANNOUNCE) {
+    try {
+      const body = JSON.parse(ev.content)
+      if (!body.deviceId || body.deviceId === myId) return null
+      const list = await listDevices()
+      const idx = list.findIndex(d => d.id === body.deviceId)
+      const rev = typeof body.rev === 'number' ? body.rev : Date.now()
+      if (idx < 0) {
+        const entry: DeviceInfo = {
+          id: body.deviceId, type: body.type || 'desktop', name: body.name || '设备',
+          ts: Date.now(), status: 'active', rev
+        }
+        await saveDevices([...list, entry])
+      } else {
+        // 已移出的设备重新上线：不自动复活（回来要走「添加设备」）
+        const next = list.slice()
+        next[idx] = { ...list[idx], ts: Date.now(), type: body.type || list[idx].type, name: list[idx].name || body.name || '设备' }
+        await saveDevices(next)
+      }
+      // 别的端上线 → 回一份全量快照，让对方按 rev 合并补齐（方案 §3.2.3）
+      void syncOnPeerOnline()
+      return 'device'
+    } catch { return null }
+  }
+
+  if (ev.kind === EVENT_KIND.DEVICE_REVOKE) {
+    if (!dTag || dTag !== myId) return null // 不是给我的
+    try {
+      const body = JSON.parse(ev.content)
+      if (body.targetDeviceId !== myId) return null
+      const rev = typeof body.rev === 'number' ? body.rev : 0
+      // 防重放：只有比本机记录更新的撤销才生效
+      const local = (await listDevices()).find(d => d.id === myId)
+      const localRev = Math.max(local?.rev || 0, await removedAt())
+      if (rev <= localRev) return null
+      const entry: DeviceInfo = {
+        ...(local || { id: myId, type: deviceType(), name: defaultDeviceName(deviceType()), ts: Date.now() }),
+        status: 'removed', rev
+      }
+      const list = await listDevices()
+      const idx = list.findIndex(d => d.id === myId)
+      const next = list.slice()
+      if (idx >= 0) next[idx] = entry; else next.push(entry)
+      await saveDevices(next)
+      await setRemoved(true)
+      return 'removed'
+    } catch { return null }
+  }
+
+  // DEVICE_GRANT / DEVICE_ROTATE：主副设备模型遗留，三端平等后不再处理
+  return null
+}
+
+/** 本机被移出时的 rev 水位（存在清单里，读不到就 0）。 */
+async function removedAt(): Promise<number> {
+  const me = await getDeviceId()
+  if (!me) return 0
+  const local = (await listDevices()).find(d => d.id === me)
+  return local?.status === 'removed' ? (local.rev || 0) : 0
+}
+
+/** 本机是否已被移出（软下线：UI 只显示顶部提示条，不全屏锁）。 */
+export async function amIRemoved(): Promise<boolean> { return isRemoved() }

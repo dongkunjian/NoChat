@@ -15,6 +15,12 @@ export function fromHex(hex: string): Uint8Array {
   const m = hex.match(/.{2}/g) || []
   return new Uint8Array(m.map(h => parseInt(h, 16)))
 }
+
+/** SHA-256 摘要（hex）。用于种子完整性校验，不用于口令派生。 */
+export async function sha256Hex(data: string | Uint8Array): Promise<string> {
+  const buf = typeof data === 'string' ? enc.encode(data) : data as BufferSource
+  return toHex(await crypto.subtle.digest('SHA-256', buf))
+}
 export function toB64(buf: ArrayBuffer | Uint8Array): string {
   let s = ''
   new Uint8Array(buf instanceof Uint8Array ? buf : buf).forEach(b => s += String.fromCharCode(b))
@@ -59,6 +65,13 @@ export async function deriveIdentity(seed: Uint8Array): Promise<IdentityKeys> {
     edPubHex: b64urlToHex(edJwk.x!),
     xPubHex: toHex(xPubBytes)
   }
+}
+
+// 从任意 32B Ed25519 私钥种子导出公钥（设备控制权这类独立密钥用）。
+export async function pubFromEdSeed(edSeedHex: string): Promise<string> {
+  const priv = await crypto.subtle.importKey('pkcs8', pkcs8(fromHex(edSeedHex), [0x2b,0x65,0x70]), { name: 'Ed25519' }, true, ['sign'])
+  const jwk = await crypto.subtle.exportKey('jwk', priv)
+  return b64urlToHex(jwk.x!)
 }
 
 export async function sign(edSeedHex: string, data: string): Promise<string> {

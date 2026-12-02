@@ -1,14 +1,26 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { compressImage } from '../core/image'
+import { getProfile } from '../core/db'
 import type { Message } from '../core/types'
 
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
 const id = computed(() => String(route.params.id || ''))
+const isSelf = computed(() => id.value === store.SELF_CONV)
+const fileInput = ref<HTMLInputElement | null>(null)
+const directOpen = ref(false)
+const directSelected = ref('')
+const directState = ref('idle')
+const directSending = ref(false)
+const directInput = ref<HTMLInputElement | null>(null)
+const directStateLabel = computed(() => {
+  if (directSending.value) return '传输中…'
+  return ({ idle: '等待选择文件', connecting: '连接中…', connected: '已连接', done: '完成', error: '失败' } as Record<string, string>)[directState.value] || directState.value
+})
 
 const draft = ref('')
 const showEmoji = ref(false)
@@ -23,10 +35,15 @@ let timer: number | undefined
 
 const EMOJIS = ['😀','😂','🥹','😍','🤔','😎','😭','😡','👍','👎','👏','🙏','💪','❤️','✨','🎉','🔥','🌹','☕','🍺','🐶','🐱','🌈','🚀']
 
+const myProfileData = ref<{ displayName: string; avatar: string } | null>(null)
 const peer = computed(() => store.contactList.find(c => c.pubkey === id.value))
-const title = computed(() => peer.value ? (peer.value.remark || peer.value.profile?.displayName || peer.value.pubkey.slice(0, 8)) : id.value.slice(0, 8))
+const title = computed(() => isSelf.value
+  ? '文件传输助手'
+  : (peer.value ? (peer.value.remark || peer.value.profile?.displayName || '未命名好友') : '未命名好友'))
 
-function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 2200) }
+function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
+
+async function sendHello() { draft.value = '你好，在吗？'; await sendText() }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -67,6 +84,64 @@ async function onImage(e: Event) {
     await store.send(id.value, { type: 'image', media: { mime, dataUrl } })
   } catch { flash('图片发送失败') }
   scrollBottom()
+}
+
+async function onFiles(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  if (!files.length) return
+  let ok = 0
+  for (const file of files) {
+    try {
+      const dataUrl = await blobToDataUrl(file)
+      // store.send 的类型声明还没跟上 core 的 file 消息，运行时已支持
+      await store.send(id.value, {
+        type: 'file',
+        media: { mime: file.type || 'application/octet-stream', dataUrl, fileName: file.name }
+      } as unknown as Parameters<typeof store.send>[1])
+      ok++
+    } catch { /* 单个文件失败不影响其他文件 */ }
+  }
+  flash(ok ? (isSelf.value ? `已放到这里，别的设备也能看到（${ok} 个）` : `已发送 ${ok} 个文件`) : '文件发送失败')
+  scrollBottom()
+}
+
+function openFilePicker() { fileInput.value?.click() }
+
+function openDirect() {
+  directOpen.value = true
+  directSelected.value = ''
+  directState.value = 'idle'
+  directSending.value = false
+  store.resetDirect()
+  void store.refresh()
+}
+
+async function pickDirectFiles(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  if (!files.length) return
+  if (!directSelected.value) { flash('先选一台设备'); return }
+  directSending.value = true
+  let ok = 0
+  for (const file of files) {
+    try { await store.directSendFile(file, directSelected.value); ok++ }
+    catch { /* 单个失败不影响其余 */ }
+  }
+  directSending.value = false
+  flash(ok ? `直连发送完成（${ok} 个）` : '直连失败，稍后再试')
+}
+
+function deviceName(d: { type: string; name: string }) { return d.name || (d.type === 'phone' ? '手机' : d.type === 'tablet' ? '平板' : '电脑') }
+
+function fileSize(dataUrl: string): string {
+  const b64 = (dataUrl || '').split(',')[1] || ''
+  const bytes = Math.max(0, Math.floor(b64.length * 3 / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0))
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 async function toggleRecord() {
@@ -119,8 +194,21 @@ function timeLabel(ts: number): string {
 watch(() => store.messages.length, scrollBottom)
 watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
 
-onMounted(async () => { await store.loadMessages(id.value); scrollBottom() })
-onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state === 'recording') recorder.stop() })
+onMounted(async () => {
+  store.onDirectState((s) => { directState.value = s })
+  if (isSelf.value) void store.refresh()
+  try {
+    const p = await getProfile(store.myPub)
+    myProfileData.value = { displayName: p?.displayName || '', avatar: p?.avatar || '' }
+  } catch { /* 还没资料 */ }
+  await store.loadMessages(id.value)
+  scrollBottom()
+})
+onUnmounted(() => {
+  if (timer) window.clearInterval(timer)
+  if (recorder?.state === 'recording') recorder.stop()
+  store.resetDirect()
+})
 </script>
 
 <template>
@@ -130,18 +218,37 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
       <span class="nc-header__title">{{ title }}</span>
+      <button v-if="isSelf && store.directAvailable" class="nc-direct-entry" @click="openDirect">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg>
+        直连传文件
+      </button>
     </header>
 
     <div ref="listEl" class="nc-chat__messages">
-      <div v-if="!store.messages.length" class="nc-empty">
+      <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
         <div class="nc-empty__icon">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
         </div>
-        还没有消息，打个招呼吧
+        <div v-if="isSelf" class="nc-empty__title">只你能看到，别的设备同步</div>
+        <div v-else class="nc-empty__title">还没有消息</div>
+        <p v-if="isSelf" class="nc-empty__desc">发给自己的文件，别人看不到。<br/>文字、图片、PDF、表格都可以放进来。</p>
+        <p v-else class="nc-empty__desc">一句你好，就是聊天的开始。<br/>你们说的话只留在这两台设备上。</p>
+        <button v-if="isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="openFilePicker">
+          <svg class="nc-btn__ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.3 20.7a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
+          发个文件试试
+        </button>
+        <p v-if="isSelf && !store.directAvailable" class="nc-hint nc-u-mt-2">当前浏览器不支持直连</p>
+        <button v-if="!isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="sendHello">
+          <svg class="nc-btn__ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+          打个招呼
+        </button>
+        <button v-if="!isSelf" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/add-friend')">去加好友</button>
       </div>
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
         <span class="nc-avatar nc-avatar--sm">
-          {{ m.from === store.myPub ? '我' : title.slice(0, 1) }}
+          <img v-if="m.from === store.myPub && myProfileData?.avatar" :src="myProfileData.avatar" alt="" />
+          <img v-else-if="m.from !== store.myPub && peer?.profile?.avatar" :src="peer.profile.avatar" alt="" />
+          <template v-else>{{ m.from === store.myPub ? (myProfileData?.displayName || '我').slice(0, 1) : title.slice(0, 1) }}</template>
         </span>
         <div class="nc-msg__body">
           <div class="nc-msg__sender">{{ m.from === store.myPub ? '我' : title }} · {{ timeLabel(m.ts) }}</div>
@@ -154,6 +261,19 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
             <img v-if="m.media?.dataUrl" :src="m.media.dataUrl" alt="图片消息" />
             <span v-else>[图片]</span>
           </div>
+          <!-- file -->
+          <a v-else-if="m.type === 'file' && m.media?.dataUrl" class="nc-bubble nc-file"
+            :href="m.media.dataUrl" :download="m.media.fileName || '文件'">
+            <span class="nc-file__icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+            </span>
+            <span class="nc-file__body">
+              <span class="nc-file__name">{{ m.media.fileName || '文件' }}</span>
+              <span class="nc-file__size">{{ fileSize(m.media.dataUrl) }} · 点一下保存</span>
+            </span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>
+          </a>
+          <div v-else-if="m.type === 'file'" class="nc-bubble">{{ m.media?.fileName || '[文件]' }}</div>
           <!-- voice -->
           <button v-else-if="m.type === 'voice'" class="nc-bubble nc-voice" @click="playVoice(m)">
             <span class="nc-voice__play">
@@ -176,6 +296,10 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
           <input type="file" accept="image/*" class="nc-u-hidden" @change="onImage" />
         </label>
+        <label class="nc-icon-btn nc-u-cursor" aria-label="文件">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg>
+          <input ref="fileInput" type="file" multiple class="nc-u-hidden" @change="onFiles" />
+        </label>
         <button class="nc-icon-btn" :class="{ 'nc-u-danger': recording }" aria-label="语音" @click="toggleRecord">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
         </button>
@@ -187,6 +311,39 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
         <button v-for="e in EMOJIS" :key="e" @click="sendEmoji(e)">{{ e }}</button>
       </div>
     </div>
+    <!-- 直连传文件：同一 WiFi 下设备间直连，不经服务器 -->
+    <div v-if="directOpen" class="nc-overlay" @click.self="directOpen = false">
+      <div class="nc-sheet">
+        <div class="nc-sheet__title">直连传文件</div>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">同一 WiFi 下直连传，不限大小，不经服务器。</p>
+
+        <div v-if="!store.deviceList.length" class="nc-empty nc-empty--guide">
+          <div class="nc-empty__title">还没有其它设备</div>
+          <p class="nc-empty__desc">先在「我」→「我的设备」里，把另一台手机或电脑添加进来。</p>
+        </div>
+        <template v-else>
+          <div class="nc-direct-devices">
+            <button v-for="d in store.deviceList" :key="d.id" class="nc-direct-device"
+              :class="{ 'nc-direct-device--on': directSelected === d.id }" @click="directSelected = d.id">
+              <span class="nc-device__icon">
+                <svg v-if="d.type === 'phone'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+                <svg v-else-if="d.type === 'tablet'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M11 18h2"/></svg>
+                <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+              </span>
+              <span class="nc-direct-device__name">{{ deviceName(d) }}</span>
+              <svg v-if="directSelected === d.id" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 13 4 4L19 7"/></svg>
+            </button>
+          </div>
+          <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-3" :disabled="!directSelected || directSending" @click="directInput?.click()">
+            选文件
+          </button>
+          <input ref="directInput" type="file" multiple class="nc-u-hidden" @change="pickDirectFiles" />
+          <p class="nc-hint nc-u-hint-flush nc-u-mt-3">状态：{{ directStateLabel }}</p>
+        </template>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="directOpen = false">关闭</button>
+      </div>
+    </div>
+
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>

@@ -7,8 +7,13 @@ export default defineConfig({
   plugins: [
     vue(),
     VitePWA({
-      registerType: 'prompt',
-      includeAssets: ['icon.svg'],
+      // autoUpdate：新版本 SW 自动激活，老用户下次打开就是新版（不会被旧缓存卡住）。
+      // 安装到桌面的提示仍由应用内 doInstall() 自行控制，不冲突。
+      registerType: 'autoUpdate',
+      // manifest 换全新文件名：破 Chromium 已装 PWA 对旧 manifest 的缓存，
+      // 让系统重新读取图标地址（否则桌面一直显示旧 logo）。
+      manifestFilename: 'nc-manifest-v5.webmanifest',
+      includeAssets: ['nc-round-v5.png', 'nc-maskable-v5.png'],
       manifest: {
         name: 'NoChat 无聊',
         short_name: 'NoChat',
@@ -18,13 +23,19 @@ export default defineConfig({
         display: 'standalone',
         start_url: './',
         scope: './',
+        // 两个图标分工：any=带圆角（PC 桌面/网页直接显示，好看）；
+        // maskable=铺满方形（手机自适应图标裁圆角时不露白边）。
+        // 文件名全新 v5，破已装 PWA 的图标缓存。
         icons: [
-          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }
+          { src: 'nc-round-v5.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'nc-maskable-v5.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-        navigateFallback: '/index.html'
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // 相对路径，适配 GitHub Pages 子路径部署（/NoChat/）。
+        // 用绝对路径 '/index.html' 会错误指向站点根，导致子路径离线导航失效。
+        navigateFallback: 'index.html'
       }
     })
   ],

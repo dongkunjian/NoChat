@@ -1,28 +1,128 @@
 // 消息服务：单聊加密收发、群聊收发、拉人踢人换钥匙。
-import { getIdentity, getContact, putContact, listContacts, getGroup, putGroup, putMessage, listMessages, getProfile, putProfile } from './db'
+// 多端（方案 §3.1）：发出去的每一条都会额外投一份「给自己的副本」（SELF_SYNC / op:'msg'），
+// 同号的其他设备解开来落库，于是三端都能看到；本机自己不吃这份副本（按 d 标签跳过）。
+import { getIdentity, getContact, putContact, listContacts, getGroup, putGroup, putMessage, listMessages, getProfile, putProfile, nextSeq, markSeen, bumpSeqFloor } from './db'
 import { encryptFor, decryptFrom, encryptSym, decryptSym, makeGroupKey, sign, verify } from './crypto'
 import { buildSignedEvent, bodyToJson, jsonToBody, profileCanonical, type MessageBody } from './events'
-import { EVENT_KIND, type Message, type WireEvent, type Member } from './types'
+import { EVENT_KIND, type Message, type WireEvent, type Member, type Group } from './types'
 import { relay } from './relay'
+import { publishSelfSync, receiveSelfSync, syncGroupPut, syncGroupDel } from './sync'
+
+// 发送失败自动重试：1s/2s/4s 退避，最多 3 次；期间状态 retrying。
+// 关键：不阻塞发送方 UI——消息先落本地（status=sending），立即返回；
+// 后台重试成功后把状态改成 sent。中继短暂抖动时能自愈，用户不卡住。
+const RETRY_DELAYS = [1000, 2000, 4000]
+async function publishWithRetry(ev: WireEvent, msg: Message): Promise<void> {
+  if (relay.publish(ev)) { msg.status = 'sent'; await putMessage(msg); return }
+  msg.status = 'retrying'; await putMessage(msg)
+  // 后台重试，不 await 完整个序列
+  void (async () => {
+    for (const delay of RETRY_DELAYS) {
+      await new Promise(r => setTimeout(r, delay))
+      if (relay.publish(ev)) {
+        msg.status = 'sent'; await putMessage(msg); return
+      }
+    }
+    msg.status = 'failed'; await putMessage(msg)
+  })()
+}
+
+// 副本投递：失败（离线）不阻塞发送，静默重试一次（方案 §3.1.4）。
+// 副本去重靠 L2（clientId），重复投递无副作用。
+async function publishSelfSyncWithRetry(packet: Parameters<typeof publishSelfSync>[0]): Promise<void> {
+  try {
+    const ev = await publishSelfSync(packet)
+    if (ev) return
+    await new Promise(r => setTimeout(r, RETRY_DELAYS[0]))
+    await publishSelfSync(packet)
+  } catch { /* 副本失败不影响发送主流程 */ }
+}
+
+// 构造「给自己的副本」包体（方案 §3.1.2 的 payload 格式）
+function selfSyncPacket(opts: {
+  op: 'msg' | 'note'
+  sid: string
+  conv: string
+  kind: 'dm' | 'group' | 'note'
+  from: string
+  body: MessageBody
+  ev: WireEvent
+  ts: number
+}) {
+  return {
+    op: opts.op,
+    sid: opts.sid,
+    conv: opts.conv,
+    kind: opts.kind,
+    from: opts.from,
+    body: {
+      v: opts.body.v,
+      type: opts.body.type,
+      text: opts.body.text,
+      // 媒体复用本地明文 dataUrl（整包已用我自己的公钥加密，不再多套一层）
+      media: opts.body.media ? { ...opts.body.media } : undefined,
+      clientId: opts.body.clientId,
+      seq: opts.body.seq
+    },
+    orig: { kind: opts.ev.kind, tags: opts.ev.tags, content: opts.ev.content },
+    ts: opts.ts
+  }
+}
+
+// ---------- 文件传输助手：发给自己（跨设备） ----------
+export const SELF_CONV = 'self'
+// 统一走 SELF_SYNC 的 op:'note'（方案 §3.1.4）：与消息副本同一条处理路径，老版本仍发 SELF_NOTE。
+export async function sendSelfNote(body: Omit<MessageBody, 'v' | 'clientId'>): Promise<Message> {
+  const id = await getIdentity()
+  if (!id) throw new Error('no identity')
+  const seq = await nextSeq(SELF_CONV)
+  const full: MessageBody = { ...body, v: '1', clientId: crypto.randomUUID(), seq }
+  const content = await encryptFor(id.xPubHex, bodyToJson(full)) // 用我自己的加密公钥——只有我的设备能解开
+  const msg: Message = {
+    id: crypto.randomUUID(), convId: SELF_CONV, kind: 'dm', from: id.edPubHex, to: id.edPubHex,
+    type: full.type as Message['type'], plaintext: full.text || '',
+    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
+    ciphertext: content, ts: Date.now(), status: 'sending', seq, clientId: full.clientId
+  }
+  await putMessage(msg)
+  // 发出去的事件就是一份 SELF_SYNC（op:'note' 副本），其他端靠它拿到这条笔记。
+  // 只发**一份**带 op 的包，不再另发裸 body 事件——否则接收端 openSelfSync 解不出 op 会丢弃。
+  const packet = selfSyncPacket({
+    op: 'note', sid: full.clientId, conv: SELF_CONV, kind: 'note',
+    from: id.edPubHex, body: full,
+    ev: { id: msg.id, pub: id.edPubHex, created_at: Math.floor(msg.ts / 1000), kind: EVENT_KIND.SELF_SYNC, tags: [['p', id.edPubHex], ['v', '1']], content, sig: '' },
+    ts: msg.ts
+  })
+  const ok = await publishSelfSync(packet)
+  msg.status = ok ? 'sent' : 'sending'
+  await putMessage(msg)
+  if (!ok) void publishSelfSyncWithRetry(packet)
+  return msg
+}
 
 // ---------- 发送单聊 ----------
 export async function sendDM(toPub: string, body: Omit<MessageBody, 'v' | 'clientId'>): Promise<Message> {
   const id = await getIdentity()
   const contact = await getContact(toPub)
   if (!id || !contact) throw new Error('no identity or contact')
-  const full: MessageBody = { ...body, v: '1', clientId: crypto.randomUUID() }
+  const seq = await nextSeq(toPub)
+  const full: MessageBody = { ...body, v: '1', clientId: crypto.randomUUID(), seq }
   const content = await encryptFor(contact.profile?.xpub || '', bodyToJson(full))
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.DM,
     [['p', toPub], ['v', '1']], content)
   const msg: Message = {
     id: ev.id, convId: toPub, kind: 'dm', from: id.edPubHex, to: toPub,
     type: full.type as Message['type'], plaintext: full.text || '',
-    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, cipher: content } : undefined,
-    ciphertext: content, ts: ev.created_at * 1000, status: 'sending'
+    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
+    ciphertext: content, ts: ev.created_at * 1000, status: 'sending', seq, clientId: full.clientId
   }
   await putMessage(msg)
-  const sent = relay.publish(ev)
-  msg.status = sent ? 'sent' : 'failed'; await putMessage(msg)
+  // 三步互不阻塞：本地落库 → 投递对外 → 投递副本（方案 §3.1.4）
+  void publishSelfSyncWithRetry(selfSyncPacket({
+    op: 'msg', sid: full.clientId, conv: toPub, kind: 'dm',
+    from: id.edPubHex, body: full, ev, ts: msg.ts
+  }))
+  await publishWithRetry(ev, msg)
   return msg
 }
 
@@ -31,26 +131,83 @@ export async function sendGroup(groupId: string, body: Omit<MessageBody, 'v' | '
   const id = await getIdentity()
   const g = await getGroup(groupId)
   if (!id || !g) throw new Error('no identity or group')
-  const full: MessageBody = { ...body, v: '1', clientId: crypto.randomUUID() }
+  const seq = await nextSeq(groupId)
+  const full: MessageBody = { ...body, v: '1', clientId: crypto.randomUUID(), seq }
   const content = await encryptSym(g.key, bodyToJson(full))
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.GROUP,
     [['g', groupId], ['v', '1']], content)
   const msg: Message = {
     id: ev.id, convId: groupId, kind: 'group', from: id.edPubHex, groupId,
     type: full.type as Message['type'], plaintext: full.text || '',
-    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, cipher: content } : undefined,
-    ciphertext: content, ts: ev.created_at * 1000, status: 'sending'
+    media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
+    ciphertext: content, ts: ev.created_at * 1000, status: 'sending', seq, clientId: full.clientId
   }
   await putMessage(msg)
-  const sent = relay.publish(ev)
-  msg.status = sent ? 'sent' : 'failed'; await putMessage(msg)
+  // 群消息副本同理：conv = groupId，其他端解开来直接进该群的会话
+  void publishSelfSyncWithRetry(selfSyncPacket({
+    op: 'msg', sid: full.clientId, conv: groupId, kind: 'group',
+    from: id.edPubHex, body: full, ev, ts: msg.ts
+  }))
+  await publishWithRetry(ev, msg)
   return msg
+}
+
+// ---------- 失败重发：用已存的密文重新发布，不改内容 ----------
+export async function retryMessage(msgId: string): Promise<boolean> {
+  const id = await getIdentity()
+  if (!id) return false
+  // 从各会话里找到这条消息（messages 表按 conv 索引，需遍历已知会话）
+  const convs = new Set<string>()
+  for (const c of await listContacts()) convs.add(c.pubkey)
+  for (const g of await listGroupsCompat()) convs.add(g)
+  convs.add(SELF_CONV)
+  let target: Message | undefined
+  for (const conv of convs) {
+    const found = (await listMessages(conv)).find(m => m.id === msgId)
+    if (found) { target = found; break }
+  }
+  if (!target) return false
+  target.status = 'retrying'; await putMessage(target)
+  // 重建事件：content/原签名都在消息里没存 sig，改用原 ciphertext 重新签一个等价事件
+  // 但事件 id 由 content+时间决定，重发会得到新 id；为避免重复，这里只重发、去重靠 clientId。
+  const kind = target.to === id.edPubHex ? EVENT_KIND.SELF_NOTE : (target.kind === 'group' ? EVENT_KIND.GROUP : EVENT_KIND.DM)
+  const tags = target.kind === 'group'
+    ? [['g', target.groupId || target.convId], ['v', '1']]
+    : [['p', target.to || id.edPubHex], ['v', '1']]
+  const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, kind, tags, target.ciphertext)
+  const sent = relay.publish(ev)
+  target.status = sent ? 'sent' : 'failed'; await putMessage(target)
+  return sent
+}
+
+// 兼容：列出本地所有群 id（chat.ts 里 groupList 来自 store，这里从 db 取）
+async function listGroupsCompat(): Promise<string[]> {
+  const { listGroups } = await import('./db')
+  return (await listGroups()).map(g => g.id)
 }
 
 // ---------- 接收事件 ----------
 export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   const id = await getIdentity()
-  if (!id || ev.pub === id.edPubHex) return null
+  if (!id) return null
+
+  // 多端同步（方案 §3.1.3）：消息副本 / 文件传输助手。
+  // 必须放在 `ev.pub === myPub → 丢弃` 之前——副本的签名者正是我自己。
+  // 自己发的自己别吃：副本带 ['d', myDeviceId]，receiveSelfSync 内部按 deviceId 跳过。
+  if (ev.kind === EVENT_KIND.SELF_SYNC) {
+    const toTag = ev.tags.find(t => t[0] === 'p')?.[1]
+    if (toTag !== id.edPubHex) return null // 不是发给本号的，丢弃
+    return receiveSelfSync(ev)
+  }
+
+  // 文件传输助手（旧版 SELF_NOTE 1013）：委托给统一的副本处理路径，保持向后兼容。
+  if (ev.kind === EVENT_KIND.SELF_NOTE) {
+    const toTag = ev.tags.find(t => t[0] === 'p')?.[1]
+    if (ev.pub !== id.edPubHex || toTag !== id.edPubHex) return null // 别人伪造的「我的笔记」丢弃
+    return receiveLegacySelfNote(ev, id.edPubHex, id.xSeedHex)
+  }
+
+  if (ev.pub === id.edPubHex) return null
   let contentText: string
   let kind: 'dm' | 'group'
   let convId: string
@@ -58,6 +215,10 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   if (ev.kind === EVENT_KIND.DM) {
     const toTag = ev.tags.find(t => t[0] === 'p')?.[1]
     if (toTag !== id.edPubHex) return null
+    // 核心原则「只收通讯录里的人」：陌生人投递一律丢弃。
+    // 群钥匙分发也走 DM，发送者必须是通讯录里的人（拉我进群的人必然在通讯录）。
+    const fromContact = await getContact(ev.pub)
+    if (!fromContact) return null
     contentText = await decryptFrom(id.xSeedHex, ev.content)
     kind = 'dm'; convId = ev.pub
   } else if (ev.kind === EVENT_KIND.GROUP) {
@@ -74,29 +235,81 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   let body: MessageBody
   try { body = jsonToBody(contentText) } catch { return null }
   if (body.type === 'group-key') {
-    await applyGroupKey(body)
+    await applyGroupKey(body, ev.pub, id.edPubHex)
     return null
   }
-  // 去重
+  // 去重：事件 id + clientId 双保险，重放/回环事件直接丢弃。
+  // 注意：seq 由各设备独立生成，不能跨设备比较大小（会误杀），仅作记录与本地排序参考。
   const existing = await listMessages(convId)
-  if (existing.some(m => m.id === ev.id)) return null
+  if (existing.some(m => m.id === ev.id || (!!body.clientId && m.clientId === body.clientId))) return null
 
   const msg: Message = {
     id: ev.id, convId, kind, from: ev.pub,
     type: body.type, plaintext: body.text || '',
-    media: body.media ? { mime: body.media.mime, dataUrl: body.media.dataUrl, durationMs: body.media.durationMs, cipher: ev.content } : undefined,
-    ciphertext: ev.content, ts: ev.created_at * 1000, status: 'sent'
+    media: body.media ? { mime: body.media.mime, dataUrl: body.media.dataUrl, durationMs: body.media.durationMs, fileName: body.media.fileName, cipher: ev.content } : undefined,
+    ciphertext: ev.content, ts: ev.created_at * 1000, status: 'sent', seq: body.seq, clientId: body.clientId
   }
   await putMessage(msg)
   return msg
 }
 
-async function applyGroupKey(body: MessageBody) {
+// 旧版文件传输助手（SELF_NOTE 1013）：老版本发的笔记仍要能收。
+// 去重口径与新路径一致（L1 id / L2 clientId / L3 markSeen），不覆盖老数据。
+async function receiveLegacySelfNote(ev: WireEvent, myPub: string, xSeedHex: string): Promise<Message | null> {
+  let contentText: string
+  try { contentText = await decryptFrom(xSeedHex, ev.content) } catch { return null }
+  let body: MessageBody
+  try { body = jsonToBody(contentText) } catch { return null }
+  // 注意：这里不能做 seq 校验——发送时本机已推进 seq，回环的 seq 会被误判为重放。
+  const existing = await listMessages(SELF_CONV)
+  if (existing.some(m => m.id === ev.id || (!!body.clientId && m.clientId === body.clientId) || m.ciphertext === ev.content)) return null
+  if (body.clientId && !(await markSeen(SELF_CONV, 'sync:' + body.clientId))) return null
+  const msg: Message = {
+    id: ev.id, convId: SELF_CONV, kind: 'dm', from: myPub, to: myPub,
+    type: body.type as Message['type'], plaintext: body.text || '',
+    media: body.media ? { mime: body.media.mime, dataUrl: body.media.dataUrl, durationMs: body.media.durationMs, fileName: body.media.fileName, cipher: ev.content } : undefined,
+    ciphertext: ev.content, ts: ev.created_at * 1000, status: 'sent', seq: body.seq, clientId: body.clientId
+  }
+  await putMessage(msg)
+  if (typeof body.seq === 'number') await bumpSeqFloor(SELF_CONV, body.seq)
+  return msg
+}
+
+// 收到群钥匙：首次加入时建群；更新时校验发送者身份与版本号，防重放。
+async function applyGroupKey(body: MessageBody, fromPub: string, myPubLocal: string) {
   if (!body.groupId || !body.key) return
   const g = await getGroup(body.groupId)
-  if (!g) return // 只接受自己已加入的群的新钥匙
+  if (!g) {
+    // 首次被拉进群：建群记录，邀请人就是发钥匙的人。
+    // 每个用户只对自己的通讯录负责——邀请人必然在我通讯录里（receiveEvent 已校验）。
+    await putGroup({
+      id: body.groupId,
+      key: body.key,
+      keyVersion: body.keyVersion ?? 1,
+      members: [
+        { pubkey: fromPub, invitedBy: fromPub },
+        { pubkey: myPubLocal, invitedBy: fromPub }
+      ],
+      createdAt: Date.now()
+    })
+    return
+  }
+  // 已是群成员：只有「我加入时那位邀请人」或群里的人能换钥匙，且版本号必须递增，防旧钥匙重放。
+  const inviter = g.members.find(m => m.pubkey === myPubLocal)?.invitedBy
+  const senderIsMember = g.members.some(m => m.pubkey === fromPub)
+  if (fromPub !== inviter && !senderIsMember) return
+  const incoming = body.keyVersion ?? 1
+  const current = g.keyVersion ?? 0
+  if (incoming <= current) return // 旧钥匙/重放，忽略
+  g.keyVersion = incoming
   g.key = body.key
   await putGroup(g)
+}
+
+/** 只接受更新的资料，防止 relay 迟到重放的旧资料冲掉新头像/昵称。updatedAt 在签名范围内。 */
+export function shouldAcceptProfile(local: { updatedAt?: number } | undefined, incoming: { updatedAt?: number }): boolean {
+  if (!local) return true
+  return typeof incoming.updatedAt === 'number' && incoming.updatedAt > (local.updatedAt || 0)
 }
 
 async function receiveProfile(ev: WireEvent) {
@@ -105,9 +318,12 @@ async function receiveProfile(ev: WireEvent) {
     if (p?.pubkey !== ev.pub || !p?.xpub) return
     const ok = await verify(p.pubkey, p.sig, profileCanonical(p))
     if (!ok) return
-    await putProfile(p)
-    const c = await getContact(ev.pub)
-    if (c) { c.profile = p; await putContact(c) }
+    const local = await getProfile(ev.pub)
+    if (shouldAcceptProfile(local, p)) {
+      await putProfile(p)
+      const c = await getContact(ev.pub)
+      if (c) { c.profile = p; await putContact(c) }
+    }
   } catch { /* ignore bad profile */ }
 }
 
@@ -116,7 +332,9 @@ export async function createGroup(): Promise<string> {
   const id = await getIdentity()
   if (!id) throw new Error('no identity')
   const gid = crypto.randomUUID()
-  await putGroup({ id: gid, key: makeGroupKey(), members: [{ pubkey: id.edPubHex, invitedBy: id.edPubHex }], createdAt: Date.now() })
+  const g: Group = { id: gid, key: makeGroupKey(), keyVersion: 1, members: [{ pubkey: id.edPubHex, invitedBy: id.edPubHex }], createdAt: Date.now() }
+  await putGroup(g)
+  syncGroupPut(g) // 多端同步：其他端也要有这个群（方案 §3.2.3）
   return gid
 }
 
@@ -127,9 +345,10 @@ export async function inviteToGroup(groupId: string, pubkey: string) {
   if (g.members.some(m => m.pubkey === pubkey)) return
   g.members.push({ pubkey, invitedBy: me.edPubHex })
   await putGroup(g)
+  syncGroupPut(g)
   // 把当前群钥匙加密发给新成员（否则他解不开群消息）
   if (c.profile?.xpub) {
-    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, text: `【系统】${me.edPubHex.slice(0, 6)} 邀请你加入群聊`, clientId: crypto.randomUUID() }
+    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, keyVersion: 1, text: `【系统】${me.edPubHex.slice(0, 6)} 邀请你加入群聊`, clientId: crypto.randomUUID() }
     const content = await encryptFor(c.profile.xpub, bodyToJson(keyBody))
     const ev = await buildSignedEvent(me.edSeedHex, me.edPubHex, EVENT_KIND.DM, [['p', pubkey], ['v', '1']], content)
     relay.publish(ev)
@@ -144,13 +363,64 @@ export async function kickFromGroup(groupId: string, pubkey: string): Promise<bo
   if (!target || target.invitedBy !== me.edPubHex) return false // 不是我拉的，不能踢
   g.members = g.members.filter(m => m.pubkey !== pubkey)
   g.key = makeGroupKey() // 换钥匙：被踢者旧钥匙失效
+  const nextVer = (g.keyVersion ?? 1) + 1
+  g.keyVersion = nextVer
   await putGroup(g)
+  syncGroupPut(g)
   // 给留下的每个成员单独加密分发新钥匙（通过 DM 加密通道）
   for (const m of g.members) {
     if (m.pubkey === me.edPubHex) continue
     const c = await getContact(m.pubkey)
     if (!c?.profile?.xpub) continue
-    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, text: '【系统】群密钥已更新', clientId: crypto.randomUUID() }
+    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, keyVersion: nextVer, text: '【系统】群密钥已更新', clientId: crypto.randomUUID() }
+    const content = await encryptFor(c.profile.xpub, bodyToJson(keyBody))
+    const ev = await buildSignedEvent(me.edSeedHex, me.edPubHex, EVENT_KIND.DM, [['p', m.pubkey], ['v', '1']], content)
+    relay.publish(ev)
+  }
+  return true
+}
+
+// 改群名（本地设置，不传播；每个用户只对自己的通讯录/群负责）
+export async function renameGroup(groupId: string, name: string): Promise<void> {
+  const g = await getGroup(groupId)
+  if (!g) return
+  g.name = name.trim().slice(0, 40) || '群聊'
+  await putGroup(g)
+  syncGroupPut(g)
+}
+
+// 设群公告（本地设置）
+export async function setGroupAnnouncement(groupId: string, text: string): Promise<void> {
+  const g = await getGroup(groupId)
+  if (!g) return
+  g.announcement = text.trim().slice(0, 300)
+  await putGroup(g)
+  syncGroupPut(g)
+}
+
+// 退出群：本地删群记录与消息。不通知别人（去中心化：没人当群主，退群是自己的事）。
+export async function leaveGroup(groupId: string): Promise<void> {
+  const { delGroup, delMessagesByConv } = await import('./db')
+  await delGroup(groupId)
+  await delMessagesByConv(groupId)
+  // 其他端收到 op:'group' act:'del' → 本地删群 → 若正在该群聊天页，返回消息列表并 toast（方案 §6.2）
+  syncGroupDel(groupId)
+}
+
+// 主动轮换群密钥：换钥匙 + 版本号递增，给每个成员单独加密重发。
+export async function rotateGroupKey(groupId: string): Promise<boolean> {
+  const me = await getIdentity(); const g = await getGroup(groupId)
+  if (!me || !g) return false
+  const nextVer = (g.keyVersion ?? 1) + 1
+  const newKey = makeGroupKey()
+  g.key = newKey; g.keyVersion = nextVer
+  await putGroup(g)
+  syncGroupPut(g)
+  for (const m of g.members) {
+    if (m.pubkey === me.edPubHex) continue
+    const c = await getContact(m.pubkey)
+    if (!c?.profile?.xpub) continue
+    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: newKey, keyVersion: nextVer, text: '【系统】群密钥已更新', clientId: crypto.randomUUID() }
     const content = await encryptFor(c.profile.xpub, bodyToJson(keyBody))
     const ev = await buildSignedEvent(me.edSeedHex, me.edPubHex, EVENT_KIND.DM, [['p', m.pubkey], ['v', '1']], content)
     relay.publish(ev)

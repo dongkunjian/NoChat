@@ -1,11 +1,15 @@
-<script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+﻿<script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted, onActivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
-import { listRelays, putRelay } from '../core/db'
+import { listRelays, putRelay, getProfile, getMsgBackupEnabled, setMsgBackupEnabled } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
+import { probeNetworkVersion } from '../core/version-beacon'
 import type { RelayConfig } from '../core/types'
 import { getInstallState, subscribeInstall, doInstall } from '../core/install'
+import { makeNCNumber } from '../core/nc-number'
+import { relay } from '../core/relay'
+import { getThemePref, setThemePref, type ThemePref } from '../core/theme'
 
 const store = useAppStore()
 const router = useRouter()
@@ -16,7 +20,118 @@ const checking = ref(false)
 const updateInfo = ref<UpdateInfo | null>(null)
 const toast = ref('')
 const aboutOpen = ref(false)
+const logoutOpen = ref(false)
+const logoutBusy = ref(false)
 const recoveryInfoOpen = ref(false)
+const myName = ref('')
+const myBio = ref('')
+const myAvatar = ref('')
+const notifyState = ref('')
+const faceBusy = ref(false)
+const msgBackup = ref(false)
+const msgBackupBusy = ref(false)
+const themePref = ref<ThemePref>('system')
+const themeOptions: { value: ThemePref; label: string }[] = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' }
+]
+function chooseTheme(v: ThemePref) { setThemePref(v); themePref.value = v }
+const ncName = ref('')
+const ncPreview = ref('')
+const ncBusy = ref(false)
+const displayNC = computed(() => store.myNC || ncPreview.value)
+const relayStatus = ref(relay.getStatus())
+const relayCounts = ref(relay.getStatusCounts())
+let relayTimer: ReturnType<typeof setInterval> | null = null
+
+function onNCNameInput() {
+  if (!store.myNC && store.myPub) ncPreview.value = makeNCNumber(ncName.value.trim() || '我', store.myPub)
+}
+
+async function setMyNC() {
+  const name = ncName.value.trim()
+  if (!/^[A-Za-z0-9]{2,16}$/.test(name)) { flash('名字请用 2-16 位字母或数字'); return }
+  ncBusy.value = true
+  try {
+    const number = await store.setNCNumber(name)
+    ncPreview.value = number
+    flash('我的 NC号已设置')
+  } catch (e) {
+    flash(e instanceof Error ? e.message : '没能公布出去，请检查网络或转话站')
+  } finally { ncBusy.value = false }
+}
+
+async function copyNC() {
+  if (!displayNC.value) return
+  try { await navigator.clipboard.writeText(displayNC.value); flash('NC号已复制') }
+  catch { flash('复制没成功，请手动复制') }
+}
+
+async function doLogout() {
+  logoutBusy.value = true
+  try {
+    await store.logout()
+    logoutOpen.value = false
+    router.replace('/')
+  } catch { flash('退出没成功，再试一次') }
+  finally { logoutBusy.value = false }
+}
+
+async function toggleFace(e: Event) {
+  const on = (e.target as HTMLInputElement).checked
+  faceBusy.value = true
+  try {
+    if (on) {
+      const ok = await store.enableFace()
+      flash(ok ? '刷脸进入已开启' : '没能用上刷脸，稍后再试')
+    } else {
+      store.disableFace()
+      flash('刷脸进入已关闭')
+    }
+  } finally { faceBusy.value = false }
+}
+
+async function toggleMsgBackup(e: Event) {
+  const on = (e.target as HTMLInputElement).checked
+  msgBackupBusy.value = true
+  try {
+    await setMsgBackupEnabled(on)
+    msgBackup.value = on
+    flash(on ? '聊天记录自备份已开启，之后换设备能带回聊天' : '聊天记录自备份已关闭')
+  } finally { msgBackupBusy.value = false }
+}
+
+function refreshNotifyState() {
+  if (typeof Notification === 'undefined') { notifyState.value = '这个浏览器不支持消息提醒'; return }
+  notifyState.value = Notification.permission === 'granted' ? '打开应用时有新消息提醒'
+    : Notification.permission === 'denied' ? '浏览器里已关闭' : '开启后，打开应用时能收到新消息提醒'
+}
+
+async function enableNotify() {
+  // 浏览器要求用户手势触发；点了立刻给反馈，避免"没反应"的错觉
+  if (typeof Notification === 'undefined') {
+    flash('这个浏览器不支持消息提醒，换 Chrome / Edge 或手机浏览器试试')
+    return
+  }
+  if (Notification.permission === 'denied') {
+    flash('浏览器里已关闭提醒，请到浏览器设置 → 通知里打开 NoChat')
+    return
+  }
+  if (Notification.permission === 'granted') {
+    flash('消息提醒已经开着')
+    return
+  }
+  notifyState.value = '正在申请提醒权限…'
+  try {
+    const ok = await store.requestNotifyPermission()
+    refreshNotifyState()
+    flash(ok ? '消息提醒已开启' : '没拿到提醒权限，可在浏览器设置里打开')
+  } catch {
+    refreshNotifyState()
+    flash('提醒权限申请失败，可在浏览器设置里手动打开')
+  }
+}
 
 // ---- PWA 安装（事件由 App.vue 全局捕获，这里读取状态） ----
 const canInstall = ref(getInstallState().prompt !== null)
@@ -32,7 +147,7 @@ async function installApp() {
   else if (outcome === 'none') flash('这个浏览器暂时装不了，用下方方法就好')
 }
 
-function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 2500) }
+function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
 
 async function loadRelays() {
   relays.value = await listRelays()
@@ -56,13 +171,42 @@ async function toggleRelay(r: RelayConfig) {
 
 async function doCheck() {
   checking.value = true
+  // 1) 先看站点自带的版本清单（能联网时最快）
   updateInfo.value = await checkUpdate()
+  // 2) 没结果（比如离线种子 file:// 或 GitHub 挂了）→ 从用户网里问活着的种子
+  if (!updateInfo.value) {
+    updateInfo.value = await new Promise<UpdateInfo | null>(resolve => {
+      let done = false
+      probeNetworkVersion(info => {
+        if (done) return
+        done = true
+        resolve({ current: VERSION, latest: info.version, url: info.url, hasUpdate: true, source: `用户网（${info.signals} 个种子确认）` })
+      }, 7000)
+      setTimeout(() => { if (!done) { done = true; resolve(null) } }, 8000)
+    })
+  }
   checking.value = false
   if (!updateInfo.value) flash('暂时没联系上新版本，稍后再试试')
 }
 
+function loadMyProfile() {
+  if (!store.myPub) return
+  getProfile(store.myPub).then(p => {
+    myName.value = p?.displayName || ''
+    myAvatar.value = p?.avatar || ''
+    myBio.value = p?.bio || ''
+    if (!store.myNC && !ncPreview.value && store.myPub) {
+      ncName.value = myName.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 16) || 'ME'
+      onNCNameInput()
+    }
+  }).catch(() => { /* 还没资料 */ })
+}
 onMounted(() => {
   loadRelays()
+  refreshNotifyState()
+  loadMyProfile()
+  getMsgBackupEnabled().then(v => { msgBackup.value = v })
+  themePref.value = getThemePref()
   const s = getInstallState()
   installed.value = s.installed
   canInstall.value = s.prompt !== null
@@ -71,8 +215,11 @@ onMounted(() => {
     installed.value = cur.installed
     canInstall.value = cur.prompt !== null
   })
+  relayTimer = setInterval(() => { relayStatus.value = relay.getStatus(); relayCounts.value = relay.getStatusCounts() }, 2000)
 })
-onUnmounted(() => { unsubInstall?.() })
+onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) })
+// 从编辑页返回时刷新资料（keep-alive 场景兜底）
+onActivated(() => { loadMyProfile() })
 </script>
 
 <template>
@@ -81,12 +228,32 @@ onUnmounted(() => { unsubInstall?.() })
 
     <div class="nc-page__body nc-page__scroll">
       <div class="nc-card nc-u-flex nc-u-gap-4 nc-u-mx-4 nc-u-mt-4 nc-u-cursor" @click="router.push('/profile/edit')">
-        <span class="nc-avatar nc-avatar--lg">我</span>
+        <span class="nc-avatar nc-avatar--lg">
+          <img v-if="myAvatar" :src="myAvatar" alt="我的头像" />
+          <template v-else>{{ myName ? myName.slice(0,1) : '我' }}</template>
+        </span>
         <div class="nc-u-flex-1">
-          <div class="nc-u-title-lg">{{ store.myPub.slice(0, 8) }}</div>
-          <p class="nc-hint nc-u-hint-flush">点这里，让大家更认识你</p>
+          <div class="nc-u-title-lg">{{ myName || '给自己起个名字' }}</div>
+          <p v-if="myBio" class="nc-hint nc-u-hint-flush">{{ myBio }}</p>
+          <p v-else class="nc-hint nc-u-hint-flush">点这里，让大家更认识你</p>
         </div>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+      </div>
+
+      <!-- 我的 NC号 -->
+      <div class="nc-card nc-u-mx-4 nc-u-mt-4">
+        <h2 class="nc-add__section-title">我的 NC号</h2>
+        <div v-if="displayNC" class="nc-nc-number">{{ displayNC }}</div>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">把这个号告诉别人，他们就能请求加你；通不通过你说了算。</p>
+        <div class="nc-field">
+          <label class="nc-label">给自己定个名字（2-16 位字母或数字）</label>
+          <input v-model="ncName" class="nc-input" placeholder="例如：XIAOWANG" maxlength="16" @input="onNCNameInput" />
+        </div>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-3" :disabled="ncBusy" @click="setMyNC">
+          {{ ncBusy ? '正在公布…' : '设置我的号' }}
+        </button>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" :disabled="!displayNC" @click="copyNC">复制我的号</button>
+        <p class="nc-hint nc-add__safe">后缀跟着你的身份走，别人改不了；只有你能决定谁加上你。</p>
       </div>
 
       <!-- 安装到桌面 -->
@@ -124,21 +291,90 @@ onUnmounted(() => { unsubInstall?.() })
       </div>
 
       <ul class="nc-list nc-u-mt-4">
-        <li class="nc-list-item" @click="recoveryInfoOpen = true">
+        <li class="nc-list-item" @click="enableNotify" role="button" tabindex="0">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">开启消息提醒</div>
+            <div class="nc-list-item__desc">{{ notifyState }}</div>
+          </div>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+        </li>
+        <!-- 设备入口：任何一端都能进，不再有主副判断（方案 §3.4） -->
+        <li class="nc-list-item" @click="router.push('/devices')" role="button" tabindex="0">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">我的设备</div>
+            <div class="nc-list-item__desc">看看哪些设备在用同一个号，随时移出</div>
+          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </li>
+        <li class="nc-list-item">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">外观</div>
+            <div class="nc-list-item__desc">浅色、深色，或跟着系统走</div>
+          </div>
+        </li>
+        <div class="nc-theme-picker">
+          <button v-for="o in themeOptions" :key="o.value"
+            class="nc-theme-picker__btn" :class="{ 'nc-theme-picker__btn--on': themePref === o.value }"
+            @click="chooseTheme(o.value)">{{ o.label }}</button>
+        </div>
+        <li v-if="store.faceAvailable" class="nc-list-item nc-list-item--switch">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">刷脸进入</div>
+            <div class="nc-list-item__desc">刷脸快速进入，展示恢复码时再刷一次确认本人；脸不参与你的号。</div>
+          </div>
+          <label class="nc-switch" @click.stop>
+            <input type="checkbox" :checked="store.faceEnabled" :disabled="faceBusy" @change="toggleFace" />
+            <span class="nc-switch__track"></span>
+          </label>
+        </li>
+        <li class="nc-list-item nc-list-item--switch">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">聊天记录自备份</div>
+            <div class="nc-list-item__desc">默认关。开启后聊天记录加密备份到转话站，换设备能带回；不开则只留本机。</div>
+          </div>
+          <label class="nc-switch" @click.stop>
+            <input type="checkbox" :checked="msgBackup" :disabled="msgBackupBusy" @change="toggleMsgBackup" />
+            <span class="nc-switch__track"></span>
+          </label>
+        </li>
+        <li class="nc-list-item" @click="router.push('/add-device')" role="button" tabindex="0">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">添加设备</div>
+            <div class="nc-list-item__desc">在另一台手机或电脑上用同一个号</div>
+          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </li>
+        <li class="nc-list-item" @click="recoveryInfoOpen = true" role="button" tabindex="0">
           <div class="nc-list-item__body"><div class="nc-list-item__title">关于恢复码</div></div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
-        <li class="nc-list-item" @click="relaysOpen = !relaysOpen">
-          <div class="nc-list-item__body"><div class="nc-list-item__title">转话站设置</div></div>
+        <li class="nc-list-item" @click="relaysOpen = !relaysOpen" role="button" tabindex="0">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">转话站设置</div>
+            <div class="nc-list-item__desc">
+              <span v-if="relayStatus === 'connected'" class="nc-relay-dot nc-relay-dot--ok"></span>
+              <span v-if="relayStatus === 'partial'" class="nc-relay-dot nc-relay-dot--wait"></span>
+              <span v-else-if="relayStatus === 'connecting'" class="nc-relay-dot nc-relay-dot--wait"></span>
+              <span v-else class="nc-relay-dot nc-relay-dot--off"></span>
+              {{ relayStatus === 'connected' ? `已连通（${relayCounts.online}/${relayCounts.total} 条转话站）` : relayStatus === 'partial' ? `部分连通（${relayCounts.online}/${relayCounts.total} 条），消息照常收发` : relayStatus === 'connecting' ? '正在连接转话站…' : '没连上——点这里换国内可用的转话站' }}
+            </div>
+          </div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
-        <li class="nc-list-item" @click="doCheck">
+        <li class="nc-list-item" @click="doCheck" role="button" tabindex="0">
           <div class="nc-list-item__body"><div class="nc-list-item__title">看看有没有新版</div></div>
           <span class="nc-list-item__aside">{{ checking ? '正在看…' : '' }}</span>
         </li>
-        <li class="nc-list-item" @click="aboutOpen = true">
+        <li class="nc-list-item" @click="aboutOpen = true" role="button" tabindex="0">
           <div class="nc-list-item__body"><div class="nc-list-item__title">关于 NoChat</div></div>
           <span class="nc-list-item__aside">v{{ VERSION }}</span>
+        </li>
+        <li class="nc-list-item nc-list-item--danger" @click="logoutOpen = true" role="button" tabindex="0">
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__title">退出这台设备</div>
+            <div class="nc-list-item__desc">清空这台设备上的全部数据，恢复码可以找回身份</div>
+          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
         </li>
       </ul>
 
@@ -193,6 +429,21 @@ onUnmounted(() => { unsubInstall?.() })
         <p class="nc-hint">版本 {{ VERSION }}</p>
         <p class="nc-hint">只和自己认识的人自由聊天。<br/>没人能审你、管你、拿走你的关系。</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-2" @click="aboutOpen = false">关闭</button>
+      </div>
+    </div>
+
+    <!-- 退出确认 -->
+    <div v-if="logoutOpen" class="nc-overlay" @click.self="logoutOpen = false">
+      <div class="nc-sheet nc-u-center">
+        <div class="nc-sheet__title">退出这台设备？</div>
+        <div class="nc-warning-box nc-u-mb-4">
+          退出会清空这台设备上的身份、通讯录和聊天记录，<strong>不可恢复</strong>。
+          想以后回来，先用你抄好的 12 个词（在另一台设备上还能看的话，也可以从那边添加回来）。
+        </div>
+        <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="logoutBusy" @click="doLogout">
+          {{ logoutBusy ? '正在退出…' : '确认退出' }}
+        </button>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" :disabled="logoutBusy" @click="logoutOpen = false">先不退</button>
       </div>
     </div>
 

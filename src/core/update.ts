@@ -1,33 +1,80 @@
-// 升级自查：只检查 GitHub 仓库的 release，提示用户自己决定，绝不自动安装。
-export const REPO = 'dongkunjian/NoChat'
+// 升级自查 · 抗封设计
+// 铁律：绝不自动安装，只提示、用户自决；没有官方版本，统一的是协议不是软件。
+// 抗封：不依赖单一 GitHub API。任何镜像/种子都能提供版本清单，任一活着即可。
+// 主源挂了（账号被封/下架）就静默试下一个，全挂则当「无更新」，绝不影响使用。
+
 export const VERSION = '0.1.0'
+
+// 历史仓库地址：仅作为候选之一，不再是唯一命脉。
+export const REPO = 'dongkunjian/NoChat'
 
 export interface UpdateInfo {
   current: string
   latest: string
   url: string
   hasUpdate: boolean
+  source: string
 }
+
+// 版本清单候选源。每个源返回 { version, url } 即视为可用。
+// A 可以是任意镜像/种子：格式统一、谁能搭谁搭，没有中心。
+interface VersionSource {
+  name: string
+  fetch: () => Promise<{ version: string; url: string } | null>
+}
+
+const sources: VersionSource[] = [
+  {
+    name: 'github-release',
+    fetch: async () => {
+      const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+        headers: { 'User-Agent': 'NoChat-PWA' }
+      })
+      if (!r.ok) return null
+      const j = await r.json()
+      const version = String(j.tag_name || '').replace(/^v/, '')
+      return version ? { version, url: j.html_url || `https://github.com/${REPO}/releases` } : null
+    }
+  },
+  {
+    // 站点自带的 version.json：任何镜像/种子只要放了这个文件就能当更新源。
+    // 相对路径，跟随当前站点——GitHub 挂了，活着的镜像文件照样能提供版本。
+    name: 'self-version-json',
+    fetch: async () => {
+      // 离线种子是 file://，取不到 version.json，直接跳过（静默）
+      if (typeof window === 'undefined' || !window.location || !/^https?:$/.test(window.location.protocol)) return null
+      const base = window.location.href.split('#')[0].split('?')[0].replace(/\/$/, '')
+      const r = await fetch(`${base}/version.json`, { cache: 'no-store' })
+      if (!r.ok) return null
+      const j = await r.json()
+      const version = String(j.version || '').replace(/^v/, '')
+      return version ? { version, url: String(j.url || base) } : null
+    }
+  }
+]
 
 export async function checkUpdate(): Promise<UpdateInfo | null> {
-  try {
-    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: { 'User-Agent': 'NoChat-PWA' }
-    })
-    if (!r.ok) return null
-    const j = await r.json()
-    const latest = String(j.tag_name || '').replace(/^v/, '')
-    if (!latest) return null
-    return {
-      current: VERSION,
-      latest,
-      url: j.html_url || `https://github.com/${REPO}/releases`,
-      hasUpdate: compareVersion(latest, VERSION) > 0
+  for (const src of sources) {
+    try {
+      const got = await src.fetch()
+      if (!got) continue
+      return {
+        current: VERSION,
+        latest: got.version,
+        url: got.url,
+        hasUpdate: compareVersion(got.version, VERSION) > 0,
+        source: src.name
+      }
+    } catch {
+      // 这个源挂了，静默试下一个；绝不影响用户使用
+      continue
     }
-  } catch { return null }
+  }
+  // 所有源都不可用 = 当作没有更新，静默
+  return null
 }
 
-function compareVersion(a: string, b: string): number {
+export function compareVersion(a: string, b: string): number {
   const pa = a.split('.').map(Number), pb = b.split('.').map(Number)
   for (let i = 0; i < 3; i++) {
     const x = pa[i] || 0, y = pb[i] || 0

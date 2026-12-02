@@ -1,0 +1,9 @@
+{
+  "version": "0.3.0",
+  "protocol": 1,
+  "notes": "16 项整改：多中继并发+指数退避+部分可用状态；种子哈希校验防篡改；消息可靠性(clientId 去重/重试/重试按钮)；聊天记录自备份默认关可选开；群聊可改名/公告/换钥匙/退出；好友请求展示完整资料；消息搜索；深色模式；窄窗 TabBar 贴底；无障碍键盘可达；v2 数据迁移；UI 测试。协议不变(protocol=1)，向后兼容。",
+  "downloads": [
+    "https://dongkunjian.github.io/NoChat/"
+  ],
+  "also": []
+}

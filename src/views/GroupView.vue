@@ -27,17 +27,38 @@ const EMOJIS = ['😀','😂','🥹','😍','🤔','😎','😭','😡','👍','
 
 const group = computed(() => store.groupList.find(g => g.id === gid.value))
 const memberCount = computed(() => group.value?.members.length || 0)
+const groupName = computed(() => group.value?.name || '群聊')
+const announcement = computed(() => group.value?.announcement || '')
+const editingName = ref(false)
+const nameDraft = ref('')
+const editingAnn = ref(false)
+const annDraft = ref('')
 
-function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 2200) }
-function nameOf(c: Contact) { return c.remark || c.profile?.displayName || c.pubkey.slice(0, 8) }
+function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
+function nameOf(c: Contact) { return c.remark || c.profile?.displayName || '未命名好友' }
 function memberName(pub: string) {
   if (pub === store.myPub) return '我'
   const c = store.contactList.find(c => c.pubkey === pub)
-  return c ? nameOf(c) : pub.slice(0, 8)
+  return c ? nameOf(c) : '未命名好友'
 }
 function canKick(pub: string): boolean {
   const m = group.value?.members.find(x => x.pubkey === pub)
   return !!m && m.invitedBy === store.myPub && pub !== store.myPub
+}
+
+function startEditName() { nameDraft.value = groupName.value; editingName.value = true }
+async function saveName() { await store.renameGroup(gid.value, nameDraft.value); editingName.value = false; flash('群名已更新') }
+function startEditAnn() { annDraft.value = announcement.value; editingAnn.value = true }
+async function saveAnn() { await store.setGroupAnnouncement(gid.value, annDraft.value); editingAnn.value = false; flash('群公告已更新') }
+async function rotateKey() {
+  if (!confirm('更换群钥匙？之后请群里其他人重新获取新钥匙才能继续群聊。')) return
+  const ok = await store.rotateGroupKey(gid.value)
+  flash(ok ? '群钥匙已更换，已通知成员' : '没能更换群钥匙')
+}
+async function leave() {
+  if (!confirm('确定退出这个群？本机的群聊记录会清掉，恢复码也找不回来。')) return
+  await store.leaveGroup(gid.value)
+  router.push('/messages')
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -130,7 +151,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
       <div class="nc-u-clickable-title" @click="showManage = true">
-        <div class="nc-header__title">群聊 <span class="nc-header__sub">{{ memberCount }} 位成员</span></div>
+        <div class="nc-header__title">{{ groupName }} <span class="nc-header__sub">{{ memberCount }} 位成员</span></div>
       </div>
       <button class="nc-icon-btn" aria-label="群管理" @click="showManage = true">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3v-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V3h4v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4h-.2a1.7 1.7 0 0 0-1.6 1Z"/></svg>
@@ -138,11 +159,13 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     </header>
 
     <div ref="listEl" class="nc-chat__messages">
-      <div v-if="!store.messages.length" class="nc-empty">
+      <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
         <div class="nc-empty__icon">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
         </div>
-        还没有消息，说点什么吧
+        <div class="nc-empty__title">群里还没有人说话</div>
+        <p class="nc-empty__desc">把认识的人请进来，这里才热闹得起来。</p>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="showInvite = true">邀请好友入群</button>
       </div>
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
         <span class="nc-avatar nc-avatar--sm">{{ memberName(m.from).slice(0,1) }}</span>
@@ -186,8 +209,27 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     <!-- 群管理抽屉 -->
     <div v-if="showManage" class="nc-overlay" @click.self="showManage = false">
       <div class="nc-sheet">
-        <div class="nc-sheet__title">群成员（{{ memberCount }}）</div>
+        <div class="nc-sheet__title">群管理</div>
         <p class="nc-hint nc-u-hint-flush nc-u-mb-3">谁拉进来的人，谁负责。只能移出自己邀请的成员；移出后群钥匙会更换。</p>
+        <div class="nc-group-settings">
+          <div v-if="!editingName" class="nc-list-item nc-list-item--compact" @click="startEditName">
+            <div class="nc-list-item__body"><div class="nc-list-item__title">群名</div><div class="nc-list-item__desc">{{ groupName }}</div></div>
+            <span class="nc-u-clickable-text">修改</span>
+          </div>
+          <div v-else class="nc-group-edit">
+            <input v-model="nameDraft" class="nc-input" maxlength="40" placeholder="群名" />
+            <button class="nc-btn nc-btn--primary nc-btn--sm" @click="saveName">保存</button>
+          </div>
+          <div v-if="!editingAnn" class="nc-list-item nc-list-item--compact" @click="startEditAnn">
+            <div class="nc-list-item__body"><div class="nc-list-item__title">群公告</div><div class="nc-list-item__desc">{{ announcement || '还没写公告' }}</div></div>
+            <span class="nc-u-clickable-text">修改</span>
+          </div>
+          <div v-else class="nc-group-edit">
+            <textarea v-model="annDraft" class="nc-input" rows="2" maxlength="300" placeholder="写点公告…" />
+            <button class="nc-btn nc-btn--primary nc-btn--sm" @click="saveAnn">保存</button>
+          </div>
+        </div>
+        <div class="nc-sheet__title nc-u-mt-3">群成员（{{ memberCount }}）</div>
         <ul class="nc-list nc-list--bordered">
           <li v-for="m in group?.members || []" :key="m.pubkey" class="nc-list-item nc-list-item--compact">
             <span class="nc-avatar nc-avatar--sm">{{ memberName(m.pubkey).slice(0,1) }}</span>
@@ -197,6 +239,8 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
         </ul>
         <div class="nc-btn-stack">
           <button class="nc-btn nc-btn--primary nc-btn--block" @click="showManage=false;showInvite=true">邀请好友</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block" @click="rotateKey">更换群钥匙</button>
+          <button class="nc-btn nc-btn--danger nc-btn--block" @click="leave">退出这个群</button>
           <button class="nc-btn nc-btn--ghost nc-btn--block" @click="showManage=false">关闭</button>
         </div>
       </div>
