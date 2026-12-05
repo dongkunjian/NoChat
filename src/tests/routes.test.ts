@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { ROUTE_SPECS, ROUTE_TITLES, routes } from '../router'
+import router from '../router'
+
+// 路由契约测试（02 篇 §3.2 / §3.1）。
+// 路由表是"屏幕的唯一真源"：59 条一条不能少，名字与路径不能重，
+// 锁屏守卫必须只挡界面，兼容重定向不能挤进这 59 条里。
+describe('路由总表 · 59 条契约', () => {
+  it('恰好 59 条（与 02 篇 §3.2 表逐条对齐）', () => {
+    expect(ROUTE_SPECS.length).toBe(59)
+  })
+
+  it('name 不重复', () => {
+    const names = ROUTE_SPECS.map(s => s.name)
+    expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('path 不重复', () => {
+    const paths = ROUTE_SPECS.map(s => s.path)
+    expect(new Set(paths).size).toBe(paths.length)
+  })
+
+  it('每条都有 name / path / shell，shell 只能是 O|M|B', () => {
+    for (const s of ROUTE_SPECS) {
+      expect(s.name, JSON.stringify(s)).toBeTruthy()
+      expect(s.path.startsWith('/'), s.name).toBe(true)
+      expect(['O', 'M', 'B']).toContain(s.shell)
+    }
+  })
+
+  it('每条要么有组件、要么有 redirect（不留白屏）', () => {
+    for (const s of ROUTE_SPECS) {
+      expect(!!(s.component || s.redirectTo), `${s.name} 既没组件也没 redirect`).toBe(true)
+    }
+  })
+
+  it('path 以 / 开头且不含参数外的空段', () => {
+    for (const s of ROUTE_SPECS) {
+      expect(s.path, s.name).toMatch(/^\/[A-Za-z0-9\-_/:().*?]*$/)
+    }
+  })
+})
+
+describe('路由总表 · 关键路由口径', () => {
+  const byName = (n: string) => ROUTE_SPECS.find(s => s.name === n)!
+
+  it('锁屏三兄弟都是全屏独立壳（形态 B）', () => {
+    for (const n of ['lock', 'unlock', 'logout']) {
+      expect(byName(n).shell, n).toBe('B')
+    }
+  })
+
+  it('退出路由带 action=logout，LockView 据此走"只锁界面"分支', () => {
+    expect(byName('logout').meta?.action).toBe('logout')
+  })
+
+  it('身份码两条：门禁页 + 临时显示页，路径分开', () => {
+    expect(byName('me-phrase').path).toBe('/me/phrase')
+    expect(byName('me-phrase-reveal').path).toBe('/me/phrase/reveal')
+  })
+
+  it('clear-data 是唯一带 danger 标记的路由（A-3 唯一删数据入口）', () => {
+    const danger = ROUTE_SPECS.filter(s => s.meta?.danger)
+    expect(danger.map(s => s.name)).toEqual(['clear-data'])
+    expect(byName('clear-data').path).toBe('/settings/clear-data')
+  })
+
+  it('主壳路由带 tab 的只有 messages / contacts / me', () => {
+    const tabs = ROUTE_SPECS.filter(s => s.meta?.tab).map(s => s.name).sort()
+    expect(tabs).toEqual(['contacts', 'me', 'messages'])
+  })
+})
+
+describe('实际注册的路由表', () => {
+  it('兼容重定向不占 59 条，但确实注册了兜底', () => {
+    // 59 条 + 兼容重定向（/、/claim、/pair、/grant、通配）
+    expect(routes.length).toBeGreaterThanOrEqual(59)
+    expect(routes.length).toBeLessThanOrEqual(59 + 8)
+  })
+
+  it('每条 spec 都落到了注册表里（按 name 对齐）', () => {
+    const registered = new Set(routes.map(r => r.name).filter(Boolean) as string[])
+    for (const s of ROUTE_SPECS) expect(registered.has(s.name), s.name).toBe(true)
+  })
+
+  it('通配兜底存在，未知路径不会 404', () => {
+    expect(routes.some(r => String(r.path).includes(':pathMatch'))).toBe(true)
+  })
+
+  it('每条都有 titleKey + 标题文案（浏览器标签不许空着）', () => {
+    for (const r of routes.filter(x => x.name)) {
+      const meta = r.meta as Record<string, unknown>
+      expect(meta.titleKey, String(r.name)).toBe(`route.${String(r.name)}`)
+      expect(typeof meta.title, String(r.name)).toBe('string')
+      expect(String(meta.title).length, String(r.name)).toBeGreaterThan(0)
+    }
+  })
+
+  it('59 条 spec 的标题表全覆盖，没有一条掉到兜底', () => {
+    for (const s of ROUTE_SPECS) {
+      expect(ROUTE_TITLES[s.name], s.name).toBeTruthy()
+    }
+  })
+})
+
+// 锁屏门禁（A-3）：锁着的时候只有 /lock /unlock /logout 能进，其余一律回锁屏页。
+// 关键点：守卫**只挡界面**，不碰任何数据（数据不动由 logout-semantics.test.ts 保证）。
+describe('锁屏守卫 · 只挡界面', () => {
+  const ss = new Map<string, string>()
+  beforeEach(() => {
+    ss.clear()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => (ss.has(k) ? ss.get(k)! : null),
+      setItem: (k: string, v: string) => { ss.set(k, v) },
+      removeItem: (k: string) => { ss.delete(k) },
+      clear: () => ss.clear()
+    })
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  async function goto(path: string) {
+    // 每次都从锁屏页起步，避免「重复导航」被 vue-router 直接忽略而不跑守卫
+    await router.replace('/lock').catch(() => {})
+    await router.push(path).catch(() => { /* 重定向/中止都算守卫生效 */ })
+    return router.currentRoute.value.name
+  }
+
+  it('没锁的时候正常进消息页', async () => {
+    expect(await goto('/messages')).toBe('messages')
+  })
+
+  it('锁着的时候进消息页被挡回锁屏', async () => {
+    ss.set('nochat_locked', '1')
+    expect(await goto('/messages')).toBe('lock')
+  })
+
+  it('锁着的时候三条解锁/退出路由仍然放行（否则会死锁）', async () => {
+    ss.set('nochat_locked', '1')
+    expect(await goto('/unlock')).toBe('unlock')
+    expect(await goto('/logout')).toBe('logout')
+    expect(await goto('/lock')).toBe('lock')
+  })
+
+  it('解锁后（标记清掉）又能回到消息页', async () => {
+    ss.set('nochat_locked', '1')
+    expect(await goto('/messages')).toBe('lock')
+    ss.delete('nochat_locked')
+    expect(await goto('/messages')).toBe('messages')
+  })
+})

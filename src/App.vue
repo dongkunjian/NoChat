@@ -121,7 +121,10 @@ function tabActive(path: string) {
 const showRecovery = computed(() => route.path.startsWith('/recovery') || route.path.startsWith('/add-device'))
 // 手机扫「添加设备」码进来的批准页，即使本机还没身份也要能显示提示
 const showGrant = computed(() => route.path.startsWith('/add-device') && !!route.query.s)
-const showFaceGate = computed(() => !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
+// 全屏独立壳（02 篇 §3.2 形态 B）：锁屏 / 唤醒 / 退出 / 通话，不套主壳、不带侧栏与 TabBar。
+// 锁屏路由必须能在没有身份的冷启动下直接渲染，否则守卫跳过来会撞成白屏。
+const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true)
+const showFaceGate = computed(() => !bareShell.value && !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
 // 主界面需要：有身份 + 已确认恢复码（或恢复流程已走完）
 const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showRecovery.value))
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
@@ -192,6 +195,13 @@ async function doUnlock() {
 watch(() => store.deviceRemoved, (removed) => {
   // 被移出不再锁全屏，只在顶部给一条提示条（方案 §3.4.4 / U2-8）
   if (!removed) unlocked.value = true
+})
+
+// 锁上就立刻离开当前页：视图里调 store.lockNow() / logout() 时不一定自己带跳转。
+watch(() => store.locked, (v) => {
+  if (!v) return
+  if (route.name === 'lock' || route.name === 'unlock' || route.name === 'logout') return
+  router.replace('/lock')
 })
 
 onMounted(async () => {
@@ -266,6 +276,11 @@ function onRoleButtonKey(e: KeyboardEvent) {
       </button>
     </div>
   </div>
+
+  <!-- 全屏独立壳（形态 B）：锁屏 / 唤醒 / 退出 / 通话。不套主壳，没有侧栏和 TabBar -->
+  <router-view v-else-if="bareShell" v-slot="{ Component }">
+    <component :is="Component" />
+  </router-view>
 
   <!-- 首次启动引导（恢复流程页面本身独立渲染） -->
   <div v-else-if="!store.myPub && !showRecovery && !showGrant" class="nc-onboard">
