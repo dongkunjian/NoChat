@@ -5,12 +5,13 @@ import { randomSeed, bytesToPhrase, phraseToBytes } from '../core/mnemonic'
 import { deriveIdentity, encryptFor, decryptFrom, sign } from '../core/crypto'
 import { profileCanonical } from '../core/events'
 import { buildSignedEvent, verifyEvent, dmTags, jsonToBody, bodyToJson } from '../core/events'
+import { EVENT_KIND } from '../core/types'
 import * as db from '../core/db'
 
 describe('signed events', () => {
   it('builds a verifiable event and rejects tampering', async () => {
     const keys = await deriveIdentity(randomSeed())
-    const ev = await buildSignedEvent(keys.edSeedHex, keys.edPubHex, 1001, dmTags('deadbeef'), 'cipher-text')
+    const ev = await buildSignedEvent(keys.edSeedHex, keys.edPubHex, EVENT_KIND.DM, dmTags('deadbeef'), 'cipher-text')
     expect(await verifyEvent(ev)).toBe(true)
     const tampered = { ...ev, content: 'evil' }
     expect(await verifyEvent(tampered)).toBe(false)

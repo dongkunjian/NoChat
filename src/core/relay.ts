@@ -5,10 +5,66 @@
 // - 并发连接全部启用的中继，任一活着就能收发；publish 向所有在线中继广播。
 // - 每条连接独立记录健康度与退避，单条抖动不拖垮其他。
 // - 没有「主中继」概念：任何一条断了，其余照常工作，这就是「人人都是服务器」。
-import type { WireEvent, RelayConfig } from './types'
+import type { WireEvent, RelayConfig, MessageStatus } from './types'
+import { EVENT_KIND, TAGS, tagFilter } from './types'
 import { verifyEvent } from './events'
 
 type Handler = (ev: WireEvent) => void
+
+/**
+ * 发布回执状态（03 §2.6.1 四级规则 C-10）。
+ * - delivered：中继回了 `["OK",id,true]` —— 已发送（**不是**已送达对方）。
+ * - failed：中继回了 `["OK",id,false,msg]`，或根本没有在线中继 —— 拒收/发不出去，必须重试/提示。
+ * - unconfirmed：超时内没有 `OK`（老中继不发 OK，或链路半通）—— 未确认，不得谎报成功。
+ */
+export type AckStatus = 'delivered' | 'failed' | 'unconfirmed'
+
+export interface AckResult {
+  /** 事件 id */
+  id: string
+  status: AckStatus
+  /** 给出裁决的中继（unconfirmed 时为空） */
+  relayUrl?: string
+  /** 中继返回的说明（OK false 时是拒收原因） */
+  message?: string
+}
+
+/** OK 回执等待上限：10 s 后仍无回执即「未确认」（03 §2.6.1 ③） */
+export const ACK_TIMEOUT_MS = 10000
+
+/** 回执 → 消息状态。未确认保持 sending（UI 显示「发送中…」），绝不写 sent。 */
+export function ackToMessageStatus(ack: AckResult): MessageStatus {
+  if (ack.status === 'delivered') return 'sent'
+  if (ack.status === 'failed') return 'failed'
+  return 'sending'
+}
+
+/** 一条待确认的发布：记录「发给了几条中继 / 已回执几条 / 最后一个拒收原因」。 */
+interface PendingAck {
+  resolve: (r: AckResult) => void
+  timer: ReturnType<typeof setTimeout>
+  /** 实际写入的中继连接数（0 = 根本没发出去） */
+  sentTo: number
+  /** 已收到 OK 的中继数 */
+  replied: number
+  /** 最近一次拒收（OK false）的原因 */
+  lastError?: { url: string; message: string }
+}
+
+/** 中继帧：NOTICE 日志（内容不可信，只用于健康度/提示，不改状态） */
+export interface RelayNotice {
+  url: string
+  message: string
+  ts: number
+}
+
+/** 中继帧：CLOSED 日志（订阅被中继关掉，必须让上层知道，不静默吞） */
+export interface RelayClosed {
+  url: string
+  subId: string
+  message: string
+  ts: number
+}
 
 /** 单条中继连接的健康度（给 UI 展示「部分在线」用） */
 export interface RelayHealth {
@@ -35,6 +91,12 @@ export class RelayClient {
   private backoff = new Map<string, number>()
   private reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private disposed = false
+  /** 等待 OK 回执的发布：eventId → 待裁决 */
+  private pendingAcks = new Map<string, PendingAck>()
+  /** 最近一条 NOTICE（中继限流/收费等提示，不改状态） */
+  lastNotice: RelayNotice | null = null
+  /** 最近一条 CLOSED（订阅被关，不静默吞） */
+  lastClosed: RelayClosed | null = null
 
   configure(myPub: string, relays: RelayConfig[], authors: string[] = []) {
     this.myPub = myPub
@@ -62,16 +124,37 @@ export class RelayClient {
         if (h) { h.state = 'connected'; h.lastErrorTs = 0 }
         this.backoff.set(r.url, 0) // 连上后重置退避
         const filters: any[] = [
-          { '#p': [this.myPub], since: this.since },
-          { kinds: [1002], since: this.since }
+          { [tagFilter(TAGS.recipient)]: [this.myPub], since: this.since },
+          { kinds: [EVENT_KIND.GROUP], since: this.since }
         ]
-        if (this.authors.length) filters.push({ authors: this.authors, kinds: [1003], since: this.since })
+        if (this.authors.length) filters.push({ authors: this.authors, kinds: [EVENT_KIND.PROFILE], since: this.since })
         ws.send(JSON.stringify(['REQ', 'nochat-sub', ...filters]))
       }
       ws.onmessage = (m) => {
         try {
           const arr = JSON.parse(m.data)
-          if (Array.isArray(arr) && arr[0] === 'EVENT' && arr[2]) this.accept(arr[2] as WireEvent)
+          if (!Array.isArray(arr)) return
+          switch (arr[0]) {
+            case 'EVENT':
+              if (arr[2]) this.accept(arr[2] as WireEvent)
+              break
+            case 'OK':
+              // 03 §2.6.1：OK 是唯一的「中继收下了没有」信号，必须解析，不许忽略。
+              this.handleOk(r.url, arr[1], arr[2], arr[3])
+              break
+            case 'NOTICE':
+              // 中继公告（限流/需付费等）：内容进日志，不改状态
+              this.lastNotice = { url: r.url, message: String(arr[1] ?? ''), ts: Date.now() }
+              break
+            case 'CLOSED':
+              // 订阅被中继关闭：记录下来给上层，不静默吞
+              this.lastClosed = { url: r.url, subId: String(arr[1] ?? ''), message: String(arr[2] ?? ''), ts: Date.now() }
+              break
+            case 'EOSE':
+            default:
+              // EOSE＝历史事件发完了；握手类其余帧一律忽略
+              break
+          }
         } catch { /* ignore malformed */ }
       }
       ws.onclose = () => {
@@ -182,10 +265,10 @@ export class RelayClient {
   // 请求历史备份：用一个很早的 since 重新发 REQ，只取发给我的事件（含 BACKUP）。
   requestBackfill(since: number) {
     const filters: any[] = [
-      { '#p': [this.myPub], since },
-      { kinds: [1002], since }
+      { [tagFilter(TAGS.recipient)]: [this.myPub], since },
+      { kinds: [EVENT_KIND.GROUP], since }
     ]
-    if (this.authors.length) filters.push({ authors: this.authors, kinds: [1003], since })
+    if (this.authors.length) filters.push({ authors: this.authors, kinds: [EVENT_KIND.PROFILE], since })
     const req = JSON.stringify(['REQ', 'nochat-backfill', ...filters])
     for (const ws of this.sockets.values()) {
       if (ws.readyState === WebSocket.OPEN) ws.send(req)
@@ -209,6 +292,74 @@ export class RelayClient {
     this.handlers.forEach(h => h(ev))
   }
 
+  /**
+   * 解析 `["OK", <eventId>, <bool>, <msg>]`（03 §2.6.1）。
+   * 只有「所有发出去的中继都回执了」才裁决，避免第一条 OK 就把其它中继的拒收盖掉：
+   * - 全部 true  → delivered
+   * - 任一 false → failed（拒收原因带出去，不静默）
+   * - 部分回执   → 继续等（超时兜底到 unconfirmed）
+   */
+  private handleOk(relayUrl: string, id: unknown, ok: unknown, message: unknown) {
+    if (typeof id !== 'string') return
+    const pending = this.pendingAcks.get(id)
+    if (!pending) return // 不是我发的（或已超时裁决过）：忽略，不报错
+    const accepted = ok === true
+    pending.replied++
+    if (!accepted) {
+      pending.lastError = { url: relayUrl, message: String(message ?? '') }
+      this.settleAck(id, pending, {
+        id, status: 'failed', relayUrl, message: pending.lastError.message
+      })
+      return
+    }
+    if (pending.replied >= pending.sentTo) {
+      this.settleAck(id, pending, { id, status: 'delivered', relayUrl, message: String(message ?? '') })
+    }
+  }
+
+  /** 裁决并清理一条待确认（幂等：重复调用只生效第一次）。 */
+  private settleAck(id: string, pending: PendingAck, result: AckResult) {
+    if (!this.pendingAcks.delete(id)) return
+    clearTimeout(pending.timer)
+    pending.resolve(result)
+  }
+
+  /**
+   * 发布并等待中继回执（03 §2.6.1）。**已发送 ≠ 已送达**：
+   * - 没有任何在线中继 → 立即 failed（根本发不出去，别让 UI 干等 10 s）
+   * - 中继回 OK false    → failed
+   * - 中继回 OK true     → delivered（只代表某个中继收下了）
+   * - 超时没有 OK        → unconfirmed（老中继/半通链路，状态留 sending）
+   *
+   * 永不 reject：调用方拿 AckResult 自行决定重试，避免未捕获的 rejection。
+   */
+  publishWithAck(ev: WireEvent, timeoutMs = ACK_TIMEOUT_MS): Promise<AckResult> {
+    const msg = JSON.stringify(['EVENT', ev])
+    let sentTo = 0
+    for (const ws of this.sockets.values()) {
+      if (ws.readyState === WebSocket.OPEN) { ws.send(msg); sentTo++ }
+    }
+    if (sentTo === 0) {
+      return Promise.resolve({ id: ev.id, status: 'failed', message: 'no relay online' })
+    }
+    return new Promise<AckResult>(resolve => {
+      const timer = setTimeout(() => {
+        const pending = this.pendingAcks.get(ev.id)
+        if (!pending) return
+        this.settleAck(ev.id, pending, {
+          id: ev.id, status: 'unconfirmed',
+          message: `no OK within ${timeoutMs}ms (${pending.replied}/${pending.sentTo} relays replied)`
+        })
+      }, timeoutMs)
+      this.pendingAcks.set(ev.id, { resolve, timer, sentTo, replied: 0 })
+    })
+  }
+
+  /** 正在等待回执的发布数（测试/诊断用） */
+  pendingAckCount(): number {
+    return this.pendingAcks.size
+  }
+
   publish(ev: WireEvent): boolean {
     const msg = JSON.stringify(['EVENT', ev])
     let sent = false
@@ -222,6 +373,11 @@ export class RelayClient {
     this.disposed = true
     for (const timer of this.reconnectTimers.values()) clearTimeout(timer)
     this.reconnectTimers.clear()
+    // 未决回执一律裁决为 unconfirmed：退出时不能留悬挂的 Promise
+    for (const [id, pending] of this.pendingAcks) {
+      this.settleAck(id, pending, { id, status: 'unconfirmed', message: 'disconnected' })
+    }
+    this.pendingAcks.clear()
     for (const ws of this.sockets.values()) ws.close()
     this.sockets.clear()
   }

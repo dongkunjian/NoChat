@@ -77,33 +77,161 @@ export interface WireEvent {
   id: string
   pub: string           // 发布者公钥
   created_at: number
-  kind: number          // 1001=dm, 1002=group, 1003=profile, 1004=push-hint
-  tags: string[][]      // [['p', 接收者], ['g', groupId], ['v','1']]
+  kind: number          // 见 EVENT_KIND（禁止裸写数字）
+  tags: string[][]      // 见 TAGS：[['p', 接收者], ['g', groupId], ['v','1']]
   content: string       // 密文（或资料签名包）
   sig: string
 }
 
-export const EVENT_KIND = {
-  DM: 1001,
-  GROUP: 1002,
-  PROFILE: 1003,
-  PUSH_HINT: 1004,
-  BACKUP: 1005,
-  FRIEND_REQUEST: 1006,  // 扫码=拨号：请求加好友，content 加密给对方
-  FRIEND_ACCEPT: 1007,   // 通过=接听：同意后互进通讯录，content 加密给请求方
-  DEVICE_ANNOUNCE: 1008, // 设备上线广播：让同号的其他设备发现彼此
-  DEVICE_REVOKE: 1009,   // 移出某设备：身份私钥签名 + rev 防重放；目标设备软下线（不再同步，不全屏锁死）
-  /** @deprecated 主副设备模型的遗留：三端平等后不再有「重新授权上线」，回来就走「添加设备」。仅保留常量值避免旧数据误判。 */
+// ============================================================
+// 协议常量：唯一真源。业务代码禁止裸写 kind 数字与 tag 字符串。
+// 权威编号见 docs/dev-spec/03-协议与数据模型.md §2.4 / §2.5 / §2.6.1。
+// 纪律：已发布的值永不修改、永不复用空号；新增只能追加。
+// ============================================================
+
+/** 事件 kind 唯一字典（1001–1017 已上线冻结；1018–1023 圈子；1030–1039 控制+分布式；1040–1044 群） */
+export const EVENT_KIND = Object.freeze({
+  // ---- 1001–1017：v0.4.0 已上线，冻结，不得改值/改语义 ----
+  DM: 1001,                      // 单聊
+  GROUP: 1002,                   // 群聊
+  PROFILE: 1003,                 // 资料包
+  PUSH_HINT: 1004,               // 推送提示（保留未启用）
+  BACKUP: 1005,                  // 备份
+  FRIEND_REQUEST: 1006,          // 扫码=拨号：请求加好友，content 加密给对方
+  FRIEND_ACCEPT: 1007,           // 通过=接听：同意后互进通讯录，content 加密给请求方
+  DEVICE_ANNOUNCE: 1008,         // 设备上线广播：让同号的其他设备发现彼此
+  DEVICE_REVOKE: 1009,           // 移出某设备：身份私钥签名 + rev 防重放；目标设备软下线
+  /** @deprecated 主副设备模型的遗留：三端平等后不再有「重新授权上线」。仅保留常量值避免旧数据误判。 */
   DEVICE_GRANT: 1010,
   /** @deprecated 主副设备模型的遗留：不再有「控制权转移」。仅保留常量值。 */
   DEVICE_ROTATE: 1011,
-  NC_CLAIM: 1012,        // NC号声明：签名公布「这个号 -> 我的名片」，供别人按号加我
-  SELF_NOTE: 1013,       // 文件传输助手（旧版）：发给我自己的加密消息/文件/图片。兼容接收，新发送走 SELF_SYNC
-  DIRECT_SIGNAL: 1014,    // 同一 WiFi 直连：交换 WebRTC 连接信息（加密给自己的设备），文件走点对点不经中继
-  VERSION_BEACON: 1015,   // 版本信标：签名广播「我在用 vX」，让离线种子/老版本从用户网里发现有新版可自助升级
-  IDENTITY_HANDOFF: 1016, // 身份交接：老设备用新设备临时公钥加密12词恢复码，按 session 标签发布；新设备凭临时私钥解密恢复
-  SELF_SYNC: 1017         // 多端同步：发出去的消息副本 + 通讯录/群/设置/设备清单的增量同步包（用我自己的 xPub 加密，只有同号设备能解）
-} as const
+  NC_CLAIM: 1012,                // NC号声明：签名公布「这个号 -> 我的名片」
+  SELF_NOTE: 1013,               // 文件传输助手（旧版）。兼容接收，新发送走 SELF_SYNC
+  DIRECT_SIGNAL: 1014,           // 同一 WiFi 直连：交换 WebRTC 连接信息
+  VERSION_BEACON: 1015,          // 版本信标：签名广播「我在用 vX」
+  IDENTITY_HANDOFF: 1016,        // 身份交接：老设备用新设备临时公钥加密 12 词身份码
+  SELF_SYNC: 1017,               // 多端同步：消息副本 + 通讯录/群/设置/设备清单增量
+
+  // ---- 1018–1023：圈子段（03 §7）----
+  CIRCLE_POST: 1018,             // 圈子动态索引（明文元数据 + 签名，正文在碎片里）
+  CIRCLE_CHUNK: 1019,            // 圈子密文碎片（RS(5,8)，片 ≤ 32 KiB）
+  CIRCLE_COMMENT: 1020,          // 圈子评论（postKey 加密）
+  CIRCLE_LIKE: 1021,             // 圈子点赞（明文 {q, act, ts}）
+  CIRCLE_TOMBSTONE: 1022,        // 圈子删除墓碑
+  CIRCLE_FETCH: 1023,            // 圈子取件请求（缺哪几片）
+
+  // ---- 1030–1039：消息控制段 + 分布式段（编号以 03 §2.5 总表为准）----
+  MSG_RECALL: 1030,              // 撤回（主标签 e = 被撤回的消息 id）
+  RECOVER_REQ: 1031,             // 05：恢复请求
+  RECOVER_RES: 1032,             // 05：恢复应答
+  KEEPALIVE: 1033,               // 05：保活/心跳
+  SHARD_REQ: 1034,               // 05：分片请求
+  SHARD_RES: 1035,               // 05：分片应答
+  SHARD: 1036,                   // 05：分片本体
+  WAKE_GRANT: 1037,              // 04：唤醒授权（原 1018 撞号，已挪出）
+
+  // ---- 1040–1049：群段（03 §5）----
+  GROUP_JOIN_REQUEST: 1040,      // 扫码入群申请
+  GROUP_JOIN_DECIDE: 1041,       // 批准/拒绝
+  GROUP_DISMISS: 1042,           // 解散通知
+  GROUP_META: 1043,              // 群元数据（群主/管理员/转让，rev + LWW）
+  GROUP_NICK: 1044               // 群昵称
+} as const)
+
+export type EventKind = (typeof EVENT_KIND)[keyof typeof EVENT_KIND]
+
+/** 全部已分配 kind 值（测试与"未知 kind 一律忽略"路径共用） */
+export const EVENT_KIND_VALUES: readonly EventKind[] = Object.freeze(Object.values(EVENT_KIND))
+
+/** kind 是否已登记（未登记 = 新版本事件，老端必须忽略而不是报错） */
+export function isKnownKind(kind: number): kind is EventKind {
+  return (EVENT_KIND_VALUES as readonly number[]).includes(kind)
+}
+
+/** kind 值 → 常量名（日志/审计/测试可读性用，**不要**拿它做业务分支） */
+export const EVENT_KIND_NAME: Readonly<Record<number, keyof typeof EVENT_KIND>> = Object.freeze(
+  Object.fromEntries(Object.entries(EVENT_KIND).map(([name, value]) => [value, name])) as Record<number, keyof typeof EVENT_KIND>
+)
+
+/** kind 值 → 常量名；未登记返回 undefined（不抛错：未知 kind 必须能安全忽略） */
+export function kindName(kind: number): keyof typeof EVENT_KIND | undefined {
+  return EVENT_KIND_NAME[kind]
+}
+
+/**
+ * 标签命名空间（03 §2.4）。一个字母一个语义；`e`=事件引用（NIP-01），`ep`=身份代数（epoch 已作废），`o`=归属身份。
+ * 扩展字母（o/ep/h/a/r/k/x）语义由 05 篇定义，本篇只承认；新增字母必须先登记 03 §2.4 再改这里。
+ */
+export const TAGS = Object.freeze({
+  // ---- 核心字母（03 定义）----
+  recipient: 'p',   // 最终接收者 pubkey hex（订阅路由主键）
+  group: 'g',       // 群 id（UUID）
+  version: 'v',     // 协议版本（唯一版本位）
+  device: 'd',      // 设备 id：发布设备或目标设备
+  sid: 'sid',       // 副本对应的消息业务 id（clientId）
+  event: 'e',       // 事件 id（NIP-01 事件引用）：撤回/引用的目标
+  query: 'q',       // 圈子对象取件暗号（16B 随机 → 32 hex）
+  shard: 's',       // 按 kind 域解释：1014=直连 sessionId；1019=分片序号 "i/n"
+  claim: 'claim',   // 添加设备交接的会话标签（sessionId）
+  ncNumber: 'n',    // 按 kind 域解释：1012=NC号；分布式事件=nonce
+  topic: 't',       // 按 kind 域解释：1015=主题串；分布式事件=Unix 秒
+
+  // ---- 扩展字母（05 定义）----
+  owner: 'o',       // 归属身份 pubkey（这条数据属于谁）
+  epoch: 'ep',      // 身份代数（从 1 起）。⚠ 不是 `e`
+  hash: 'h',        // 内容指纹（b64url / 前 16 hex）
+  audience: 'a',    // 受众标签（HMAC，中继不可反推）
+  role: 'r',        // 持有角色：author/recipient/cache/relay/guardian
+  threshold: 'k',   // 还原阈值 k（任意 k 片可还原）
+  expire: 'x'       // 过期时间（Unix 秒；0 = 只留本地）
+} as const)
+
+export type TagName = keyof typeof TAGS
+export type TagKey = (typeof TAGS)[TagName]
+
+/** 全部已登记 tag key（CI 断言「没有未登记的裸写 tag key」用） */
+export const TAG_KEYS: readonly TagKey[] = Object.freeze(Object.values(TAGS))
+
+/** 核心字母（03 §2.4.1 定义） */
+export const CORE_TAG_KEYS: readonly TagKey[] = Object.freeze([
+  TAGS.recipient, TAGS.group, TAGS.version, TAGS.device, TAGS.sid,
+  TAGS.event, TAGS.query, TAGS.shard, TAGS.claim, TAGS.ncNumber, TAGS.topic
+])
+
+/** 扩展字母（05 定义，03 §2.4.2 只承认） */
+export const EXT_TAG_KEYS: readonly TagKey[] = Object.freeze([
+  TAGS.owner, TAGS.epoch, TAGS.hash, TAGS.audience, TAGS.role, TAGS.threshold, TAGS.expire
+])
+
+/**
+ * tag key 是否已登记。⚠ 未登记**不是错误**：03 §2.4.3 规定未知 tag key 必须忽略，
+ * 这个函数只用于发送侧自检与 CI 断言，接收侧不得用它拒收事件。
+ */
+export function isKnownTag(key: string): key is TagKey {
+  return (TAG_KEYS as readonly string[]).includes(key)
+}
+
+/** Nostr 过滤器用的带井号标签名：TAGS.recipient → '#p' */
+export function tagFilter(key: TagKey): `#${TagKey}` {
+  return `#${key}`
+}
+
+/** 取某个标签的全部值（同一标签可出现多次，如多片 ['s','1/8'] ['s','2/8']） */
+export function tagValues(tags: string[][], key: TagKey): string[] {
+  const out: string[] = []
+  for (const t of tags) if (t[0] === key && typeof t[1] === 'string') out.push(t[1])
+  return out
+}
+
+/** 取第一个匹配的标签值（路由用：p / g / d / e …） */
+export function firstTag(tags: string[][], key: TagKey): string | undefined {
+  return tags.find(t => t[0] === key)?.[1]
+}
+
+/** 判断是否含某标签（可选同时比对值） */
+export function hasTag(tags: string[][], key: TagKey, value?: string): boolean {
+  return tags.some(t => t[0] === key && (value === undefined || t[1] === value))
+}
 
 // 一台同号设备（三端平等，没有主副之分）
 export interface DeviceInfo {
