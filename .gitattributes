@@ -1,0 +1,24 @@
+# 统一行尾，杜绝 Windows(CRLF) 与多分支并行写文档时产生的整文件级假冲突
+# 规则：仓库内文本文件一律 LF；二进制文件不参与转换
+* text=auto eol=lf
+
+*.md      text eol=lf
+*.html    text eol=lf
+*.css     text eol=lf
+*.js      text eol=lf
+*.mjs     text eol=lf
+*.ts      text eol=lf
+*.vue     text eol=lf
+*.json    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.sh      text eol=lf
+*.py      text eol=lf
+
+*.png     binary
+*.PNG     binary
+*.jpg     binary
+*.jpeg    binary
+*.ico     binary
+*.woff    binary
+*.woff2   binary

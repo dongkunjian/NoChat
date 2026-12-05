@@ -6,3 +6,21 @@ dist-seed
 .vite
 coverage
 *.log
+
+# ── 构建产物副本：public/nochat-seed.html 才是发布用的那一份（已跟踪，勿动），
+#    根目录这份是 scripts/build-seed.mjs 产出的同内容复制品（hash 相同）
+/nochat-seed.html
+
+# ── 画布工作台临时脚本 / 导出物（不参与版本管理）
+/docs/画布/_*
+# 画布未引用的图标副本（public/ 下已有同名同内容文件，避免重复入库）
+/docs/画布/nc-maskable-v5.png
+
+# ── 手机相册原图命名（IMG_1104.PNG 实为 JPEG，非设计资源）
+/IMG_*.PNG
+/IMG_*.png
+/IMG_*.jpg
+/IMG_*.jpeg
+
+# ── 备选 worktree 目录（实际放在仓库外部同级 NoChat.worktrees/，此行兜底防误放进来）
+.worktrees/
