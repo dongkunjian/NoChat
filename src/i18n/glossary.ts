@@ -22,6 +22,8 @@ export interface GlossaryEntry {
   readonly note: string
   /** 英文里**禁止**出现的写法 */
   readonly forbiddenEn?: readonly string[]
+  /** 禁词是否大小写敏感（品牌名必须为 true，否则 /i 会命中正确写法自身） */
+  readonly caseSensitive?: boolean
 }
 
 /** 术语表：改这里 = 改全站口径，必须同步 07 §4.2。 */
@@ -31,7 +33,9 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     en: 'NoChat',
     kind: 'brand',
     note: '品牌：不译、不改大小写、不加空格',
-    forbiddenEn: ['Nochat', 'No Chat', 'nochat'],
+    // NoChat 是品牌正确写法；只拦真正错误的大小写/拆写，且大小写敏感（否则 /i 会命中自身）。
+    forbiddenEn: ['Nochat', 'NOCHAT', 'nochat', 'No Chat', 'No Chat ID', 'no chat'],
+    caseSensitive: true,
   },
   {
     zh: 'NC号',
@@ -52,14 +56,16 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     en: 'Relay',
     kind: 'coined',
     note: '例外 3：与"转话站"两个词都保留、都用，不许合并成一个词',
-    forbiddenEn: ['Server', 'Middleman', 'Broker'],
+    // "Server" 本身是通用英文词（欢迎页 "no server" 是正确文案），
+    // 只拦"用 Server 替换 Relay/Relay Station"的搭配，不裸禁 Server。
+    forbiddenEn: ['Middleman', 'Broker', 'Relay Server'],
   },
   {
     zh: '转话站',
     en: 'Relay Station',
     kind: 'coined',
     note: '例外 3：中继的落地站点；"转话站设置"→ Relay Station Settings',
-    forbiddenEn: ['Server', 'Relay Server', 'Switchboard'],
+    forbiddenEn: ['Relay Server', 'Switchboard', 'Transit Station'],
   },
   {
     zh: '圈子',
@@ -145,7 +151,10 @@ export function findGlossaryViolations(
   if (locale === 'en') {
     for (const entry of GLOSSARY) {
       for (const bad of entry.forbiddenEn ?? []) {
-        const pattern = new RegExp(`\\b${escapeRegExp(bad)}\\b`, 'i')
+        const pattern = new RegExp(
+          `\\b${escapeRegExp(bad)}\\b`,
+          entry.caseSensitive ? '' : 'i',
+        )
         for (const [key, value] of entries) {
           if (pattern.test(value)) {
             violations.push(`[${locale}] ${key}: "${value}" 含禁用写法 "${bad}"`)
