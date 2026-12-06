@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -38,7 +38,7 @@ const EMOJIS = ['😀','😂','🥹','😍','🤔','😎','😭','😡','👍','
 const myProfileData = ref<{ displayName: string; avatar: string } | null>(null)
 const peer = computed(() => store.contactList.find(c => c.pubkey === id.value))
 const title = computed(() => isSelf.value
-  ? '文件传输助手'
+  ? '发给自己'
   : (peer.value ? (peer.value.remark || peer.value.profile?.displayName || '未命名好友') : '未命名好友'))
 
 function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
@@ -191,6 +191,20 @@ function timeLabel(ts: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+/** 画布 .chat-time：消息区顶部居中一条「今天 09:18」，不是每条消息都挂时间 */
+const chatTimeLabel = computed(() => {
+  const first = store.messages[0]
+  if (!first) return ''
+  const d = new Date(first.ts)
+  const now = new Date()
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  const yest = new Date(now.getTime() - 86400000)
+  const isYest = d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const day = sameDay ? '今天' : isYest ? '昨天' : `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+})
+
 watch(() => store.messages.length, scrollBottom)
 watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
 
@@ -225,6 +239,7 @@ onUnmounted(() => {
     </header>
 
     <div ref="listEl" class="nc-chat__messages">
+      <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>
       <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
         <div class="nc-empty__icon">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
@@ -251,7 +266,8 @@ onUnmounted(() => {
           <template v-else>{{ m.from === store.myPub ? (myProfileData?.displayName || '我').slice(0, 1) : title.slice(0, 1) }}</template>
         </span>
         <div class="nc-msg__body">
-          <div class="nc-msg__sender">{{ m.from === store.myPub ? '我' : title }} · {{ timeLabel(m.ts) }}</div>
+          <!-- 画布 .mname：只有对方的消息显示名字；自己的气泡不挂名字（时间在顶部 chat-time） -->
+          <div v-if="m.from !== store.myPub" class="nc-msg__sender">{{ title }}</div>
           <!-- text -->
           <div v-if="m.type === 'text'" class="nc-bubble">{{ m.plaintext }}</div>
           <!-- emoji -->

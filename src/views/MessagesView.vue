@@ -63,7 +63,7 @@ function convLabel(id: string): string {
   const c = store.contactList.find(x => x.pubkey === id)
   if (c) return nameOf(c)
   const g = store.groupList.find(x => x.id === id)
-  return g ? (g.name || '群聊') : '文件传输助手'
+  return g ? (g.name || '群聊') : '发给自己'
 }
 function goMessage(m: Message) {
   searchQuery.value = ''
@@ -89,6 +89,34 @@ function nameOf(c: Contact): string {
 function avatarOf(c: Contact): string { return c.profile?.avatar || '' }
 
 function unreadOf(id: string): number { return store.unread[id] || 0 }
+
+/** 会话行右侧时间：画布 .meta .time（12 / --text-3），今天只显示 HH:MM，更早显示「昨天」/「MM-DD」 */
+function timeOf(id: string): string {
+  const m = lastById.value[id]
+  if (!m) return ''
+  const d = new Date(m.ts)
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  if (sameDay) return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const yest = new Date(now.getTime() - 86400000)
+  const isYest = d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate()
+  if (isYest) return '昨天'
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/** 「发给自己」行的时间与摘要：画布口径 10:32 / 「发给自己的消息·文件·图片」 */
+const selfTime = computed(() => timeOf(store.SELF_CONV))
+const selfSummary = computed(() => {
+  const m = lastById.value[store.SELF_CONV]
+  if (!m) return '发给自己的消息 · 文件 · 图片'
+  if (m.type === 'text') return m.plaintext || '[消息]'
+  if (m.type === 'emoji') return m.plaintext || '[表情]'
+  if (m.type === 'image') return '[图片]'
+  if (m.type === 'voice') return '[语音]'
+  if (m.type === 'file') return '[文件]'
+  return '[消息]'
+})
 
 function goChat(id: string) { router.push('/chat/' + id) }
 function goGroup(id: string) { router.push('/group/' + id) }
@@ -124,8 +152,8 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
 
 <template>
   <section class="nc-page nc-page--list">
-    <header class="nc-header">
-      <span class="nc-header__title">消息</span>
+    <header class="nc-header nc-header--top">
+      <span class="nc-header__title">NoChat</span>
       <button class="nc-icon-btn" aria-label="发起会话" @click="showMenu = true">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       </button>
@@ -151,17 +179,26 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg>
           </span>
           <div class="nc-list-item__body">
-            <div class="nc-list-item__title">文件传输助手</div>
-            <div class="nc-list-item__desc">发给自己的消息·文件·图片</div>
+            <div class="nc-list-item__l1">
+              <span class="nc-list-item__name">发给自己</span>
+              <span class="nc-list-item__ags"><span class="nc-list-item__time">{{ selfTime }}</span></span>
+            </div>
+            <div class="nc-list-item__desc">{{ selfSummary }}</div>
           </div>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </li>
         <li class="nc-list-item" @click="router.push('/requests')" role="button" tabindex="0">
           <span class="nc-avatar nc-avatar--tint">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
           </span>
-          <div class="nc-list-item__body"><div class="nc-list-item__title">好友请求</div></div>
-          <span v-if="store.requests.length" class="nc-badge nc-badge--alert">{{ store.requests.length }}</span>
+          <div class="nc-list-item__body">
+            <div class="nc-list-item__l1">
+              <span class="nc-list-item__name">新的朋友</span>
+              <span class="nc-list-item__ags">
+                <span v-if="store.requests.length" class="nc-badge nc-badge--alert">{{ store.requests.length }}</span>
+              </span>
+            </div>
+            <div class="nc-list-item__desc">{{ store.requests.length ? '有人想加你，去看看' : '暂时没有人请求加你' }}</div>
+          </div>
         </li>
       </ul>
 
@@ -193,10 +230,15 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
                 <template v-else>{{ nameOf(c).slice(0, 1) }}</template>
               </span>
               <div class="nc-list-item__body">
-                <div class="nc-list-item__title">{{ nameOf(c) }}</div>
+                <div class="nc-list-item__l1">
+                  <span class="nc-list-item__name">{{ nameOf(c) }}</span>
+                  <span class="nc-list-item__ags">
+                    <span v-if="unreadOf(c.pubkey)" class="nc-badge">{{ unreadOf(c.pubkey) }}</span>
+                    <span class="nc-list-item__time">{{ timeOf(c.pubkey) }}</span>
+                  </span>
+                </div>
                 <div class="nc-list-item__desc">{{ summary(c.pubkey) }}</div>
               </div>
-              <span v-if="unreadOf(c.pubkey)" class="nc-badge">{{ unreadOf(c.pubkey) }}</span>
             </li>
           </ul>
         </template>
@@ -207,10 +249,15 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
             <li v-for="g in matchedGroups" :key="g.id" class="nc-list-item" @click="goGroup(g.id)" role="button" tabindex="0">
               <span class="nc-avatar">群</span>
               <div class="nc-list-item__body">
-                <div class="nc-list-item__title">{{ g.name || '群聊' }}（{{ g.members.length }} 人）</div>
+                <div class="nc-list-item__l1">
+                  <span class="nc-list-item__name">{{ g.name || '群聊' }}（{{ g.members.length }} 人）</span>
+                  <span class="nc-list-item__ags">
+                    <span v-if="unreadOf(g.id)" class="nc-badge">{{ unreadOf(g.id) }}</span>
+                    <span class="nc-list-item__time">{{ timeOf(g.id) }}</span>
+                  </span>
+                </div>
                 <div class="nc-list-item__desc">{{ summary(g.id) }}</div>
               </div>
-              <span v-if="unreadOf(g.id)" class="nc-badge">{{ unreadOf(g.id) }}</span>
             </li>
           </ul>
         </template>
@@ -220,10 +267,11 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
           <ul class="nc-list">
             <li v-for="m in matchedMessages" :key="m.id" class="nc-list-item" @click="goMessage(m)" role="button" tabindex="0">
               <div class="nc-list-item__body">
-                <div class="nc-list-item__title nc-search-msg__conv">{{ convLabel(m.convId) }}</div>
+                <div class="nc-list-item__l1">
+                  <span class="nc-list-item__name nc-search-msg__conv">{{ convLabel(m.convId) }}</span>
+                </div>
                 <div class="nc-list-item__desc nc-search-msg__text">{{ m.plaintext }}</div>
               </div>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
             </li>
           </ul>
         </template>

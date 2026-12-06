@@ -89,7 +89,7 @@ async function send() {
 }
 
 async function sendByNC() {
-  if (!ncInput.value.trim()) { flash('请输入对方的 NC号'); return }
+  if (!ncInput.value.trim()) { flash('请输入对方的NC号'); return }
   result.value = ''
   ncResult.value = ''
   ncBusy.value = true
@@ -100,7 +100,7 @@ async function sendByNC() {
   } catch (e) {
     ncResult.value = ''
     const msg = e instanceof Error ? e.message : ''
-    flash(msg.includes('没找到') ? '没找到这个 NC号' : '网络没连上，稍后再试')
+    flash(msg.includes('没找到') ? '没找到这个NC号' : '网络没连上，稍后再试')
   } finally { ncBusy.value = false }
 }
 
@@ -108,12 +108,12 @@ onMounted(loadCard)
 </script>
 
 <template>
-  <section class="nc-page nc-page--list nc-page--add-friend">
+  <section class="nc-page nc-page--form nc-page--add-friend">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">加好友</span>
+      <span class="nc-header__title">添加好友</span>
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
@@ -144,14 +144,14 @@ onMounted(loadCard)
           {{ busy ? '正在发送…' : '发送请求' }}
         </button>
         <p v-if="result" class="nc-hint nc-u-success">{{ result }}</p>
-        <p class="nc-hint nc-add__safe">恢复码任何时候都不要告诉别人。</p>
+        <p class="nc-hint nc-add__safe">身份码任何时候都不要告诉别人。</p>
       </div>
 
-      <h2 class="nc-add__section-title nc-u-mt-5">用 NC号加人</h2>
+      <h2 class="nc-add__section-title nc-u-mt-5">用NC号加人</h2>
       <div class="nc-card">
-        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">知道对方的 NC号，也可以直接发请求；通不通过还是他说了算。</p>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">知道对方的NC号，也可以直接发请求；通不通过还是他说了算。</p>
         <div class="nc-field">
-          <label class="nc-label">对方的 NC号</label>
+          <label class="nc-label">对方的NC号</label>
           <input v-model="ncInput" class="nc-input" placeholder="例如：XIAOWANG7K3M" maxlength="32"
             @keyup.enter="sendByNC" />
         </div>

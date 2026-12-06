@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, onActivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -56,7 +56,7 @@ async function setMyNC() {
   try {
     const number = await store.setNCNumber(name)
     ncPreview.value = number
-    flash('我的 NC号已设置')
+    flash('我的NC号已设置')
   } catch (e) {
     flash(e instanceof Error ? e.message : '没能公布出去，请检查网络或转话站')
   } finally { ncBusy.value = false }
@@ -223,26 +223,25 @@ onActivated(() => { loadMyProfile() })
 </script>
 
 <template>
-  <section class="nc-page nc-page--list">
-    <header class="nc-header nc-header--center"><span class="nc-header__title">我</span></header>
+  <section class="nc-page nc-page--form">
+    <header class="nc-header nc-header--top"><span class="nc-header__title">我</span></header>
 
-    <div class="nc-page__body nc-page__scroll">
-      <div class="nc-card nc-u-flex nc-u-gap-4 nc-u-mx-4 nc-u-mt-4 nc-u-cursor" @click="router.push('/profile/edit')">
+    <div class="nc-page__body nc-page__scroll nc-me__body">
+      <div class="nc-profile-hero nc-u-cursor" @click="router.push('/profile/edit')">
         <span class="nc-avatar nc-avatar--lg">
           <img v-if="myAvatar" :src="myAvatar" alt="我的头像" />
           <template v-else>{{ myName ? myName.slice(0,1) : '我' }}</template>
         </span>
-        <div class="nc-u-flex-1">
-          <div class="nc-u-title-lg">{{ myName || '给自己起个名字' }}</div>
-          <p v-if="myBio" class="nc-hint nc-u-hint-flush">{{ myBio }}</p>
-          <p v-else class="nc-hint nc-u-hint-flush">点这里，让大家更认识你</p>
+        <div class="nc-profile-hero__meta">
+          <div class="nc-profile-hero__name">{{ myName || '我' }}</div>
+          <!-- 画布 .pid：NC号：wo.nchat（没有号时才退回签名/提示） -->
+          <div class="nc-profile-hero__id">{{ displayNC ? `NC号：${displayNC}` : (myBio || '点这里，让大家更认识你') }}</div>
         </div>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
       </div>
 
-      <!-- 我的 NC号 -->
-      <div class="nc-card nc-u-mx-4 nc-u-mt-4">
-        <h2 class="nc-add__section-title">我的 NC号</h2>
+      <!-- 我的NC号：画布 .cellgrp 口径（白卡 radius 10、无描边） -->
+      <div class="nc-card">
+        <h2 class="nc-add__section-title">我的NC号</h2>
         <div v-if="displayNC" class="nc-nc-number">{{ displayNC }}</div>
         <p class="nc-hint nc-u-hint-flush nc-u-mb-3">把这个号告诉别人，他们就能请求加你；通不通过你说了算。</p>
         <div class="nc-field">
@@ -257,7 +256,7 @@ onActivated(() => { loadMyProfile() })
       </div>
 
       <!-- 安装到桌面 -->
-      <div class="nc-u-mx-4 nc-u-mt-4">
+      <div class="nc-u-mt-4">
         <div v-if="installed" class="nc-install nc-install--done">
           <span class="nc-install__icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
@@ -290,96 +289,79 @@ onActivated(() => { loadMyProfile() })
         </div>
       </div>
 
-      <ul class="nc-list nc-u-mt-4">
-        <li class="nc-list-item" @click="enableNotify" role="button" tabindex="0">
-          <div class="nc-list-item__body">
-            <div class="nc-list-item__title">开启消息提醒</div>
-            <div class="nc-list-item__desc">{{ notifyState }}</div>
-          </div>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
-        </li>
+      <div class="nc-cellgrp">
+        <div class="nc-cell" @click="enableNotify" role="button" tabindex="0">
+          <span class="nc-cell__label">开启消息提醒</span>
+          <span class="nc-cell__value">{{ notifyState }}</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
         <!-- 设备入口：任何一端都能进，不再有主副判断（方案 §3.4） -->
-        <li class="nc-list-item" @click="router.push('/devices')" role="button" tabindex="0">
-          <div class="nc-list-item__body">
-            <div class="nc-list-item__title">我的设备</div>
-            <div class="nc-list-item__desc">看看哪些设备在用同一个号，随时移出</div>
-          </div>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
-        </li>
-        <li class="nc-list-item">
-          <div class="nc-list-item__body">
-            <div class="nc-list-item__title">外观</div>
-            <div class="nc-list-item__desc">浅色、深色，或跟着系统走</div>
-          </div>
-        </li>
+        <div class="nc-cell" @click="router.push('/devices')" role="button" tabindex="0">
+          <span class="nc-cell__label">我的设备</span>
+          <span class="nc-cell__value">看看哪些设备在用同一个号</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+        <div class="nc-cell">
+          <span class="nc-cell__label">外观</span>
+          <span class="nc-cell__value">浅色、深色，或跟着系统走</span>
+        </div>
         <div class="nc-theme-picker">
           <button v-for="o in themeOptions" :key="o.value"
             class="nc-theme-picker__btn" :class="{ 'nc-theme-picker__btn--on': themePref === o.value }"
             @click="chooseTheme(o.value)">{{ o.label }}</button>
         </div>
-        <li v-if="store.faceAvailable" class="nc-list-item nc-list-item--switch">
-          <div class="nc-list-item__body">
-            <div class="nc-list-item__title">刷脸进入</div>
-            <div class="nc-list-item__desc">刷脸快速进入，展示恢复码时再刷一次确认本人；脸不参与你的号。</div>
-          </div>
+        <div v-if="store.faceAvailable" class="nc-cell nc-cell--switch">
+          <span class="nc-cell__label">刷脸进入</span>
           <label class="nc-switch" @click.stop>
             <input type="checkbox" :checked="store.faceEnabled" :disabled="faceBusy" @change="toggleFace" />
             <span class="nc-switch__track"></span>
           </label>
-        </li>
-        <li class="nc-list-item nc-list-item--switch">
-          <div class="nc-list-item__body">
-            <div class="nc-list-item__title">聊天记录自备份</div>
-            <div class="nc-list-item__desc">默认关。开启后聊天记录加密备份到转话站，换设备能带回；不开则只留本机。</div>
-          </div>
+        </div>
+        <div class="nc-cell nc-cell--switch">
+          <span class="nc-cell__label">聊天记录自备份</span>
           <label class="nc-switch" @click.stop>
             <input type="checkbox" :checked="msgBackup" :disabled="msgBackupBusy" @change="toggleMsgBackup" />
             <span class="nc-switch__track"></span>
           </label>
-        </li>
-        <li class="nc-list-item" @click="router.push('/add-device')" role="button" tabindex="0">
-          <div class="nc-list-item__body">
-            <div class="nc-list-item__title">添加设备</div>
-            <div class="nc-list-item__desc">在另一台手机或电脑上用同一个号</div>
-          </div>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
-        </li>
-        <li class="nc-list-item" @click="recoveryInfoOpen = true" role="button" tabindex="0">
-          <div class="nc-list-item__body"><div class="nc-list-item__title">关于恢复码</div></div>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
-        </li>
-        <li class="nc-list-item" @click="relaysOpen = !relaysOpen" role="button" tabindex="0">
-          <div class="nc-list-item__body">
-            <div class="nc-list-item__title">转话站设置</div>
-            <div class="nc-list-item__desc">
-              <span v-if="relayStatus === 'connected'" class="nc-relay-dot nc-relay-dot--ok"></span>
-              <span v-if="relayStatus === 'partial'" class="nc-relay-dot nc-relay-dot--wait"></span>
-              <span v-else-if="relayStatus === 'connecting'" class="nc-relay-dot nc-relay-dot--wait"></span>
-              <span v-else class="nc-relay-dot nc-relay-dot--off"></span>
-              {{ relayStatus === 'connected' ? `已连通（${relayCounts.online}/${relayCounts.total} 条转话站）` : relayStatus === 'partial' ? `部分连通（${relayCounts.online}/${relayCounts.total} 条），消息照常收发` : relayStatus === 'connecting' ? '正在连接转话站…' : '没连上——点这里换国内可用的转话站' }}
-            </div>
-          </div>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
-        </li>
-        <li class="nc-list-item" @click="doCheck" role="button" tabindex="0">
-          <div class="nc-list-item__body"><div class="nc-list-item__title">看看有没有新版</div></div>
-          <span class="nc-list-item__aside">{{ checking ? '正在看…' : '' }}</span>
-        </li>
-        <li class="nc-list-item" @click="aboutOpen = true" role="button" tabindex="0">
-          <div class="nc-list-item__body"><div class="nc-list-item__title">关于 NoChat</div></div>
-          <span class="nc-list-item__aside">v{{ VERSION }}</span>
-        </li>
-        <li class="nc-list-item nc-list-item--danger" @click="logoutOpen = true" role="button" tabindex="0">
-          <div class="nc-list-item__body">
-            <div class="nc-list-item__title">退出这台设备</div>
-            <div class="nc-list-item__desc">清空这台设备上的全部数据，恢复码可以找回身份</div>
-          </div>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
-        </li>
-      </ul>
+        </div>
+        <div class="nc-cell" @click="router.push('/add-device')" role="button" tabindex="0">
+          <span class="nc-cell__label">添加设备</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+        <div class="nc-cell" @click="recoveryInfoOpen = true" role="button" tabindex="0">
+          <span class="nc-cell__label">关于身份码</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+        <div class="nc-cell" @click="relaysOpen = !relaysOpen" role="button" tabindex="0">
+          <span class="nc-cell__label">转话站设置</span>
+          <span class="nc-cell__value">
+            <span v-if="relayStatus === 'connected'" class="nc-relay-dot nc-relay-dot--ok"></span>
+            <span v-else-if="relayStatus === 'partial' || relayStatus === 'connecting'" class="nc-relay-dot nc-relay-dot--wait"></span>
+            <span v-else class="nc-relay-dot nc-relay-dot--off"></span>
+            {{ relayStatus === 'connected' ? `已连通（${relayCounts.online}/${relayCounts.total}）` : relayStatus === 'partial' ? `部分连通（${relayCounts.online}/${relayCounts.total}）` : relayStatus === 'connecting' ? '正在连接…' : '没连上' }}
+          </span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+        <div class="nc-cell" @click="doCheck" role="button" tabindex="0">
+          <span class="nc-cell__label">看看有没有新版</span>
+          <span class="nc-cell__value">{{ checking ? '正在看…' : '' }}</span>
+        </div>
+        <div class="nc-cell" @click="aboutOpen = true" role="button" tabindex="0">
+          <span class="nc-cell__label">关于 NoChat</span>
+          <span class="nc-cell__value">v{{ VERSION }}</span>
+        </div>
+      </div>
+
+      <div class="nc-cellgrp">
+        <div class="nc-cell nc-cell--danger" @click="logoutOpen = true" role="button" tabindex="0">
+          <span class="nc-cell__label">退出这台设备</span>
+        </div>
+      </div>
+
+      <p class="nc-hint nc-u-mb-4">退出会清空这台设备上的全部数据；身份码可以找回身份。</p>
 
       <!-- 升级提示 -->
-      <div v-if="updateInfo" class="nc-card nc-u-mx-4 nc-u-mt-4">
+      <div v-if="updateInfo" class="nc-card nc-u-mt-4">
         <template v-if="updateInfo.hasUpdate">
           <div class="nc-u-title-primary">有新版本 v{{ updateInfo.latest }}</div>
           <p class="nc-hint">你现在用的是 v{{ updateInfo.current }}。要不要升级，由你说了算，我们不会替你动手。</p>
@@ -391,7 +373,7 @@ onActivated(() => { loadMyProfile() })
       </div>
 
       <!-- 转话站设置展开 -->
-      <div v-if="relaysOpen" class="nc-u-mx-4 nc-u-mb-4 nc-u-mt-4">
+      <div v-if="relaysOpen" class="nc-u-mb-4 nc-u-mt-4">
         <div class="nc-card">
           <div class="nc-u-title-primary nc-u-mb-2">默认转话站</div>
           <p class="nc-hint nc-u-hint-flush nc-u-mb-3">消息在手机上就锁好了，转话站只负责传递，看不到内容。</p>
@@ -410,12 +392,12 @@ onActivated(() => { loadMyProfile() })
       </div>
     </div>
 
-    <!-- 恢复码规则说明 -->
+    <!-- 身份码规则说明 -->
     <div v-if="recoveryInfoOpen" class="nc-overlay" @click.self="recoveryInfoOpen = false">
       <div class="nc-sheet">
-        <div class="nc-sheet__title">关于恢复码</div>
+        <div class="nc-sheet__title">关于身份码</div>
         <div class="nc-warning-box">
-          恢复码只在初次生成时露面一次，之后再不会显示。请把你当初抄好的那组词收好。
+          身份码只在初次生成时露面一次，之后再不会显示。请把你当初抄好的那组词收好。
         </div>
         <p class="nc-hint">用它换设备时，<strong>只带回身份和通讯录</strong>，<strong>不带回聊天记录</strong>。聊过的字句，只留在当时那台设备上。</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-2" @click="recoveryInfoOpen = false">知道了</button>
