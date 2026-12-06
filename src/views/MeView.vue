@@ -358,7 +358,7 @@ onActivated(() => { loadMyProfile() })
         </div>
       </div>
 
-      <p class="nc-hint nc-u-mb-4">退出会清空这台设备上的全部数据；身份码可以找回身份。</p>
+      <p class="nc-hint nc-u-mb-4">退出只锁界面，不删数据；本机聊天记录保留。再次进入需刷脸，或输入 12 词身份码验证。</p>
 
       <!-- 升级提示 -->
       <div v-if="updateInfo" class="nc-card nc-u-mt-4">
@@ -419,8 +419,8 @@ onActivated(() => { loadMyProfile() })
       <div class="nc-sheet nc-u-center">
         <div class="nc-sheet__title">退出这台设备？</div>
         <div class="nc-warning-box nc-u-mb-4">
-          退出会清空这台设备上的身份、通讯录和聊天记录，<strong>不可恢复</strong>。
-          想以后回来，先用你抄好的 12 个词（在另一台设备上还能看的话，也可以从那边添加回来）。
+          退出只锁界面，不删本机数据；身份、通讯录和聊天记录都保留在这台设备上。
+          再次进入需刷脸，或输入当初抄好的 12 词身份码验证。
         </div>
         <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="logoutBusy" @click="doLogout">
           {{ logoutBusy ? '正在退出…' : '确认退出' }}
