@@ -2,7 +2,7 @@
 // 添加设备（唯一入口，方案 §1.2 路径 B / §2.3）
 //
 // 单页双角色，用 query 区分：
-//   无 query              → 发起页：新设备出码 + 180s 倒计时 + 「输入恢复码」兜底
+//   无 query              → 发起页：新设备出码 + 180s 倒计时 + 「输入身份码」兜底
 //   ?s=<session>&x=<xPub> → 批准页：已登录的一端确认「把 NoChat 添加到这台新设备？」
 //
 // 方向铁律：**新设备永远出码，其它端永远扫**。不再有"谁是老设备谁是新的"。
@@ -95,13 +95,13 @@ async function beginClaim() {
       } catch (e) {
         role.value = 'error'
         msg.value = e instanceof Error ? e.message : '没能把号带过来，请再试一次'
-        detail.value = '也可以改用手输恢复码：点下面的「输入恢复码」。'
+        detail.value = '也可以改用手输身份码：点下面的「输入身份码」。'
       }
     })
   } catch (e) {
     role.value = 'error'
     msg.value = e instanceof Error ? e.message : '二维码没生成出来，请再试一次'
-    detail.value = '网络不稳时可以点下面的「输入恢复码」手动添加。'
+    detail.value = '网络不稳时可以点下面的「输入身份码」手动添加。'
   }
 }
 
@@ -111,7 +111,7 @@ onMounted(async () => {
     if (!id) {
       role.value = 'error'
       msg.value = '这台设备还没设置过 NoChat，没法把号给出去。'
-      detail.value = '请先用「输入恢复码」把号找回来，再扫这个码。'
+      detail.value = '请先用「输入身份码」把号找回来，再扫这个码。'
       return
     }
     role.value = 'approve'
@@ -131,7 +131,7 @@ watch(isApprove, async (yes) => {
     if (!id) {
       role.value = 'error'
       msg.value = '这台设备还没设置过 NoChat，没法把号给出去。'
-      detail.value = '请先用「输入恢复码」把号找回来，再扫这个码。'
+      detail.value = '请先用「输入身份码」把号找回来，再扫这个码。'
       return
     }
     role.value = 'approve'
@@ -175,7 +175,7 @@ function back() {
 </script>
 
 <template>
-  <section class="nc-page nc-page--list">
+  <section class="nc-page nc-page--form">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
@@ -188,7 +188,7 @@ function back() {
       <template v-if="role === 'new' || role === 'init'">
         <div class="nc-card nc-u-center">
           <h2 class="nc-dev-lead">用你已经在用的 NoChat，扫这个码</h2>
-          <p class="nc-hint nc-u-hint-flush nc-u-mb-4">手机上没有扫码的，可以点下面「输入恢复码」。</p>
+          <p class="nc-hint nc-u-hint-flush nc-u-mb-4">手机上没有扫码的，可以点下面「输入身份码」。</p>
 
           <div class="nc-qr nc-u-mt-2">
             <img v-if="qr && !expired" :src="qr" alt="添加设备的二维码" />
@@ -205,7 +205,7 @@ function back() {
             换一张二维码
           </button>
           <button v-else class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" @click="goRecovery">
-            输入恢复码
+            输入身份码
           </button>
           <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="back">返回</button>
         </div>
@@ -253,7 +253,7 @@ function back() {
           <p class="nc-hint nc-warn">{{ msg }}</p>
           <p v-if="detail" class="nc-hint">{{ detail }}</p>
           <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-5" @click="restart">再来一次</button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="goRecovery">输入恢复码</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="goRecovery">输入身份码</button>
         </div>
       </template>
     </div>

@@ -116,7 +116,7 @@ onUnmounted(() => window.removeEventListener('pointerup', pointerUp))
 </script>
 
 <template>
-  <section class="nc-page nc-page--list">
+  <section class="nc-page nc-page--form">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>

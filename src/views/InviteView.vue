@@ -45,12 +45,12 @@ async function send() {
 </script>
 
 <template>
-  <section class="nc-page">
-    <header class="nc-topbar">
+  <section class="nc-page nc-page--form">
+    <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="router.replace('/messages')">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span class="nc-topbar__title">发送好友请求</span>
+      <span class="nc-header__title">发送好友请求</span>
       <span class="nc-header__spacer"></span>
     </header>
 

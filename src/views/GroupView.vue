@@ -56,7 +56,7 @@ async function rotateKey() {
   flash(ok ? '群钥匙已更换，已通知成员' : '没能更换群钥匙')
 }
 async function leave() {
-  if (!confirm('确定退出这个群？本机的群聊记录会清掉，恢复码也找不回来。')) return
+  if (!confirm('确定退出这个群？本机的群聊记录会清掉，身份码也找不回来。')) return
   await store.leaveGroup(gid.value)
   router.push('/messages')
 }
@@ -125,7 +125,19 @@ function playVoice(m: Message) {
   new Audio(m.media.dataUrl).play().catch(() => flash('播放失败'))
 }
 function voiceLabel(m: Message) { return `${Math.max(1, Math.round((m.media?.durationMs || 1000) / 1000))} 秒` }
-function timeLabel(ts: number) { const d = new Date(ts); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}` }
+/** 画布 .chat-time：消息区顶部居中一条「今天 09:18」 */
+const chatTimeLabel = computed(() => {
+  const first = store.messages[0]
+  if (!first) return ''
+  const d = new Date(first.ts)
+  const now = new Date()
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  const yest = new Date(now.getTime() - 86400000)
+  const isYest = d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const day = sameDay ? '今天' : isYest ? '昨天' : `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+})
 
 async function kick(pub: string) {
   if (!confirm('确定移出这位成员？移出后他将看不到群消息。')) return
@@ -159,6 +171,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     </header>
 
     <div ref="listEl" class="nc-chat__messages">
+      <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>
       <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
         <div class="nc-empty__icon">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
@@ -170,7 +183,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
         <span class="nc-avatar nc-avatar--sm">{{ memberName(m.from).slice(0,1) }}</span>
         <div class="nc-msg__body">
-          <div class="nc-msg__sender">{{ memberName(m.from) }} · {{ timeLabel(m.ts) }}</div>
+          <div v-if="m.from !== store.myPub" class="nc-msg__sender">{{ memberName(m.from) }}</div>
           <div v-if="m.type === 'text'" class="nc-bubble">{{ m.plaintext }}</div>
           <div v-else-if="m.type === 'emoji'" class="nc-bubble nc-bubble--emoji">{{ m.plaintext }}</div>
           <div v-else-if="m.type === 'image'" class="nc-bubble nc-bubble--image">
