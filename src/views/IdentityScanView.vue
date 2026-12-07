@@ -104,7 +104,7 @@ onUnmounted(stop)
 
       <!-- 失败/被拒：红条在取景框下面，不遮框 -->
       <p v-if="message" class="nc-warning-box scan-warn">{{ message }}</p>
-      <button v-if="state === 'denied' || state === 'failed'" class="scan-retry" @click="start">重试一次</button>
+      <button v-if="state === 'denied' || state === 'failed'" class="scan-retry" @click="start">{{ t('pair.cam.retry') }}</button>
 
       <button class="btn-main" @click="router.push('/identity/input')">{{ t('identity.scan.manualFallback') }}</button>
     </div>

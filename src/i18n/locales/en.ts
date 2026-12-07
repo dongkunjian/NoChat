@@ -159,6 +159,7 @@ export const en = {
   'phrase.show.hideNow': 'Done viewing — hide now',
   'phrase.show.saveNote':
     'Write it on paper, or store it offline. <strong>Don\'t screenshot it, don\'t paste it into chats, and don\'t send it to anyone</strong> — not even "support".',
+  'phrase.show.saveNoteTitle': 'Save note:',
   'phrase.show.loseWarning':
     'Lose these 12 words and the contacts on this account are gone for good — nobody can help, including us.',
   'phrase.show.othersAreYou':
@@ -845,6 +846,7 @@ export const en = {
   'chat.trans.neverTranslate': "Identity Code / NC ID and system notices aren't translated",
   'chat.trans.cannot': "This message can't be translated",
   'chat.trans.cloud': "Translated (cloud)",
+  'chat.trans.cloudConsent': "Cloud translation sends message text to a third-party service (data leaves your device). Only enable it when on-device translation isn't available; you can turn it off anytime. Agree?",
   'chat.trans.local': "Translated (on device)",
   'chat.trans.fail': "Translation failed. Try again",
   'chat.copy.fail': "Copy failed",

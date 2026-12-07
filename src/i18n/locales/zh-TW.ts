@@ -134,6 +134,7 @@ export const zhTW = {
   'phrase.show.copyWarning': '只複製不算收好：請抄在紙上或離線儲存，別只留在剪貼簿裡。',
   'phrase.show.hideNow': '看完了，立即隱藏',
   'phrase.show.saveNote': '抄在紙上，或存在不連網的地方。<strong>別截圖存相簿、別貼進聊天工具、別發給任何人</strong>——包括自稱客服的人。',
+  'phrase.show.saveNoteTitle': '儲存說明：',
   'phrase.show.loseWarning': '這 12 個詞弄丟了，這個帳號上的通訊錄就再也找不回來，沒有人能幫你——包括我們。',
   'phrase.show.othersAreYou': '誰拿到它，誰就是「你」。看到它的人越多，你的帳號越不安全。',
 
@@ -756,6 +757,7 @@ export const zhTW = {
   'chat.trans.neverTranslate': "身份碼 / NC號 / 系統通知不參與翻譯",
   'chat.trans.cannot': "這則訊息無法翻譯",
   'chat.trans.cloud': "已翻譯（雲端）",
+  'chat.trans.cloudConsent': "雲端翻譯會把訊息內容傳送到第三方服務（資料出境）。本機翻譯不可用時才需開啟，你隨時可以關閉。是否同意？",
   'chat.trans.local': "已翻譯（本機）",
   'chat.trans.fail': "翻譯失敗，請再試一次",
   'chat.copy.fail': "複製失敗",

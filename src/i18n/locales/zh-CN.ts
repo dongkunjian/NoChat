@@ -131,6 +131,7 @@ export const zhCN = {
   'phrase.show.copyWarning': '光复制不算收好：抄到纸上或离线存好，别只留在剪贴板里。',
   'phrase.show.hideNow': '看完了，立即隐藏',
   'phrase.show.saveNote': '抄在纸上，或存在不联网的地方。<strong>别截图存相册、别贴进聊天工具、别发给任何人</strong>——包括自称客服的人。',
+  'phrase.show.saveNoteTitle': '保存说明：',
   'phrase.show.loseWarning': '这 12 个词丢了，这个号上的通讯录就再也找不回来，没有人能帮你——包括我们。',
   'phrase.show.othersAreYou': '谁拿到它，谁就是「你」。看到它的人越多，你的号越不安全。',
 
@@ -753,6 +754,7 @@ export const zhCN = {
   'chat.trans.neverTranslate': "身份码 / NC号 / 系统通知不参与翻译",
   'chat.trans.cannot': "这条消息无法翻译",
   'chat.trans.cloud': "已翻译（云端）",
+  'chat.trans.cloudConsent': "云端翻译会把消息正文发送到第三方服务（数据出境）。本地翻译不可用时才需开启，你随时可以关闭。是否同意？",
   'chat.trans.local': "已翻译（本地）",
   'chat.trans.fail': "翻译失败，请重试",
   'chat.copy.fail': "复制失败",

@@ -95,7 +95,7 @@ async function copyMessage(msgId: string) {
 function toggleAutoTranslate() {
   if (!autoTranslate.value) {
     const consented = localStorage.getItem(CLOUD_CONSENT_KEY) === '1'
-    if (!consented && !window.confirm(cloudConsentPrompt())) return
+    if (!consented && !window.confirm(cloudConsentPrompt((k) => t(k)))) return
   }
   autoTranslate.value = !autoTranslate.value
   saveTransPrefs()

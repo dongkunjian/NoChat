@@ -205,6 +205,13 @@ export function makeTranslationRecord(
 /** 云端同意状态读写键（存 KV，不改任何消息存储）。 */
 export const CLOUD_CONSENT_KEY = 'translate-cloud-consent'
 
-export function cloudConsentPrompt(): string {
-  return '云端翻译会把消息正文发送到第三方服务（数据出境）。本地翻译不可用时才需开启，你随时可以关闭。是否同意？'
+/**
+ * 云端翻译「数据出境」知情同意文案。
+ * - core 不依赖 i18n 模块：view 层通过 t 回调注入本地化文案（依赖倒置）。
+ * - 无参调用返回中文兜底（历史调用点 / 测试契约：必须含「数据出境」）。
+ */
+export function cloudConsentPrompt(t?: (key: 'chat.trans.cloudConsent') => string): string {
+  return t
+    ? t('chat.trans.cloudConsent')
+    : '云端翻译会把消息正文发送到第三方服务（数据出境）。本地翻译不可用时才需开启，你随时可以关闭。是否同意？'
 }

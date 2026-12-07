@@ -106,7 +106,7 @@ onUnmounted(() => {
       <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="hideNow">{{ t('phrase.show.hideNow') }}</button>
 
       <div class="nc-honest nc-u-mt-5">
-        <p class="nc-honest__lead">保存说明：</p>
+        <p class="nc-honest__lead">{{ t('phrase.show.saveNoteTitle') }}</p>
         <p>{{ noteParts[0] }}<strong>{{ noteParts[1] }}</strong>{{ noteParts[2] }}</p>
         <p>{{ t('phrase.show.loseWarning') }}</p>
         <p>{{ t('phrase.show.othersAreYou') }}</p>
