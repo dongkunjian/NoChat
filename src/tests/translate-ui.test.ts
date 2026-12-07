@@ -1,0 +1,110 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import {
+  SUPPORTED_LANGUAGES, DEFAULT_TARGET_LANG, CLOUD_DEFAULT_ENABLED,
+  checkNeverTranslate, isNeverTranslate, translateText, makeTranslationRecord,
+  cloudConsentPrompt, CLOUD_CONSENT_KEY,
+} from '../core/translate'
+import { WORDLIST } from '../core/mnemonic'
+
+/**
+ * 聊天内容翻译 · 全链路契约测试
+ *
+ * 覆盖 09 规格从核心层到 UI 接线的关键不变量：
+ * - 核心层：10 语种、默认中文、云端默认关、永不翻译守卫、只增不改记录。
+ * - UI 接线：ChatView 长按菜单 / 译文块 / 原文译文切换 / 云端同意 / 目标语言。
+ * - 样式：theme.css 双主题译文块 + 微信式开关，且遵守 theme.css 唯一真源（T16）。
+ * 目的：防止后续 i18n 化/重构误删翻译功能（老板已验收翻译效果图，功能不可回退）。
+ */
+
+describe('翻译核心层 · 09 规格不变量', () => {
+  it('首批 10 语种，默认 zh-CN，云端默认关闭', () => {
+    expect(SUPPORTED_LANGUAGES).toEqual([
+      'zh-CN', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru', 'ar', 'pt-BR',
+    ])
+    expect(DEFAULT_TARGET_LANG).toBe('zh-CN')
+    expect(CLOUD_DEFAULT_ENABLED).toBe(false)
+  })
+
+  it('12 词身份码命中永不翻译（真实词表前 12 词）', () => {
+    const code = WORDLIST.slice(0, 12).join(' ')
+    expect(checkNeverTranslate(code)).toEqual({ hit: true, kind: 'identity-code' })
+    expect(isNeverTranslate(code)).toBe(true)
+  })
+
+  it('NC号 / 系统通知命中永不翻译', () => {
+    expect(checkNeverTranslate('加我 NC号：NoChat88')?.kind).toBe('nc-number')
+    expect(checkNeverTranslate('[系统] 你已加入圈子')?.kind).toBe('system-notice')
+  })
+
+  it('普通外语不误伤，云端未同意不外传', async () => {
+    expect(isNeverTranslate('Could we move the meeting to Friday?')).toBe(false)
+    const dangerousProvider = {
+      name: 'cloud-test', sendsDataOffDevice: true,
+      async translate() { throw new Error('不应在未同意时调用云端') },
+    }
+    const res = await translateText('hello', 'zh-CN', { provider: dangerousProvider })
+    expect(res.engine).toBe('local')
+    expect(res.text).toBe('hello')
+  })
+
+  it('译文是派生记录，只增不改（无写回原消息字段）', async () => {
+    const res = await translateText('hello', 'zh-CN')
+    const rec = makeTranslationRecord('msg-1', res, 'zh-CN', res.detectedFrom)
+    expect(rec).toMatchObject({ id: 'tr:msg-1:zh-CN', sourceMessageId: 'msg-1', to: 'zh-CN' })
+    expect(Object.keys(rec)).not.toContain('plaintext')
+    expect(Object.keys(rec)).not.toContain('from_original')
+  })
+
+  it('云端同意文案含「数据出境」警示，同意键独立于消息存储', () => {
+    expect(cloudConsentPrompt()).toContain('数据出境')
+    expect(CLOUD_CONSENT_KEY).toBe('translate-cloud-consent')
+  })
+})
+
+describe('翻译 UI 接线 · ChatView 静态契约', () => {
+  const root = resolve(__dirname, '../..')
+  const chatView = readFileSync(resolve(root, 'src/views/ChatView.vue'), 'utf8')
+  const theme = readFileSync(resolve(root, 'src/styles/theme.css'), 'utf8')
+
+  it('ChatView 接入核心层 API', () => {
+    for (const api of ['translateText', 'makeTranslationRecord', 'checkNeverTranslate', 'SUPPORTED_LANGUAGES']) {
+      expect(chatView).toContain(api)
+    }
+  })
+
+  it('长按/右键出「复制/翻译」菜单', () => {
+    expect(chatView).toContain('@contextmenu')
+    expect(chatView).toContain('@touchstart')
+    expect(chatView).toContain('nc-trans-menu__hi')
+    expect(chatView).toContain('>翻译<')
+  })
+
+  it('气泡内译文块 + 原文/译文切换（只增不改）', () => {
+    expect(chatView).toContain('nc-bubble__trans')
+    expect(chatView).toContain('>译文<')
+    expect(chatView).toContain('>原文<')
+    expect(chatView).toContain('transRecords')
+  })
+
+  it('右上角消息翻译开关 + 目标语言设置', () => {
+    expect(chatView).toContain('消息翻译')
+    expect(chatView).toContain('nc-sw--on')
+    expect(chatView).toContain('翻译目标语言')
+    expect(chatView).toContain('changeTargetLang')
+  })
+
+  it('永不翻译命中只提示，云端需数据出境同意', () => {
+    expect(chatView).toContain('不参与翻译')
+    expect(chatView).toContain('CLOUD_CONSENT_KEY')
+    expect(chatView).toContain('cloudConsentPrompt')
+  })
+
+  it('theme.css 有双主题译文块样式（T16 无 fallback 由 theme-contrast.test.ts 覆盖）', () => {
+    expect(theme).toContain('.nc-bubble__trans')
+    expect(theme).toContain('.nc-sw--on')
+    expect(theme).toContain('[data-theme="dark"] .nc-bubble__trans')
+  })
+})
