@@ -39,6 +39,23 @@ export const en = {
   'common.unreadOverflow': '99+',
   'common.copyFailed': "Couldn't copy. Press and hold to select.",
 
+  // ── common · Phase 1 (honest / clipboard / phrase / busy) ─────────
+  'common.clipboard.empty': 'Nothing on the clipboard',
+  'common.clipboard.blocked':
+    'The browser blocked clipboard access. Press and hold the field to paste manually.',
+  'common.honest.lead': 'First, be clear:',
+  'common.honest.contactsSynced':
+    'Once restored, your contacts come with you — <strong>chat history doesn\'t</strong>. Those messages stay on the device where you had them.',
+  'common.honest.loseWarning':
+    'These 12 words are your account. Lose them and the contacts on that account are gone for good — nobody can help, including us.',
+  'common.phrase.countShort': 'You need 12 words, separated by spaces. Not one fewer.',
+  'common.phrase.faceFail': "That didn't match. Try again, or use your Identity Code below.",
+  'common.phrase.wrongDevice':
+    "These 12 words aren't the account on this device. Check them again.",
+  'common.phrase.recheck': "That didn't match. Check them again.",
+  'common.busy.recognizing': 'Verifying…',
+  'common.busy.verifying': 'Verifying…',
+
   // ── welcome ──────────────────────────────────────────────────
   'welcome.tagline': 'A quieter way to chat',
   'welcome.claim': 'Chat freely. Stay free.',
@@ -77,6 +94,238 @@ export const en = {
     "That code doesn't match. Check the 12 words you wrote down and try again.",
   'identity.fingerprint': 'Identity fingerprint',
   'identity.restored': 'Identity restored',
+
+  // ── identity · Phase 1 (create / scan / input) ──────────────────────
+  'identity.create.existingError':
+    'An identity already exists on this device. To view your Identity Code, go to Me → My Identity Code.',
+  'identity.create.generateFail': "Couldn't create an identity. Try again.",
+  'identity.code.lead':
+    'These 12 words are the <b>only way</b> back to your identity. Shown once — write them down, screenshot, or copy them.',
+  'identity.code.copySuccess': 'Identity Code copied',
+  'identity.code.copyFail': "Couldn't copy. Write them down by hand.",
+  'identity.code.enterFail': "Couldn't enter. Try again.",
+  'identity.code.entering': 'Entering…',
+  'identity.scan.noCamera':
+    'This device/browser can\'t use the camera. Use "Enter Identity Code" below instead.',
+  'identity.scan.noDetector':
+    'This browser can\'t detect QR codes. Use "Enter Identity Code" below instead.',
+  'identity.scan.cameraDenied':
+    'Camera access was denied. Allow it in your browser settings, or use "Enter Identity Code" below.',
+  'identity.scan.cameraBusy':
+    "The camera won't open — another app may be using it. Try again, or use \"Enter Identity Code\" below.",
+  'identity.scan.lead': 'Fit the Identity Code QR code from your other device into the frame.',
+  'identity.scan.openingCamera': 'Opening camera…',
+  'identity.scan.alignHint': 'Line up the QR code to scan automatically',
+  'identity.scan.manualFallback': "Can't scan? Enter Identity Code",
+  'identity.input.wordCount':
+    'You need 12 words, but there are only {n}. Separate them with spaces.',
+  'identity.input.badWord': "Word {n} isn't in the word list. Check that one.",
+  'identity.input.restoredBoth': 'Restored {contacts} contacts and {groups} groups',
+  'identity.input.restoredContacts': 'Restored {contacts} contacts',
+  'identity.input.unrecognized': "That didn't match. Check the 12 words.",
+  'identity.input.lead':
+    'Nobody memorizes 12 words. Just paste the Identity Code you saved in your notes.',
+  'identity.input.pastePlaceholder': 'Paste here, or type the 12 words (separated by spaces)',
+  'identity.input.connecting': 'Connecting…',
+  'identity.version': 'NoChat v{version}',
+
+  // ── phrase (identity-code gate / temporary reveal) ─────────────────
+  'phrase.gate.noFace':
+    'No face verification is available on this device. Use your Identity Code below.',
+  'phrase.gate.tooManyFails':
+    'Still wrong. Check the 12 words you wrote down, or use face verification on this device.',
+  'phrase.gate.lead':
+    'These 12 words are your account — anyone who sees them can take it. Confirm it\'s you first.',
+  'phrase.gate.noFaceHint':
+    "Face verification isn't set up on this device. Use your Identity Code below.",
+  'phrase.gate.codeLabel': 'Verify with Identity Code',
+  'phrase.gate.codePlaceholder': 'Enter the 12 words in order, separated by spaces',
+  'phrase.gate.verifyButton': 'Verify and view',
+  'phrase.gate.localOnly':
+    'Verification happens only on this device. <strong>Your Identity Code is never sent anywhere</strong>, and no network is used.',
+  'phrase.gate.saveHint':
+    'Once you\'ve seen it, write it on paper. Don\'t screenshot it, don\'t paste it into chats, and don\'t send it to anyone — not even "support".',
+
+  // ── phrase.show (temporary reveal) ─────────────────────────────────
+  'phrase.show.readFail': "Couldn't read your Identity Code. Go back and try again.",
+  'phrase.show.copyFail': "Couldn't copy. Write down the 12 words above by hand.",
+  'phrase.show.lead': 'These 12 words are your account',
+  'phrase.show.autoHide':
+    'Write them on paper, in order, without mistakes. Hides automatically in {n} seconds.',
+  'phrase.show.reading': 'Reading…',
+  'phrase.show.copiedHint': 'Copied! Write it on paper now',
+  'phrase.show.copyWarning':
+    "Copying isn't enough: write it on paper or save it offline, not just in the clipboard.",
+  'phrase.show.hideNow': 'Done viewing — hide now',
+  'phrase.show.saveNote':
+    'Write it on paper, or store it offline. <strong>Don\'t screenshot it, don\'t paste it into chats, and don\'t send it to anyone</strong> — not even "support".',
+  'phrase.show.loseWarning':
+    'Lose these 12 words and the contacts on this account are gone for good — nobody can help, including us.',
+  'phrase.show.othersAreYou':
+    'Whoever has them becomes "you". The more people who see them, the less safe your account is.',
+
+  // ── qr (my QR code) ────────────────────────────────────────────────
+  'qr.buildFail': "Couldn't generate the code. Try again.",
+  'qr.notReady': "The code isn't ready yet. Hang on.",
+  'qr.saved': 'Saved to photos',
+  'qr.ncLabel': 'NC ID: {nc}',
+  'qr.noNcYet': 'No NC ID set yet',
+  'qr.tip':
+    'Scanning this code only shows my NC ID card.<br />To add me as a friend, I have to approve it.',
+  'qr.savePressed': 'Saved',
+
+  // ── nc (set NC ID) ─────────────────────────────────────────────────
+  'nc.validate.empty': 'Enter a new NC ID',
+  'nc.validate.space': "An NC ID can't contain spaces",
+  'nc.validate.chars': 'Letters and numbers only — no symbols or Chinese characters',
+  'nc.validate.tooShort': 'At least 2 characters',
+  'nc.validate.tooLong': 'At most 16 characters',
+  'nc.sameAsCurrent': "That's your current NC ID",
+  'nc.saveOffline': "You're offline and the ID wasn't published. Check your connection and try again.",
+  'nc.saveFail': "Couldn't save. Try again.",
+  'nc.result.title': 'Result',
+  'nc.edit.title': 'Set my NC ID',
+  'nc.result.saved': 'NC ID saved',
+  'nc.result.sub': 'Your NC ID is now {nc}.<br />People can find you by it.',
+  'nc.edit.current': 'Current: {nc}',
+  'nc.edit.currentEmpty': 'Current: no NC ID set yet',
+  'nc.edit.placeholder': 'New NC ID (letters/numbers)',
+  'nc.busy.saving': 'Saving…',
+
+  // ── device (add device / verification code / approval) ─────────────
+  'device.title': 'Add Device',
+  'device.qr.genFail': "Couldn't generate the QR code. Try again.",
+  'device.qr.genFailHint':
+    'If the connection is shaky, use "Enter Identity Code" below instead.',
+  'device.offer.legacyReject':
+    'Received an outdated payload with no verification code — rejected. Ask the other device to update and scan again.',
+  'device.offer.legacyWhy':
+    "Without a verification code there's no way to confirm it's really your device, so it can't restore your identity.",
+  'device.offer.formatReject':
+    'The verification code or identity fingerprint is malformed — rejected.',
+  'device.offer.regenHint': 'Ask the other device to regenerate its QR code and scan again.',
+  'device.offer.expiredReject': 'This verification code has expired — rejected.',
+  'device.claim.syncing': 'All set. Syncing…',
+  'device.claim.contactsSynced': 'Contacts synced ({n} friends)',
+  'device.claim.autoFill': 'Your contacts will fill in when you open your next device.',
+  'device.claim.restoreFail': "Couldn't bring your account over. Try again.",
+  'device.claim.manualHint':
+    'You can also type your Identity Code instead: tap "Enter Identity Code" below.',
+  'device.reject.done': 'You rejected this add request.',
+  'device.reject.hint':
+    "If you're sure it's your device, just scan again. If it doesn't match, stop — someone may be impersonating you.",
+  'device.sas.computeFail': "Couldn't compute the verification code.",
+  'device.sas.computeFailNoId':
+    "This device has no identity set, or the new device's code is incomplete. Refresh the QR code and scan again.",
+  'device.sas.computeFailNet':
+    "Check this device's connection, then have the new device refresh its QR code and scan again.",
+  'device.approve.sending': 'Added. The new device is joining…',
+  'device.approve.fail': "Couldn't send it — you're offline. Try again later.",
+  'device.approve.failHint':
+    "Check this device's connection, then have the new device refresh its QR code and scan again.",
+  'device.noIdentity':
+    "NoChat isn't set up on this device, so it can't hand over the account.",
+  'device.noIdentityHint':
+    'Restore your account with "Enter Identity Code" first, then scan this code.',
+  'device.new.lead': 'Scan this code with the NoChat you already use',
+  'device.new.noScanHint': 'No phone to scan with? Tap "Enter Identity Code" below.',
+  'device.new.qrAlt': 'QR code for adding a device',
+  'device.qr.expiredTitle': 'This code expired',
+  'device.qr.expiredDesc': "Get a new one — nothing you've done is lost.",
+  'device.qr.countdown': 'Expires in <strong>{time}</strong>',
+  'device.qr.refresh': 'Get a new QR code',
+  'device.new.foot':
+    'This code is valid for 3 minutes, one use only.<br />Only your own devices should scan it. Anyone who has it can use your account.',
+  'device.verify.title': 'Check these 6 digits',
+  'device.verify.lead':
+    'The same 6 digits and the same identity fingerprint appear on your other device. They must match exactly.',
+  'device.verify.expired':
+    'This verification code expired. Ask that device to regenerate its QR code.',
+  'device.fingerprint.label': 'Identity fingerprint · first 6 public-key chars',
+  'device.valid.label': 'Still valid',
+  'device.agree.check': 'The 6 digits and identity fingerprint match on both sides',
+  'device.sas.expiredAction': 'Expired — scan again',
+  'device.verify.confirm': 'They match — add this device',
+  'device.verify.cancel': "Doesn't match — cancel",
+  'device.verify.foot':
+    "If it doesn't match, don't tap. Once added, your contacts sync over — chat history doesn't.",
+  'device.approve.title': 'Add NoChat to this new device?',
+  'device.approve.lead':
+    'First check that the new device shows the same 6 digits and the same identity fingerprint. Scanning is not authorizing.',
+  'device.approve.expired':
+    'This verification code expired. Have the new device refresh its QR code and scan again.',
+  'device.approve.targetLabel': "Which device you're authorizing",
+  'device.approve.targetValue': 'The new device (the one that scanned this code)',
+  'device.approve.timeLabel': 'Code generated at',
+  'device.approve.point1': 'Once added, both devices can send and receive for the same account',
+  'device.approve.point2': 'Contacts sync automatically',
+  'device.approve.point3': "Chat history doesn't sync",
+  'device.approve.aside': 'Only do this for your own devices.',
+  'device.approve.busy': 'Adding…',
+  'device.approve.confirm': 'They match — add',
+  'device.approve.notMine': 'Not my device',
+  'device.error.title': "Couldn't add",
+  'device.error.retry': 'Try again',
+
+  // ── recovery (restore identity) ────────────────────────────────────
+  'recovery.title': 'Restore Identity',
+  'recovery.state.idle': 'Getting ready to restore…',
+  'recovery.state.awaiting':
+    'Waiting for your other device to scan. If there\'s no response in 30 seconds, it switches to entering the 12-word Identity Code.',
+  'recovery.state.phraseEntered':
+    'Enter the 12 words you saved, separated by spaces. Your contacts and groups are found automatically after that.',
+  'recovery.state.phraseError': "That Identity Code doesn't match. Check the 12 words.",
+  'recovery.state.derived': 'Identity Code recognized. Connecting to the Relay Station.',
+  'recovery.state.announcing': 'Broadcasting the restore request.',
+  'recovery.state.collecting':
+    'Request sent. Waiting for devices holding your data to respond.',
+  'recovery.state.merging': 'Got a response. Merging contacts and groups.',
+  'recovery.state.partialReady': 'Contacts are restored. Still searching in the background.',
+  'recovery.state.partial': 'Some data was restored. Still searching in the background.',
+  'recovery.state.complete': 'Restore complete.',
+  'recovery.state.degradedEmpty':
+    'The Identity Code works, but your contacts are empty for now. Still searching in the background.',
+  'recovery.state.failedOffline': "Can't reach the Relay Station right now. Try again later.",
+  'recovery.state.failedNoData':
+    'No device on the network has your data yet. Wait a bit, or ask a friend to open NoChat once.',
+  'recovery.backupBoth': 'Old backup restored too: {contacts} contacts and {groups} groups',
+  'recovery.backupContacts': 'Old backup restored too: {contacts} contacts',
+  'recovery.progress':
+    'Restore {percent}% · Contacts {contacts} · Groups {groups} · Posts {posts} · Messages {messages}',
+  'recovery.scanning':
+    "Waiting for your other device to scan. No worries if it doesn't — after 30 seconds it switches to entering your Identity Code.",
+  'recovery.skipScan': 'Enter Identity Code directly',
+  'recovery.honest.last': "Don't enter it on someone else's device, and don't give it to anyone.",
+
+  // ── lock (screen lock / wake / sign out) ───────────────────────────
+  'lock.faceUnavailable':
+    'No face verification is available on this device. Use your Identity Code below.',
+  'lock.tooManyFails':
+    'Still wrong. Check the 12 words you wrote down, or use face verification on this device.',
+  'lock.logoutFlash': 'Logged out. Your chat history is still on this device.',
+  'lock.logout.lead':
+    'Logging out keeps your chat history on this device — <strong>nothing is deleted</strong>.<br />To get back in, verify with face or Identity Code.',
+  'lock.logout.clearHint':
+    'To delete your history too, go to Settings → Clear Local Data.',
+  'lock.logout.confirm': 'Log out',
+  'lock.logout.busy': 'Logging out…',
+  'lock.wake.title': 'Scan this code with NoChat on your phone to wake this device',
+  'lock.wake.qrAlt': 'QR code for waking this device',
+  'lock.wake.valid': 'Valid for {time}. A new one is generated automatically when it expires.',
+  'lock.wake.refresh': 'Get a new code',
+  'lock.wake.hint':
+    'This is a one-time wake request. It contains no Identity Code. Until phone support ships, enter with face verification or your Identity Code.',
+  'lock.wake.fallback': 'Use face / Identity Code instead',
+  'lock.locked.lead':
+    'Chat content is hidden. Nothing was deleted — your history is still here.<br />Get back in with face verification, your Identity Code, or your phone.',
+  'lock.locked.faceButton': 'Wake with face',
+  'lock.locked.noFaceHint':
+    "Face verification isn't set up on this device. Use your Identity Code below.",
+  'lock.locked.codeLabel': 'Or enter your Identity Code (12 words, separated by spaces)',
+  'lock.locked.codePlaceholder': 'Enter in order, separated by spaces',
+  'lock.locked.verifyButton': 'Verify and wake',
+  'lock.locked.foot':
+    'Locking only hides the screen; nothing is encrypted. Your chat history stays on this device and nobody can take it.',
 
   // ── home ─────────────────────────────────────────────────────
   'home.tab.chats': 'NoChat',
