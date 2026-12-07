@@ -102,6 +102,14 @@ export async function runMigrations(): Promise<{ groups: number; messages: numbe
   return { groups: g0, messages: m0 }
 }
 
+// 通用 kv 读写（circle 等 L6 模块用；不升级 DB schema、不进恢复码）。
+export async function getKV<T>(key: string): Promise<T | undefined> {
+  return (await db()).get('kv', key) as T | undefined
+}
+export async function setKV<T>(key: string, value: T): Promise<void> {
+  await (await db()).put('kv', value, key)
+}
+
 export async function setMsgBackupEnabled(enabled: boolean): Promise<void> { (await db()).put('kv', enabled, 'msg-backup-enabled') }
 export async function getMsgBackupEnabled(): Promise<boolean> { return !!(await (await db()).get('kv', 'msg-backup-enabled')) }
 

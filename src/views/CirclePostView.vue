@@ -4,12 +4,13 @@
 // 画布口径：navbar「发圈子」左返回→圈子、右侧三点；表单区一块 120 高的输入块（占位「这一刻的想法…」，
 // 文字贴顶）；下面图片 / 表情两个 26 号图标；底部整宽实心「发表」。
 //
-// 数据口径：core 的圈子写入（1018 索引 + 1019 碎片 + RS(5,8) 分发）还没落地，
-// 这里只把内容存进本机 `nochat-circle-posts`（owner = 自己的 pubkey，即协议 ['o', author]），
-// 发表后回列表顶部。不谎报「已分发到分发点」——真正分发接上后，只需把 saveMine 换成 core 调用。
+// 数据口径：core/circle.ts 已落地 1018 索引 + 1019 碎片 + RS(5,8) + E2E 加密后发布；
+// 本机 `nochat-circle-posts` 只做「发表后即时回显」缓存，发表必须同时走 core 发布。
+// 中继回执只代表「某中继收下」，不谎报「已分发到分发点」。
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { publishCirclePost } from '../core/circle'
 
 const router = useRouter()
 const store = useAppStore()
@@ -106,13 +107,24 @@ function saveMine(body: string, pics: string[]) {
   return true
 }
 
-function publish() {
+async function publish() {
   // 画布那颗「发表」永远是满色主按钮（不做置灰），所以空内容点了给提示而不是变灰
   if (busy.value) return
   if (!canPublish.value) { flash('写点什么再发吧'); return }
   busy.value = true
-  const ok = saveMine(text.value.trim(), imgs.value.slice())
-  busy.value = false
+  const body = text.value.trim()
+  const pics = imgs.value.slice()
+  const ok = saveMine(body, pics) // 本机即时回显（不替代 core 发布）
+  try {
+    const result = await publishCirclePost({ text: body, media: pics.map(src => ({
+      kind: 'image' as const, mime: 'image/jpeg', size: src.length, blobQ: '', key: ''
+    })) })
+    if (result.ack.status === 'failed') flash('中继拒收，动态已留在本机，稍后重试')
+  } catch {
+    flash('圈子暂时发不出去，动态已留在本机')
+  } finally {
+    busy.value = false
+  }
   if (ok) router.replace('/circle')
 }
 </script>

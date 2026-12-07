@@ -5,16 +5,15 @@
 // 列表 padding 34 12 12；每条 = 头像 44 + 名字 15 --link + 正文 15/1.6 + 九宫格图（3 列 gap 4）
 // + 时间 12 --text-3 + 心/评论图标 + 点赞块（radius 6 浅底 --link 字）。
 //
-// 数据口径（诚实版）：圈子在 03 篇里只有事件定义（1018 索引 / 1019 碎片 / 1020 评论 / 1021 点赞），
-// core 还没有落库，store 也没有 posts。所以本页只呈现两类东西：
-//   ① 本机自己发过的动态（localStorage `nochat-circle-posts`，发帖页写进来）；
-//   ② 画布示例两条（李舟 / 王悦），仅在「你已有通讯录」时出现——画布本来就说
-//      「只显示你通讯录里的人发的动态」，一条好友都没有时按 S73 走空态。
+// 数据口径：本机缓存只做即时回显；真实动态来自 core/circle.ts（relay 1018/1019 聚合后解密）。
+// 绝不把画布示例假数据（李舟/王悦）混进真实动态当真人发的：示例数据已从 feed 移除，
+// 一条真实动态都没有时按 S73 走空态。
 // 绝不伪造点赞数 / 已同步状态：心与评论图标只负责进详情页，计数一律以详情页的真实数据为准。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
+import { loadCirclePosts, type CirclePost as CoreCirclePost } from '../core/circle'
 
 const router = useRouter()
 const store = useAppStore()
@@ -36,31 +35,6 @@ interface CirclePost {
   comments: { owner: string; name: string; text: string }[]
 }
 
-/** 画布示例两条（#circle 原文，一字不改）。owner 用稳定假 id，仅用于 ['o', owner] 归属判定。 */
-const DEMO_POSTS: CirclePost[] = [  {
-    id: 'demo-lizhou-hike',
-    owner: 'demo:lizhou',
-    name: '李舟',
-    art: 'li',
-    text: '周末爬了趟山，天气好到不像话。',
-    imgs: [{ art: 'm1' }, { art: 'm2' }, { art: 'm3' }],
-    time: '2 小时前',
-    likes: ['王悦：真好看👍', '李舟：谢谢'],
-    comments: []
-  },
-  {
-    id: 'demo-wangyue-coffee',
-    owner: 'demo:wangyue',
-    name: '王悦',
-    art: 'wang',
-    text: '新做的咖啡，拉花练了三十杯才成这样。☕',
-    imgs: [{ art: 'coffee' }],
-    time: '昨天 21:10',
-    likes: [],
-    comments: []
-  }
-]
-
 function readMine(): CirclePost[] {
   try {
     const raw = localStorage.getItem(POSTS_KEY)
@@ -70,6 +44,29 @@ function readMine(): CirclePost[] {
   } catch { return [] }
 }
 
+/** core 解密后的真实动态 → 列表展示形态。媒体明文只留本机缓存，远端不展示伪造图片。 */
+function fromCore(p: CoreCirclePost): CirclePost {
+  const c = store.contactList.find(x => x.pubkey === p.author)
+  const name = p.author === store.myPub ? '我'
+    : (c?.remark || c?.profile?.displayName || p.author.slice(0, 8))
+  const ago = Date.now() - p.createdAt
+  const time = ago < 60_000 ? '刚刚'
+    : ago < 3_600_000 ? `${Math.floor(ago / 60_000)} 分钟前`
+    : ago < 86_400_000 ? `${Math.floor(ago / 3_600_000)} 小时前`
+    : (() => { const d = new Date(p.createdAt); return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` })()
+  return { id: `core-${p.q}`, owner: p.author, name, art: '', text: p.text, imgs: [], time, likes: [], comments: [] }
+}
+
+/** 本机缓存先显示；再从 core 聚合 relay 动态，按 (作者,正文,图片数) 去重防自己的帖子重复出现。 */
+async function mergeFromCore(): Promise<void> {
+  try {
+    const core = await loadCirclePosts()
+    const seen = new Set(mine.value.map(p => `${p.owner}|${p.text}|${p.imgs.length}`))
+    const fresh = core.map(fromCore).filter(p => !seen.has(`${p.owner}|${p.text}|${p.imgs.length}`))
+    mine.value = [...mine.value, ...fresh]
+  } catch { /* 离线时本机即时缓存照常显示 */ }
+}
+
 const mine = ref<CirclePost[]>([])
 
 /** 画布封面右下角那张头像：自己有头像用头像，否则用内置 logo（与 App / 欢迎页同一路径约定）。 */
@@ -77,10 +74,8 @@ const myAvatar = ref('')
 const meAvatar = computed(() =>
   myAvatar.value || ((window as any).__NC_LOGO__ || import.meta.env.BASE_URL + 'nc-round-v5.png'))
 
-/** 有好友或自己发过 → 有内容；否则空态（S73）。 */
-const posts = computed<CirclePost[]>(() =>
-  mine.value.length || store.contactList.length ? [...mine.value, ...DEMO_POSTS] : []
-)
+/** 只有真实动态（本机 + relay 聚合）才进列表；一条都没有就走 S73 空态。 */
+const posts = computed<CirclePost[]>(() => mine.value)
 
 function avatarOf(post: CirclePost): string {
   if (!post.owner || post.owner.startsWith('demo:')) return ''
@@ -93,6 +88,7 @@ function goPost() { router.push('/circle/post') }
 onMounted(async () => {
   mine.value = readMine()
   try { await store.refresh() } catch { /* 离线也能看本机内容 */ }
+  await mergeFromCore()
   // 自己的头像存在 profile 表里（与 MeView 一致），不在 contactList 里
   if (store.myPub) {
     try { myAvatar.value = (await getProfile(store.myPub))?.avatar || '' } catch { /* 读不到就用 logo */ }
