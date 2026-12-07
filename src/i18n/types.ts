@@ -10,7 +10,7 @@
 import type { zhCN } from './locales/zh-CN'
 
 /** 支持的 locale（BCP 47 标准标签，见 07 §9.3） */
-export type Locale = 'zh-CN' | 'en'
+export type Locale = 'zh-CN' | 'en' | 'zh-TW'
 
 /** 默认 / 基准 / 回退语言 */
 export const DEFAULT_LOCALE: Locale = 'zh-CN'

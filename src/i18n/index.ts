@@ -21,6 +21,7 @@
 import { ref, shallowRef, computed } from 'vue'
 import type { App, Plugin, InjectionKey } from 'vue'
 import { zhCN } from './locales/zh-CN'
+import { zhTW } from './locales/zh-TW'
 import { en } from './locales/en'
 import {
   type Locale,
@@ -38,11 +39,12 @@ import { checkLayoutBudget, applyDocumentLocale } from './layout'
 /** 已注册语言包：新增语种只在这里加一行，不改任何业务代码 */
 const messages: Record<Locale, MessageDict> = {
   'zh-CN': zhCN as MessageDict,
+  'zh-TW': zhTW as MessageDict,
   en: en as MessageDict,
 }
 
 /** 支持的 locale 列表（顺序与画布「设置 · 语言」屏一致） */
-export const SUPPORTED_LOCALES: readonly Locale[] = ['zh-CN', 'en']
+export const SUPPORTED_LOCALES: readonly Locale[] = ['zh-CN', 'zh-TW', 'en']
 
 /** 语言包注册（预留给增量语种；结构与 zh-CN 对齐，缺失 key 走回退） */
 export function registerLocale(locale: Locale, dict: MessageDict): void {
@@ -70,6 +72,8 @@ function fromNavigator(languages: readonly string[] | undefined): Locale | null 
     if (isLocale(tag)) return tag
     const base = tag.split('-')[0].toLowerCase()
     if (base === 'en') return 'en'
+    // 繁体必须在 `base === 'zh'` 归并前判断，否则 zh-TW / zh-Hant 会落回 zh-CN
+    if (tag === 'zh-TW' || tag === 'zh-Hant' || base === 'hant') return 'zh-TW'
     if (base === 'zh') return DEFAULT_LOCALE
   }
   return null
