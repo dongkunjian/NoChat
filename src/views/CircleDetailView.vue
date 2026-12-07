@@ -1,0 +1,257 @@
+<script setup lang="ts">
+// 圈子 · 动态详情与评论（画布 #circle-detail，01 篇 S33）
+//
+// 画布口径：navbar「圈子详情」左返回→圈子、右侧留空；一条动态（头像 42、名字 15 --link、
+// 正文 14/1.7、图片 74、底部「今天 09:18」+ 点赞人「❤️ 王悦、张三」）；
+// 下面一组评论格（左「王悦：」右「景色真好 👍」）；底部输入块「评论…」。
+//
+// 数据口径：core 的 1020 评论 / 1021 点赞还没落地，本页只写本机：
+//   动态本体来自 `nochat-circle-posts`（自己发的）或画布示例；
+//   评论与点赞存在 `nochat-circle-comments` / `nochat-circle-likes`（按 postId 分桶）。
+// 绝不伪造：点赞人只显示本机真实记录 + 画布示例自带的两个人名（那是画布内容，不是编的计数）。
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAppStore } from '../stores/app'
+
+const route = useRoute()
+const router = useRouter()
+const store = useAppStore()
+
+const POSTS_KEY = 'nochat-circle-posts'
+const COMMENTS_KEY = 'nochat-circle-comments'
+const LIKES_KEY = 'nochat-circle-likes'
+
+interface CircleComment { name: string; text: string }
+interface CirclePost {
+  id: string
+  owner: string
+  name: string
+  text: string
+  imgs: { art?: string; src?: string }[]
+  time: string
+  likes: string[]
+  comments: CircleComment[]
+}
+
+/** 画布示例（#circle-detail 原文）：仅在没有本机动态时兜底，保证画布这一屏能看。 */
+const DEMO: CirclePost = {
+  id: 'demo-lizhou-hike',
+  owner: 'demo:lizhou',
+  name: '李舟',
+  text: '周末爬了趟山，天气好到不像话。',
+  imgs: [{ art: 'm1' }],
+  time: '今天 09:18',
+  likes: ['❤️ 王悦、张三'],
+  comments: [
+    { name: '王悦', text: '景色真好 👍' },
+    { name: '张三', text: '下次带我' }
+  ]
+}
+
+const postId = computed(() => String(route.params.postId || ''))
+
+function readList(): CirclePost[] {
+  try {
+    const raw = localStorage.getItem(POSTS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed as CirclePost[] : []
+  } catch { return [] }
+}
+function readMap<T>(key: string): Record<string, T> {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) as Record<string, T> : {}
+  } catch { return {} }
+}
+function writeMap(key: string, postId: string, value: unknown) {
+  try {
+    const map = readMap<unknown>(key)
+    map[postId] = value
+    localStorage.setItem(key, JSON.stringify(map))
+  } catch { /* 存不下不影响阅读 */ }
+}
+
+const post = ref<CirclePost>(DEMO)
+const extraComments = ref<CircleComment[]>([])
+const myLike = ref(false)
+const draft = ref('')
+const toast = ref('')
+
+/** 作者头像：owner 是真实联系人且设了头像就用真头像（['o', author] 归属身份）。 */
+const authorAvatar = computed(() => {
+  const owner = post.value.owner
+  if (!owner || owner.startsWith('demo:')) return ''
+  return store.contactList.find(c => c.pubkey === owner)?.profile?.avatar || ''
+})
+
+const comments = computed<CircleComment[]>(() => [...post.value.comments, ...extraComments.value])
+/** 点赞人一行：画布原文是「❤️ 王悦、张三」，我点了就接一个「我」在后面，不另造人数。 */
+const likeLine = computed(() => {
+  const names = post.value.likes
+    .map(x => x.replace(/^❤️\s*/, ''))
+    .filter(Boolean)
+  if (myLike.value) names.push('我')
+  return names.length ? `❤️ ${names.join('、')}` : ''
+})
+
+function flash(msg: string) {
+  toast.value = msg
+  setTimeout(() => { if (toast.value === msg) toast.value = '' }, 2600)
+}
+
+function back() { router.push('/circle') }
+
+function toggleLike() {
+  myLike.value = !myLike.value
+  writeMap(LIKES_KEY, postId.value, myLike.value)
+}
+
+function submit() {
+  const text = draft.value.trim()
+  if (!text) return
+  draft.value = ''
+  extraComments.value.push({ name: '我', text })
+  writeMap(COMMENTS_KEY, postId.value, extraComments.value)
+  flash('评论存在本机，接上分发后才会同步给对方')
+}
+
+onMounted(async () => {
+  const found = readList().find(p => p.id === postId.value)
+  post.value = found || DEMO
+  extraComments.value = readMap<CircleComment[]>(COMMENTS_KEY)[postId.value] || []
+  myLike.value = !!readMap<boolean>(LIKES_KEY)[postId.value]
+  try { await store.refresh() } catch { /* 离线也能看 */ }
+})
+</script>
+
+<template>
+  <section class="nc-page nc-page--form">
+    <header class="nc-header nc-header--center">
+      <button class="nc-icon-btn" aria-label="返回" @click="back">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <span class="nc-header__title">圈子详情</span>
+      <span class="nc-header__spacer" />
+    </header>
+
+    <div class="nc-page__body nc-page__scroll d-body">
+      <!-- 画布 .moment（详情页去掉了底部 6px 分隔） -->
+      <article class="d-moment">
+        <span class="d-mav">
+          <img v-if="authorAvatar" :src="authorAvatar" alt="" />
+          <svg v-else-if="post.name === '李舟'" viewBox="0 0 48 48" aria-hidden="true">
+            <rect width="48" height="48" fill="#d8e6f5" />
+            <circle cx="24" cy="19" r="10" fill="#f3c9a2" />
+            <path d="M13 18 Q13 7 24 7 Q35 7 35 18 Q31 12 24 12 Q17 12 13 18Z" fill="#33312f" />
+            <ellipse cx="24" cy="48" rx="15" ry="13" fill="#4f6f96" />
+          </svg>
+          <span v-else class="d-mav__letter">{{ post.name.slice(0, 1) }}</span>
+        </span>
+
+        <div class="d-mcont">
+          <div class="d-mnm">{{ post.name }}</div>
+          <div class="d-mtxt">{{ post.text }}</div>
+          <div v-if="post.imgs.length" class="d-mimgs">
+            <span v-for="(im, i) in post.imgs" :key="i" class="d-mimg">
+              <img v-if="im.src" :src="im.src" alt="" />
+              <svg v-else viewBox="0 0 60 60" aria-hidden="true">
+                <rect width="60" height="60" fill="#8fc7ee" />
+                <path d="M0 60L25 22L50 60Z" fill="#5b9e6b" />
+              </svg>
+            </span>
+          </div>
+          <div class="d-mmeta">
+            <span>{{ post.time }}</span>
+            <button class="d-like" :aria-label="myLike ? '取消点赞' : '点赞'" @click="toggleLike">
+              {{ likeLine || '❤️ 赞' }}
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <!-- 画布 .cellgrp：每条评论一行，左「名字：」右内容 -->
+      <div v-if="comments.length" class="nc-cellgrp d-cmtgrp">
+        <button v-for="(c, i) in comments" :key="i" class="nc-cell d-cmt" @click="flash('评论暂时只在本机，接上 1020 评论事件后才会同步给对方')">
+          <span class="nc-cell__label d-cmt__who">{{ c.name }}：</span>
+          <span class="nc-cell__value d-cmt__text">{{ c.text }}</span>
+        </button>
+      </div>
+      <p v-else class="nc-hint d-hint">还没有评论。说第一句吧。</p>
+
+      <div class="d-compose">
+        <input v-model="draft" class="d-input" placeholder="评论…" maxlength="300" aria-label="评论" @keyup.enter="submit" />
+        <button v-if="draft.trim()" class="d-send" @click="submit">发送</button>
+      </div>
+    </div>
+
+    <div v-if="toast" class="nc-toast">{{ toast }}</div>
+  </section>
+</template>
+
+<style scoped>
+/* 画布 .formpage：底 --form-bg、padding 16 */
+.d-body { padding: 16px; }
+
+/* 画布 .moment：gap 11、padding 15 13、底 --card-bg（= --surface）；详情页 border-bottom:none、圆角 0 */
+.d-moment {
+  display: flex; gap: 11px; padding: 15px 13px;
+  background: var(--surface);
+}
+.d-mav {
+  width: 42px; height: 42px; flex: 0 0 42px; overflow: hidden;
+  border-radius: var(--radius-xs); background: var(--primary-soft);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--primary); font-weight: 700; font-size: var(--font-md);
+}
+.d-mav svg { width: 42px; height: 42px; display: block; }
+.d-mav img { width: 42px; height: 42px; display: block; object-fit: cover; }
+
+.d-mcont { flex: 1; min-width: 0; }
+.d-mnm { font-size: 15px; color: var(--link); font-weight: 600; }
+.d-mtxt { font-size: 14px; color: var(--text); line-height: 1.7; margin-top: 5px; }
+.d-mimgs { display: flex; gap: 5px; margin-top: 8px; flex-wrap: wrap; }
+.d-mimg { display: block; }
+.d-mimg img, .d-mimg svg { width: 74px; height: 74px; border-radius: var(--radius-xs); object-fit: cover; display: block; }
+.d-mmeta {
+  font-size: var(--font-xs); color: var(--text-tertiary); margin-top: 9px;
+  display: flex; justify-content: space-between; gap: 12px;
+}
+
+/* 画布 .mmeta 右侧那行点赞人：做成可点的轻按钮，点一下给自己加/撤赞（颜色跟画布一样是 --text-3，
+   只靠末尾多一个「我」表示自己赞过，不换色、不加数字） */
+.d-like {
+  padding: 0; border: 0; background: transparent;
+  font-family: inherit; font-size: var(--font-xs); color: var(--text-tertiary);
+  cursor: pointer; text-align: right;
+}
+
+/* 评论组：画布 #circle-detail 里 .cellgrp 紧贴 .moment 下沿（实测间距 0），自身 margin-bottom 16 */
+.d-cmtgrp { margin-top: 0; }
+.d-cmt { width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--row-line); background: transparent; font-family: inherit; cursor: pointer; }
+.d-cmt:last-child { border-bottom: 0; }
+/* 画布 .cell .cl：左侧「王悦：」15 号 --text，撑满；.cr：右侧评论 14 号 --text-3 */
+.d-cmt__who { flex: 1; min-width: 0; color: var(--text); }
+.d-cmt__text {
+  flex: none; max-width: none; text-align: right;
+  color: var(--text-tertiary); font-size: 14px;
+  white-space: normal; overflow: visible;
+}
+.d-hint { margin: 16px 2px 12px; }
+
+/* 画布 .nc-input「评论…」：46 高、白底、radius 9、15 号占位 --text-3；与评论组之间就是 cellgrp 的 16 底距 */
+.d-compose { display: flex; gap: 8px; margin-top: 0; }
+.d-input {
+  flex: 1; min-width: 0; height: 46px; padding: 0 14px;
+  border: 1px solid var(--row-line); border-radius: 9px;
+  background: var(--surface); color: var(--text);
+  font-family: inherit; font-size: 15px; outline: none;
+}
+.d-input::placeholder { color: var(--text-tertiary); }
+.d-input:focus { border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--focus-ring); }
+.d-send {
+  flex: none; padding: 0 18px; border: 0; border-radius: 9px;
+  background: var(--primary); color: var(--on-primary);
+  font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.d-send:disabled { opacity: .45; cursor: default; }
+</style>

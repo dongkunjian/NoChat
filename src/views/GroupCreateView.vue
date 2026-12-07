@@ -1,0 +1,152 @@
+<script setup lang="ts">
+// 发起群聊（画布 #group-create，01 篇 S70）
+// 画布口径：navbar「发起群聊」+ 右侧「完成(N)」（--brand 蓝字）；搜索框；多选好友列表
+// （勾选点 + 40px 头像 + 名字）；完成 → 群聊。少于 2 人不能建群，建完提示「已创建群聊」。
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAppStore } from '../stores/app'
+
+const router = useRouter()
+const store = useAppStore()
+
+const picked = ref<string[]>([])
+const keyword = ref('')
+const busy = ref(false)
+const error = ref('')
+
+function nameOf(pub: string): string {
+  const c = store.contactList.find(x => x.pubkey === pub)
+  return c?.remark || c?.profile?.displayName || '未命名好友'
+}
+function avatarOf(pub: string): string {
+  return store.contactList.find(x => x.pubkey === pub)?.profile?.avatar || ''
+}
+
+const list = computed(() => {
+  const k = keyword.value.trim().toLowerCase()
+  if (!k) return store.contactList
+  return store.contactList.filter(c => nameOf(c.pubkey).toLowerCase().includes(k))
+})
+
+const count = computed(() => picked.value.length)
+const canCreate = computed(() => !busy.value && count.value >= 2)
+
+function toggle(pub: string) {
+  const i = picked.value.indexOf(pub)
+  if (i >= 0) picked.value.splice(i, 1)
+  else picked.value.push(pub)
+}
+
+function back() { router.back() }
+
+async function done() {
+  if (busy.value) return
+  if (count.value < 2) { error.value = '至少选 2 位好友才能建群。'; return }
+  error.value = ''
+  busy.value = true
+  try {
+    const gid = await store.createGroup()
+    for (const pub of picked.value) await store.invite(gid, pub)
+    router.replace(`/group/${gid}`)
+  } catch {
+    error.value = '建群没成功，请检查网络后再试。'
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(async () => {
+  await store.refresh()
+})
+</script>
+
+<template>
+  <section class="nc-page nc-page--form">
+    <header class="nc-header nc-header--center">
+      <button class="nc-icon-btn" aria-label="返回" @click="back">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <span class="nc-header__title">发起群聊</span>
+      <button class="g-done" :disabled="!canCreate" @click="done">完成({{ count }})</button>
+    </header>
+
+    <div class="nc-page__body nc-page__scroll g-body">
+      <!-- 画布 .search：高 44、radius 9、--search-bg、15 号、图标 18 -->
+      <label class="g-search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+        <input v-model="keyword" type="search" placeholder="搜索" />
+      </label>
+
+      <div v-if="list.length" class="nc-cellgrp">
+        <div
+          v-for="c in list"
+          :key="c.pubkey"
+          class="nc-cell g-row"
+          role="checkbox"
+          :aria-checked="picked.includes(c.pubkey)"
+          tabindex="0"
+          @click="toggle(c.pubkey)"
+          @keyup.enter="toggle(c.pubkey)"
+        >
+          <span class="g-dot" :class="{ 'g-dot--on': picked.includes(c.pubkey) }" />
+          <span class="nc-avatar nc-avatar--cell g-row__av">
+            <img v-if="avatarOf(c.pubkey)" :src="avatarOf(c.pubkey)" :alt="nameOf(c.pubkey)" />
+            <template v-else>{{ nameOf(c.pubkey).slice(0, 1) }}</template>
+          </span>
+          <span class="nc-cell__label">{{ nameOf(c.pubkey) }}</span>
+        </div>
+      </div>
+
+      <div v-else class="nc-empty nc-empty--guide">
+        <div class="nc-empty__title">{{ keyword.trim() ? '没找到这个好友' : '还没有好友' }}</div>
+        <p class="nc-empty__desc">
+          {{ keyword.trim() ? '换个名字再搜一次，或者先去加好友。' : '建群至少需要 2 位好友，先去加几个人吧。' }}
+        </p>
+        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push('/contacts')">去看看好友</button>
+      </div>
+
+      <p v-if="error" class="nc-hint g-error">{{ error }}</p>
+      <p v-else class="nc-hint g-hint">至少选 2 位好友，建好后会自动进群。</p>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+/* 画布 .formpage：底 --form-bg、padding 16 */
+.g-body { padding: 16px; }
+
+/* 画布 navbar .act：右侧「完成(N)」--brand 蓝字、14 号 */
+.g-done {
+  margin-left: auto; border: 0; background: transparent; padding: 0;
+  font-size: 14px; color: var(--primary); cursor: pointer; font-family: inherit;
+}
+.g-done:disabled { color: var(--text-tertiary); cursor: default; }
+
+/* 画布 .search：高 44、radius 9、--search-bg、图标 18、15 号 */
+.g-search {
+  display: flex; align-items: center; gap: 8px; height: 44px;
+  padding: 0 12px; margin-bottom: 12px;
+  background: var(--search-bg); border-radius: 9px; color: var(--text-tertiary);
+}
+.g-search input {
+  flex: 1; min-width: 0; border: 0; background: transparent;
+  font-size: 15px; color: var(--text); font-family: inherit; outline: none;
+}
+.g-search input::placeholder { color: var(--text-tertiary); }
+
+/* 画布 .cell：padding 12 15、gap 12、min-height 50、15 号 */
+.g-row { cursor: pointer; }
+.g-row__av { border-radius: 5px; }
+
+/* 画布 .radiodot：20 圆、1.6px 描边 --chip-border；.on 填 --brand + 白点 7 */
+.g-dot {
+  width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%;
+  border: 1.6px solid var(--border-strong);
+  display: flex; align-items: center; justify-content: center;
+}
+.g-dot--on { border-color: var(--primary); background: var(--primary); }
+.g-dot--on::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--on-primary); }
+
+.g-hint { margin: 0 2px; }
+.g-error { margin: 0 2px; color: var(--danger); }
+</style>

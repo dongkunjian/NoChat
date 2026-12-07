@@ -1,0 +1,158 @@
+<script setup lang="ts">
+// 设置（画布 #settings，01 篇 S91）
+//
+// 画布口径：两组白卡。
+//   第一组 = 消息通知（开关）/ 深色模式（开关）/ 语言（右侧当前语言 ›）
+//   第二组 = 关于 NoChat（右侧 v 版本号 ›）/ 清除聊天记录（›）
+// 文案铁律：写「NC号」不带空格；不出现「标为未读」「NoChat号」。
+//
+// 三处必须是真的、不是死按钮：
+//   1. 消息通知 —— 走浏览器 Notification 权限，没有权限就引导，不假装已开；
+//   2. 深色模式 —— core/theme.ts 里偏好是三态（system/light/dark），
+//      画布这一屏是二态开关，所以「非 dark 一律视为关」，打开写 dark，关闭写 light；
+//   3. 清除聊天记录 —— 跳真正的删数据页 /settings/clear-data（A-3 唯一删数据入口），
+//      不在设置页就地删。
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAppStore } from '../stores/app'
+import { getThemePref, setThemePref, watchSystemTheme } from '../core/theme'
+import { VERSION } from '../core/update'
+import { useI18n } from '../i18n/composables/useI18n'
+
+const router = useRouter()
+const store = useAppStore()
+const { locale } = useI18n()
+
+const dark = ref(getThemePref() === 'dark')
+const notifyOn = ref(typeof Notification !== 'undefined' && Notification.permission === 'granted')
+const notifyBusy = ref(false)
+const toast = ref('')
+let stopSystemWatch: (() => void) | null = null
+
+const localeLabel = computed(() => (locale.value === 'en' ? 'English' : '简体中文'))
+
+function flash(msg: string) {
+  toast.value = msg
+  setTimeout(() => { if (toast.value === msg) toast.value = '' }, 3000)
+}
+
+function syncNotifyState() {
+  notifyOn.value = typeof Notification !== 'undefined' && Notification.permission === 'granted'
+}
+
+async function toggleNotify(e: Event) {
+  const input = e.target as HTMLInputElement
+  const want = input.checked
+  if (!want) {
+    // 浏览器不允许网页自己撤销权限：只能告诉用户去哪儿关，开关回弹到真实状态
+    syncNotifyState()
+    flash('要关掉提醒，请到浏览器设置 → 通知里关掉 NoChat')
+    return
+  }
+  if (typeof Notification === 'undefined') {
+    syncNotifyState()
+    flash('这个浏览器不支持消息提醒，换 Chrome / Edge 或手机浏览器试试')
+    return
+  }
+  if (Notification.permission === 'denied') {
+    syncNotifyState()
+    flash('浏览器里已关闭提醒，请到浏览器设置 → 通知里打开 NoChat')
+    return
+  }
+  if (Notification.permission === 'granted') { syncNotifyState(); return }
+  notifyBusy.value = true
+  try {
+    const ok = await store.requestNotifyPermission()
+    syncNotifyState()
+    flash(ok ? '消息提醒已开启' : '没拿到提醒权限，可在浏览器设置里打开')
+  } catch {
+    syncNotifyState()
+    flash('提醒权限申请失败，可在浏览器设置里手动打开')
+  } finally { notifyBusy.value = false }
+}
+
+function toggleDark(e: Event) {
+  const on = (e.target as HTMLInputElement).checked
+  dark.value = on
+  // 二态开关映射到三态偏好：关 = 浅色（跟随系统会让「关」看起来像开着）
+  setThemePref(on ? 'dark' : 'light')
+  flash(on ? '深色模式已开启' : '深色模式已关闭')
+}
+
+// 开关显示的是「实际是不是深色」，所以跟随系统时也要跟着系统变
+function syncDarkState() {
+  const pref = getThemePref()
+  const prefersDark = typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches
+  dark.value = pref === 'dark' || (pref === 'system' && prefersDark)
+}
+
+onMounted(() => {
+  syncNotifyState()
+  syncDarkState()
+  stopSystemWatch = watchSystemTheme()
+  if (typeof matchMedia !== 'undefined') {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', syncDarkState)
+  }
+})
+onUnmounted(() => {
+  stopSystemWatch?.()
+  if (typeof matchMedia !== 'undefined') {
+    matchMedia('(prefers-color-scheme: dark)').removeEventListener?.('change', syncDarkState)
+  }
+})
+</script>
+
+<template>
+  <section class="nc-page nc-page--form">
+    <header class="nc-header nc-header--center">
+      <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <span class="nc-header__title">设置</span>
+      <span class="nc-header__spacer"></span>
+    </header>
+
+    <div class="nc-page__body nc-page__scroll s-body">
+      <div class="nc-cellgrp">
+        <div class="nc-cell nc-cell--switch">
+          <span class="nc-cell__label">消息通知</span>
+          <label class="nc-switch" @click.stop>
+            <input type="checkbox" :checked="notifyOn" :disabled="notifyBusy" @change="toggleNotify" />
+            <span class="nc-switch__track"></span>
+          </label>
+        </div>
+        <div class="nc-cell nc-cell--switch">
+          <span class="nc-cell__label">深色模式</span>
+          <label class="nc-switch" @click.stop>
+            <input type="checkbox" :checked="dark" @change="toggleDark" />
+            <span class="nc-switch__track"></span>
+          </label>
+        </div>
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/language')">
+          <span class="nc-cell__label">语言</span>
+          <span class="nc-cell__value">{{ localeLabel }}</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+      </div>
+
+      <div class="nc-cellgrp">
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/about')">
+          <span class="nc-cell__label">关于 NoChat</span>
+          <span class="nc-cell__value">v{{ VERSION }}</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/clear-data')">
+          <span class="nc-cell__label">清除聊天记录</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="toast" class="nc-toast">{{ toast }}</div>
+  </section>
+</template>
+
+<style scoped>
+/* 画布 .formpage：底 --form-bg、padding 16 */
+.s-body { padding: 16px; }
+</style>

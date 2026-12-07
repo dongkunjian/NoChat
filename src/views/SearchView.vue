@@ -1,0 +1,249 @@
+﻿<script setup lang="ts">
+// 消息 · 搜索（画布 #msg-search，01 篇 S57）
+// 画布口径：navbar「搜索」→ 表单页 padding 16 → 已填充搜索框（放大镜 + 占位「搜索联系人、群聊、聊天记录」）
+// → 分组「联系人」「群聊」「聊天记录」三块 cellgrp。
+// 全部本机检索，不经服务器；输入即搜（防抖 250ms）；关键词用品牌色加粗高亮。
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAppStore } from '../stores/app'
+import * as db from '../core/db'
+import type { Contact, Message } from '../core/types'
+
+const router = useRouter()
+const store = useAppStore()
+
+const keyword = ref('')
+const debounced = ref('')
+const allMessages = ref<Message[]>([])
+const loading = ref(true)
+const inputEl = ref<HTMLInputElement | null>(null)
+let timer: ReturnType<typeof setTimeout> | null = null
+
+watch(keyword, v => {
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(() => { debounced.value = v.trim() }, 250)
+})
+
+const q = computed(() => debounced.value.toLowerCase())
+const hasQuery = computed(() => q.value.length > 0)
+
+function nameOf(c: Contact): string {
+  return c.remark || c.profile?.displayName || '未命名好友'
+}
+
+// 画布口径：联系人行右侧写「NC号 lizhou.nchat」；号码存在本机小仓库里（加好友时记的）
+function ncOf(pub: string): string {
+  try {
+    const raw = localStorage.getItem('nochat-nc-map')
+    const map = raw ? JSON.parse(raw) as Record<string, string> : {}
+    return map[pub] || ''
+  } catch { return '' }
+}
+
+// 本机把所有会话的消息读一遍，只在有搜索词时才做匹配
+async function loadAll() {
+  const ids = [...store.contactList.map(c => c.pubkey), ...store.groupList.map(g => g.id), store.SELF_CONV]
+  const out: Message[] = []
+  await Promise.all(ids.map(async id => {
+    try { out.push(...await db.listMessages(id)) } catch { /* 单个会话读失败不影响其它 */ }
+  }))
+  allMessages.value = out
+  loading.value = false
+}
+
+const matchedContacts = computed(() => {
+  if (!hasQuery.value) return []
+  return store.contactList.filter(c => nameOf(c).toLowerCase().includes(q.value))
+})
+
+const matchedGroups = computed(() => {
+  if (!hasQuery.value) return []
+  return store.groupList.filter(g => (g.name || '群聊').toLowerCase().includes(q.value))
+})
+
+const matchedMessages = computed(() => {
+  if (!hasQuery.value) return []
+  return allMessages.value
+    .filter(m => (m.plaintext || '').toLowerCase().includes(q.value))
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 30)
+})
+
+const nothing = computed(() =>
+  hasQuery.value && !matchedContacts.value.length && !matchedGroups.value.length && !matchedMessages.value.length
+)
+
+// 高亮：把命中片段切成 [{ text, hit }]，交给模板逐段渲染（不用 v-html）
+interface Seg { text: string; hit: boolean }
+function segments(text: string): Seg[] {
+  const src = text || ''
+  const needle = debounced.value
+  if (!needle) return [{ text: src, hit: false }]
+  const out: Seg[] = []
+  const lower = src.toLowerCase()
+  const key = needle.toLowerCase()
+  let i = 0
+  while (i < src.length) {
+    const at = lower.indexOf(key, i)
+    if (at < 0) { out.push({ text: src.slice(i), hit: false }); break }
+    if (at > i) out.push({ text: src.slice(i, at), hit: false })
+    out.push({ text: src.slice(at, at + key.length), hit: true })
+    i = at + key.length
+  }
+  return out
+}
+
+// 「李舟 · 09:18」：谁发的 + 时间
+function convLabel(id: string): string {
+  if (id === store.SELF_CONV) return '发给自己'
+  const c = store.contactList.find(x => x.pubkey === id)
+  if (c) return nameOf(c)
+  const g = store.groupList.find(x => x.id === id)
+  return g ? (g.name || '群聊') : '聊天'
+}
+
+function timeOf(ts: number): string {
+  const d = new Date(ts)
+  const now = new Date()
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  const sameDay = d.toDateString() === now.toDateString()
+  if (sameDay) return hm
+  const y = new Date(now.getTime() - 86400000)
+  if (d.toDateString() === y.toDateString()) return `昨天 ${hm}`
+  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function summaryOf(m: Message): string {
+  if (m.type === 'image') return '[图片]'
+  if (m.type === 'voice') return '[语音]'
+  if (m.type === 'file') return '[文件]'
+  return m.plaintext || '[消息]'
+}
+
+function openContact(c: Contact) { router.push('/contacts/' + c.pubkey) }
+function openGroup(id: string) { router.push('/group/' + id) }
+function openMessage(m: Message) {
+  if (m.convId === store.SELF_CONV) router.push('/chat/' + store.SELF_CONV)
+  else if (store.groupList.some(g => g.id === m.convId)) router.push('/group/' + m.convId)
+  else router.push('/chat/' + m.convId)
+}
+
+onMounted(async () => {
+  await store.refresh()
+  await loadAll()
+  inputEl.value?.focus()
+})
+onUnmounted(() => { if (timer) clearTimeout(timer) })
+</script>
+
+<template>
+  <section class="nc-page nc-page--form">
+    <header class="nc-header nc-header--center">
+      <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <span class="nc-header__title">搜索</span>
+      <span class="nc-header__spacer"></span>
+    </header>
+
+    <div class="nc-page__body nc-page__scroll nc-u-p-4">
+      <!-- 画布 .nc-input.filled：放大镜 + 搜索词，高 46、radius 9 -->
+      <div class="nc-searchfield">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.2-3.2" />
+        </svg>
+        <input
+          ref="inputEl"
+          v-model="keyword"
+          type="search"
+          placeholder="搜索联系人、群聊、聊天记录"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+
+      <div v-if="!hasQuery" class="nc-empty">输入关键词，找联系人、群聊或聊天记录。<br />只在这台设备上找，不上传。</div>
+
+      <div v-else-if="nothing" class="nc-empty">没有找到相关内容</div>
+
+      <template v-else>
+        <template v-if="matchedContacts.length">
+          <div class="nc-section-h">联系人</div>
+          <div class="nc-cellgrp">
+            <div v-for="c in matchedContacts" :key="c.pubkey" class="nc-cell nc-u-cursor" @click="openContact(c)" role="button" tabindex="0">
+              <span class="nc-avatar nc-avatar--cell">
+                <img v-if="c.profile?.avatar" :src="c.profile.avatar" :alt="nameOf(c)" />
+                <template v-else>{{ nameOf(c).slice(0, 1) }}</template>
+              </span>
+              <span class="nc-cell__label">
+                <template v-for="(s, i) in segments(nameOf(c))" :key="i"><b v-if="s.hit" class="nc-search__hit">{{ s.text }}</b><template v-else>{{ s.text }}</template></template>
+              </span>
+              <span class="nc-cell__value">{{ ncOf(c.pubkey) ? 'NC号 ' + ncOf(c.pubkey) : '好友' }}</span>
+            </div>
+          </div>
+        </template>
+
+        <template v-if="matchedGroups.length">
+          <div class="nc-section-h">群聊</div>
+          <div class="nc-cellgrp">
+            <div v-for="g in matchedGroups" :key="g.id" class="nc-cell nc-u-cursor" @click="openGroup(g.id)" role="button" tabindex="0">
+              <span class="nc-cell__label">
+                <template v-for="(s, i) in segments(g.name || '群聊')" :key="i"><b v-if="s.hit" class="nc-search__hit">{{ s.text }}</b><template v-else>{{ s.text }}</template></template>
+                <span class="nc-search__count">({{ g.members.length }})</span>
+              </span>
+              <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6" /></svg>
+            </div>
+          </div>
+        </template>
+
+        <template v-if="matchedMessages.length">
+          <div class="nc-section-h">聊天记录</div>
+          <div class="nc-cellgrp">
+            <div v-for="m in matchedMessages" :key="m.id" class="nc-cell nc-u-cursor" @click="openMessage(m)" role="button" tabindex="0">
+              <span class="nc-cell__label nc-search__text">
+                <template v-for="(s, i) in segments(summaryOf(m))" :key="i"><b v-if="s.hit" class="nc-search__hit">{{ s.text }}</b><template v-else>{{ s.text }}</template></template>
+              </span>
+              <span class="nc-cell__value nc-search__meta">{{ convLabel(m.convId) }} · {{ timeOf(m.ts) }}</span>
+            </div>
+          </div>
+        </template>
+      </template>
+
+      <div v-if="loading && hasQuery" class="nc-loading">正在本机检索…</div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+/* 画布 .nc-input.filled：高 46、radius 9、底色 --surface、描边 --row-line、15 号、gap 6 */
+.nc-searchfield {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 46px;
+  margin-bottom: 16px;
+  padding: 0 14px;
+  border: 1px solid var(--row-line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-tertiary);
+}
+.nc-searchfield svg { flex: none; }
+.nc-searchfield input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+  color: var(--text);
+}
+.nc-searchfield input::placeholder { color: var(--text-tertiary); }
+
+/* S57：命中关键词用品牌色加粗 */
+.nc-search__hit { color: var(--primary); font-weight: 700; }
+.nc-search__count { color: var(--text-tertiary); }
+.nc-search__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-search__meta { flex: none; max-width: 46%; }
+</style>

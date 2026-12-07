@@ -2,13 +2,15 @@ import { createRouter, createWebHashHistory, type RouteRecordRaw, type RouteLoca
 
 // 路由总表：与 docs/dev-spec/02-前端架构规格.md §3.2（59 条）逐条对齐。
 //
-// 说明（重要，别当成漏做）：
-//   · 表格里有 16 条已经落到真实组件（既有 12 个视图 + 本次新增 4 个：LockView / MyPhraseView /
-//     MyPhraseShowView / ClearDataView）。
-//   · 其余 43 条**暂时用 redirect 落到最接近的既有屏**，并带 meta.pending = '待交付组件名'。
-//     这样做的原因：本任务的文件级隔离只允许新建 4 个视图，不允许替 ui 模块造 43 个壳，
-//     而路由表又必须"先有契约"——否则页面上任何跳转都会 404。
-//     ui 模块交付对应 *.vue 后，把该行的 redirect 换成 component 即可，路径/名字/query 都不用动。
+// 现状（第二波 ui 交付接入后）：
+//   · 52 条已经落到真实组件（首波 18 条 + 本波接入的 34 个新建视图）。
+//   · 其余 7 条仍用 redirect 落到最接近的既有屏，并带 meta.pending = '待交付组件名'：
+//     identity-restore / contacts-groups / my-profile / add-friend-search /
+//     add-friend-send / add-friend-pending / group-leave。
+//     这几条第二波没有产出同名视图，保留"先有契约"的兜底，避免页面上任何跳转 404。
+//   · 契约铁律：接组件只换 component 字段，path / name / query 一律不动（02 篇 §3.2 权威表）。
+//   · 未占路由的多余视图：FriendScanResultView 是 FriendScanView 的内嵌子组件（同页三态）；
+//     ClaimView 与 NcEditView 是同一屏（/settings/nc）的两份实现，本次接较新的 NcEditView。
 //
 // 兼容重定向（不算路由，§3.2 表末 4 条）保留在最后。
 // 退出语义（A-3 硬红线）：退出 = 锁界面，不删任何记录；唯一删数据入口是 /settings/clear-data。
@@ -35,12 +37,13 @@ export interface RouteSpec {
  */
 export const ROUTE_SPECS: RouteSpec[] = [
   // ---- 1–11 onboarding / 门禁 ----
-  { name: 'welcome', path: '/welcome', shell: 'O', redirectTo: '/messages', pending: 'WelcomeView' },
-  { name: 'identity', path: '/identity', shell: 'O', redirectTo: '/messages', pending: 'IdentityView' },
-  { name: 'identity-create', path: '/identity/create', shell: 'O', redirectTo: '/messages', pending: 'IdentityCreateView' },
+  { name: 'welcome', path: '/welcome', shell: 'O', component: () => import('./views/WelcomeView.vue') },
+  { name: 'identity', path: '/identity', shell: 'O', component: () => import('./views/IdentityView.vue') },
+  { name: 'identity-create', path: '/identity/create', shell: 'O', component: () => import('./views/IdentityCreateView.vue') },
+  // 第二波没有产出 IdentityRestoreView：恢复入口仍由 recovery 页承担（identity-restore 只做路径别名）
   { name: 'identity-restore', path: '/identity/restore', shell: 'O', redirectTo: '/recovery', pending: 'IdentityRestoreView' },
-  { name: 'identity-scan', path: '/identity/scan', shell: 'O', redirectTo: '/recovery', pending: 'IdentityScanView' },
-  { name: 'identity-input', path: '/identity/input', shell: 'O', redirectTo: '/recovery', pending: 'IdentityInputView' },
+  { name: 'identity-scan', path: '/identity/scan', shell: 'O', component: () => import('./views/IdentityScanView.vue') },
+  { name: 'identity-input', path: '/identity/input', shell: 'O', component: () => import('./views/IdentityInputView.vue') },
   { name: 'add-device', path: '/add-device', shell: 'O', component: () => import('./views/AddDeviceView.vue') },
   { name: 'recovery', path: '/recovery', shell: 'O', component: () => import('./views/RecoveryView.vue') },
   { name: 'lock', path: '/lock', shell: 'B', component: () => import('./views/LockView.vue'), meta: { fullscreen: true } },
@@ -50,61 +53,68 @@ export const ROUTE_SPECS: RouteSpec[] = [
 
   // ---- 12–18 主壳：消息 / 搜索 / 圈子 / 通讯录 ----
   { name: 'messages', path: '/messages', shell: 'M', component: () => import('./views/MessagesView.vue'), meta: { tab: 'messages', pane: 'list' } },
-  { name: 'search', path: '/search', shell: 'M', redirectTo: '/messages', pending: 'SearchView' },
-  { name: 'circle', path: '/circle', shell: 'M', redirectTo: '/messages', pending: 'CircleView' },
-  { name: 'circle-post', path: '/circle/post', shell: 'M', redirectTo: '/messages', pending: 'CirclePostView' },
-  { name: 'circle-detail', path: '/circle/:postId', shell: 'M', redirectTo: '/messages', pending: 'CircleDetailView' },
+  { name: 'search', path: '/search', shell: 'M', component: () => import('./views/SearchView.vue') },
+  { name: 'circle', path: '/circle', shell: 'M', component: () => import('./views/CircleView.vue') },
+  { name: 'circle-post', path: '/circle/post', shell: 'M', component: () => import('./views/CirclePostView.vue') },
+  { name: 'circle-detail', path: '/circle/:postId', shell: 'M', component: () => import('./views/CircleDetailView.vue') },
   { name: 'contacts', path: '/contacts', shell: 'M', component: () => import('./views/ContactsView.vue'), meta: { tab: 'contacts' } },
+  // 第二波没有产出 ContactsGroupsView：群聊列表暂落回通讯录
   { name: 'contacts-groups', path: '/contacts/groups', shell: 'M', redirectTo: '/contacts', pending: 'ContactsGroupsView' },
 
   // ---- 19–25 我 / 资料 / 身份码门禁 ----
   { name: 'me', path: '/me', shell: 'M', component: () => import('./views/MeView.vue'), meta: { tab: 'me' } },
-  { name: 'me-qr', path: '/me/qr', shell: 'M', redirectTo: '/me', pending: 'MyQrView' },
+  { name: 'me-qr', path: '/me/qr', shell: 'M', component: () => import('./views/MyQrView.vue') },
   { name: 'me-phrase', path: '/me/phrase', shell: 'M', component: () => import('./views/MyPhraseView.vue') },
   { name: 'me-phrase-reveal', path: '/me/phrase/reveal', shell: 'M', component: () => import('./views/MyPhraseShowView.vue') },
+  // 第二波没有产出 MyProfileView：我的资料仍由 /me + /profile/edit 承担
   { name: 'my-profile', path: '/me/profile', shell: 'M', redirectTo: '/me', pending: 'MyProfileView' },
   { name: 'profile-edit', path: '/profile/edit', shell: 'M', component: () => import('./views/ProfileEditView.vue') },
-  { name: 'friend-profile', path: '/contacts/:pub', shell: 'M', redirectTo: to => ({ path: '/contacts', query: { c: String(to.params.pub || '') } }), pending: 'FriendProfileView' },
+  { name: 'friend-profile', path: '/contacts/:pub', shell: 'M', component: () => import('./views/FriendProfileView.vue') },
 
   // ---- 26–32 加好友 / 新的朋友 ----
   { name: 'add-friend', path: '/add-friend', shell: 'M', component: () => import('./views/AddFriendView.vue') },
-  { name: 'add-friend-no', path: '/add-friend/no', shell: 'M', redirectTo: '/add-friend', pending: 'AddFriendNoView' },
+  // AddFriendNoView 自己把「输入NC号 → 查找结果 → 发送申请 → 已发出」串成一页三态，
+  // 所以 add-friend-search / add-friend-send 这两条没有独立组件，仍按 02 篇保留路径别名。
+  { name: 'add-friend-no', path: '/add-friend/no', shell: 'M', component: () => import('./views/AddFriendNoView.vue') },
   { name: 'add-friend-search', path: '/add-friend/search', shell: 'M', redirectTo: to => ({ path: '/add-friend', query: { nc: String(to.query.nc || '') } }), pending: 'FriendSearchView' },
   { name: 'add-friend-send', path: '/add-friend/send', shell: 'M', redirectTo: to => ({ path: '/add-friend', query: { pub: String(to.query.pub || '') } }), pending: 'FriendAddView' },
+  // 等待同意 / 对方视角由 FriendProfileView 的 pending 态承担（见 01 篇 S21），列表页落回 /requests
   { name: 'add-friend-pending', path: '/add-friend/pending', shell: 'M', redirectTo: '/requests', pending: 'FriendPendingView' },
-  { name: 'add-friend-scan', path: '/add-friend/scan', shell: 'M', redirectTo: to => ({ path: '/add-friend', query: { result: String(to.query.result || '') } }), pending: 'FriendScanView' },
+  { name: 'add-friend-scan', path: '/add-friend/scan', shell: 'M', component: () => import('./views/FriendScanView.vue') },
   { name: 'requests', path: '/requests', shell: 'M', component: () => import('./views/RequestsView.vue') },
 
   // ---- 33–36 聊天 / 通话 / 群聊 ----
   { name: 'chat', path: '/chat/:convId', shell: 'M', component: () => import('./views/ChatView.vue') },
-  { name: 'chat-detail', path: '/chat/:convId/detail', shell: 'M', redirectTo: to => ({ path: `/chat/${String(to.params.convId)}`, query: { pane: 'detail' } }), pending: 'ChatDetailView' },
-  { name: 'call', path: '/call/:convId', shell: 'B', redirectTo: to => ({ path: `/chat/${String(to.params.convId)}`, query: { call: '1', video: String(to.query.video || '') } }), pending: 'CallView' },
+  { name: 'chat-detail', path: '/chat/:convId/detail', shell: 'M', component: () => import('./views/ChatDetailView.vue') },
+  { name: 'call', path: '/call/:convId', shell: 'B', component: () => import('./views/CallView.vue') },
   { name: 'group', path: '/group/:gid', shell: 'M', component: () => import('./views/GroupView.vue') },
 
-  // ---- 37–49 群资料 / 群管理（组内子页，全部临时落回群聊，参数保留）----
-  { name: 'group-info', path: '/group/:gid/info', shell: 'M', redirectTo: groupRedirect('info'), pending: 'GroupInfoView' },
-  { name: 'group-manage', path: '/group/:gid/manage', shell: 'M', redirectTo: groupRedirect('manage'), pending: 'GroupManageView' },
-  { name: 'group-members', path: '/group/:gid/members', shell: 'M', redirectTo: groupRedirect('members'), pending: 'GroupMembersView' },
-  { name: 'group-notice', path: '/group/:gid/notice', shell: 'M', redirectTo: groupRedirect('notice'), pending: 'GroupNoticeView' },
-  { name: 'group-notice-edit', path: '/group/:gid/notice/edit', shell: 'M', redirectTo: groupRedirect('notice-edit'), pending: 'GroupNoticeEditView' },
-  { name: 'group-name-edit', path: '/group/:gid/name', shell: 'M', redirectTo: groupRedirect('name'), pending: 'GroupNameEditView' },
-  { name: 'group-nickname-edit', path: '/group/:gid/nickname', shell: 'M', redirectTo: groupRedirect('nickname'), pending: 'GroupNicknameEditView' },
-  { name: 'group-invite', path: '/group/:gid/invite', shell: 'M', redirectTo: groupRedirect('invite'), pending: 'GroupInviteView' },
-  { name: 'group-transfer', path: '/group/:gid/transfer', shell: 'M', redirectTo: groupRedirect('transfer'), pending: 'GroupTransferView' },
-  { name: 'group-dismiss', path: '/group/:gid/dismiss', shell: 'M', redirectTo: groupRedirect('dismiss'), pending: 'GroupDismissView' },
+  // ---- 37–49 群资料 / 群管理（组内子页，参数 gid 原样透传）----
+  { name: 'group-info', path: '/group/:gid/info', shell: 'M', component: () => import('./views/GroupInfoView.vue') },
+  { name: 'group-manage', path: '/group/:gid/manage', shell: 'M', component: () => import('./views/GroupManageView.vue') },
+  { name: 'group-members', path: '/group/:gid/members', shell: 'M', component: () => import('./views/GroupMembersView.vue') },
+  { name: 'group-notice', path: '/group/:gid/notice', shell: 'M', component: () => import('./views/GroupNoticeView.vue') },
+  { name: 'group-notice-edit', path: '/group/:gid/notice/edit', shell: 'M', component: () => import('./views/GroupNoticeEditView.vue') },
+  { name: 'group-name-edit', path: '/group/:gid/name', shell: 'M', component: () => import('./views/GroupNameEditView.vue') },
+  { name: 'group-nickname-edit', path: '/group/:gid/nickname', shell: 'M', component: () => import('./views/GroupNicknameEditView.vue') },
+  { name: 'group-invite', path: '/group/:gid/invite', shell: 'M', component: () => import('./views/GroupInviteView.vue') },
+  { name: 'group-transfer', path: '/group/:gid/transfer', shell: 'M', component: () => import('./views/GroupTransferView.vue') },
+  { name: 'group-dismiss', path: '/group/:gid/dismiss', shell: 'M', component: () => import('./views/GroupDismissView.vue') },
+  // 第二波没有产出 GroupLeaveView：退出群聊仍落回群聊页
   { name: 'group-leave', path: '/group/:gid/leave', shell: 'M', redirectTo: groupRedirect('leave'), pending: 'GroupLeaveView' },
-  { name: 'group-qr', path: '/group/:gid/qr', shell: 'M', redirectTo: groupRedirect('qr'), pending: 'GroupQrView' },
-  { name: 'group-create', path: '/group/new', shell: 'M', redirectTo: '/contacts', pending: 'GroupCreateView' },
+  { name: 'group-qr', path: '/group/:gid/qr', shell: 'M', component: () => import('./views/GroupQrView.vue') },
+  { name: 'group-create', path: '/group/new', shell: 'M', component: () => import('./views/GroupCreateView.vue') },
 
   // ---- 50–59 设备 / 设置 / 隐私 / 邀请 / 清数据 ----
   { name: 'devices', path: '/devices', shell: 'M', component: () => import('./views/DevicesView.vue') },
-  { name: 'settings', path: '/settings', shell: 'M', redirectTo: '/me', pending: 'SettingsView' },
-  { name: 'settings-language', path: '/settings/language', shell: 'M', redirectTo: '/me', pending: 'LanguageView' },
-  { name: 'settings-nc', path: '/settings/nc', shell: 'M', redirectTo: '/me', pending: 'NcNumberView' },
-  { name: 'settings-network', path: '/settings/network', shell: 'M', redirectTo: '/me', pending: 'NetworkView' },
-  { name: 'about', path: '/about', shell: 'M', redirectTo: '/me', pending: 'AboutView' },
-  { name: 'account-security', path: '/account/security', shell: 'M', redirectTo: '/me', pending: 'AccountSecurityView' },
-  { name: 'privacy', path: '/privacy', shell: 'M', redirectTo: '/me', pending: 'PrivacyView' },
+  { name: 'settings', path: '/settings', shell: 'M', component: () => import('./views/SettingsView.vue') },
+  { name: 'settings-language', path: '/settings/language', shell: 'M', component: () => import('./views/SettingsLanguageView.vue') },
+  // 02 篇组件名是 NcNumberView，第二波实际交付的是 NcEditView（同一屏：编辑态 + 保存成功态）
+  { name: 'settings-nc', path: '/settings/nc', shell: 'M', component: () => import('./views/NcEditView.vue') },
+  { name: 'settings-network', path: '/settings/network', shell: 'M', component: () => import('./views/NetworkView.vue') },
+  { name: 'about', path: '/about', shell: 'M', component: () => import('./views/AboutView.vue') },
+  { name: 'account-security', path: '/account/security', shell: 'M', component: () => import('./views/AccountSecurityView.vue') },
+  { name: 'privacy', path: '/privacy', shell: 'M', component: () => import('./views/PrivacyView.vue') },
   { name: 'invite', path: '/invite', shell: 'O', component: () => import('./views/InviteView.vue') },
   // 唯一会删聊天记录的入口（A-3）：先抄身份码 → 二次确认 → 清本机数据 → 回欢迎页
   { name: 'clear-data', path: '/settings/clear-data', shell: 'M', component: () => import('./views/ClearDataView.vue'), meta: { danger: true } }

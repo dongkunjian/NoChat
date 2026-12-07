@@ -1,0 +1,184 @@
+<script setup lang="ts">
+// 网络与转话站（02 篇 §3.2 第 54 条 / §8.4 / §8.8；画布没有独立锚点）
+//
+// 这一屏要回答三件事，且都不能糊：
+//   1. 现在连上了没有 —— 三色状态点 + 「x/y 条在线」，2 秒刷新一次；
+//   2. 境内到底通不通 —— 境内节点有没有备案号（DOMESTIC_RELAY.icp 由运维填真实值），
+//      没填就明说「境内线路暂未启用」，不许假装已备案（core/config.ts 的口径）；
+//   3. 这条挂了怎么办 —— 列出每个节点 + 失败时给「换一个」。
+//
+// 视图不许 import core，所有默认池/体检结果都由 store 出（relayPool / relayPresets /
+// relayGaps / domesticRelayReady / failoverRelay）。
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAppStore } from '../stores/app'
+import { relay } from '../core/relay'
+import type { RelayHealth, RelayStatus } from '../core/relay'
+import type { RelayPreset } from '../core/config'
+
+const router = useRouter()
+const store = useAppStore()
+
+const health = ref<RelayHealth[]>([])
+const status = ref<RelayStatus>(relay.getStatus())
+const counts = ref(relay.getStatusCounts())
+const toast = ref('')
+let timer: ReturnType<typeof setInterval> | null = null
+
+const presets = computed<RelayPreset[]>(() => store.relayPresets())
+const gaps = computed<string[]>(() => store.relayGaps())
+const domesticReady = computed(() => store.domesticRelayReady())
+
+/** 每个节点一行：预置信息（境内/境外、备案、是否启用）+ 实时健康度 */
+const rows = computed(() => presets.value.map(p => {
+  const h = health.value.find(x => x.url === p.url)
+  return { preset: p, state: h?.state ?? 'offline', reconnectCount: h?.reconnectCount ?? 0 }
+}))
+
+const statusText = computed(() => {
+  if (status.value === 'connected') return `已连通（${counts.value.online}/${counts.value.total}）`
+  if (status.value === 'partial') return `部分连通（${counts.value.online}/${counts.value.total}）`
+  if (status.value === 'connecting') return '正在连接…'
+  return '没连上'
+})
+const statusDot = computed(() => {
+  if (status.value === 'connected') return 'nc-relay-dot--ok'
+  if (status.value === 'partial' || status.value === 'connecting') return 'nc-relay-dot--wait'
+  return 'nc-relay-dot--off'
+})
+
+function stateText(s: RelayHealth['state']) {
+  if (s === 'connected') return '在线'
+  if (s === 'connecting') return '连接中'
+  return '没连上'
+}
+function stateDot(s: RelayHealth['state']) {
+  if (s === 'connected') return 'nc-relay-dot--ok'
+  if (s === 'connecting') return 'nc-relay-dot--wait'
+  return 'nc-relay-dot--off'
+}
+
+/** 节点短名：wss://relay.damus.io → relay.damus.io */
+function hostOf(url: string) {
+  return url.replace(/^wss?:\/\//, '').replace(/\/.*$/, '')
+}
+
+function flash(msg: string) {
+  toast.value = msg
+  setTimeout(() => { if (toast.value === msg) toast.value = '' }, 3200)
+}
+
+function refresh() {
+  health.value = relay.getHealth()
+  status.value = relay.getStatus()
+  counts.value = relay.getStatusCounts()
+}
+
+function retry() {
+  store.configureRelay()
+  refresh()
+  flash('正在重新连接…')
+}
+
+/** 换一个：从默认池里挑下一条没试过的（不重复、不返回自己）。 */
+function switchAway(url: string) {
+  const next = store.failoverRelay(url, [])
+  if (!next) { flash('没有别的转话站可换了'); return }
+  store.configureRelay()
+  refresh()
+  flash(`已切到 ${hostOf(next.url)}`)
+}
+
+onMounted(() => {
+  refresh()
+  timer = setInterval(refresh, 2000)
+})
+onUnmounted(() => { if (timer) clearInterval(timer) })
+</script>
+
+<template>
+  <section class="nc-page nc-page--form">
+    <header class="nc-header nc-header--center">
+      <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <span class="nc-header__title">网络与转话站</span>
+      <span class="nc-header__spacer"></span>
+    </header>
+
+    <div class="nc-page__body nc-page__scroll w-body">
+      <!-- 总状态 -->
+      <div class="nc-cellgrp">
+        <div class="nc-cell">
+          <span class="nc-cell__label">连接状态</span>
+          <span class="nc-cell__value">
+            <span class="nc-relay-dot" :class="statusDot"></span>{{ statusText }}
+          </span>
+        </div>
+        <div class="nc-cell">
+          <span class="nc-cell__label">境内线路</span>
+          <span class="nc-cell__value">{{ domesticReady ? '已启用' : '暂未启用' }}</span>
+        </div>
+      </div>
+
+      <!-- 节点清单 -->
+      <div class="nc-cellgrp">
+        <div v-for="r in rows" :key="r.preset.url" class="nc-cell w-node">
+          <span class="w-node__main">
+            <span class="w-node__host">
+              <span class="nc-relay-dot" :class="stateDot(r.state)"></span>{{ hostOf(r.preset.url) }}
+            </span>
+            <span class="w-node__meta">
+              {{ r.preset.region === 'cn' ? '境内' : '境外' }}
+              <template v-if="r.preset.region === 'cn'">
+                · {{ r.preset.icp ? `备案 ${r.preset.icp}` : '未备案' }}
+              </template>
+              · {{ stateText(r.state) }}
+            </span>
+          </span>
+          <button v-if="r.state !== 'connected'" class="nc-cell__act" @click="switchAway(r.preset.url)">换一个</button>
+        </div>
+      </div>
+
+      <button class="nc-btn nc-btn--secondary nc-btn--block" @click="retry">重新连接</button>
+
+      <!-- 体检缺口：境内备案没填时如实说出来 -->
+      <div v-if="gaps.length" class="w-gap">
+        <p v-for="g in gaps" :key="g" class="w-gap__line">{{ g }}</p>
+        <p class="w-gap__line">境内节点需要真实备案号才会上线；这条由运维填，代码里不预置假号。</p>
+      </div>
+
+      <div class="nc-honest nc-u-mt-4">
+        <p class="nc-honest__lead">这些节点是什么：</p>
+        <p>转话站只负责帮你把加密后的消息转出去，<strong>它看不到内容，也拿不到你的身份</strong>。</p>
+        <p>境内节点更快，境外节点做兜底；一条挂了会自动换下一条，你也可以在这里手动换。</p>
+      </div>
+    </div>
+
+    <div v-if="toast" class="nc-toast">{{ toast }}</div>
+  </section>
+</template>
+
+<style scoped>
+/* 画布 .formpage：底 --form-bg、padding 16 */
+.w-body { padding: 16px; }
+
+/* 节点行：上下两行（地址 + 元信息），右侧留按钮 */
+.w-node { align-items: flex-start; gap: 10px; }
+.w-node__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.w-node__host {
+  display: flex; align-items: center;
+  font-size: 15px; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.w-node__meta { font-size: 12px; color: var(--text-tertiary); }
+
+/* 体检缺口提示条：画布 .banner--warn 的语义色，这里只做文字块 */
+.w-gap {
+  margin-top: 12px; padding: 12px 14px;
+  background: var(--danger-soft); border: 1px solid var(--danger-border); border-radius: 10px;
+  font-size: 13px; line-height: 1.6; color: var(--danger-ink);
+}
+.w-gap__line { margin: 0 0 6px; }
+.w-gap__line:last-child { margin-bottom: 0; }
+</style>
