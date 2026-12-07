@@ -482,4 +482,234 @@ export const en = {
     "Can't post right now. Switch to another Relay Station.",
   'error.input.tooLong': 'Too long. Trim it and try again.',
   'error.unknown': "That didn't work. Please try again.",
+
+  // ── Phase 1 · security group (handoff / security / privacy / network / about / clear / invite / device / grant / pair / welcome) ──
+  // handoff (shared by GrantView ↔ PairView)
+  'handoff.noIdentity': "This device has no identity yet, so it can't hand the account over.",
+  'handoff.sasFail': "Couldn't compute the verification code.",
+  'handoff.sasFailDetail': 'Have the new device regenerate its QR code and scan again.',
+  'handoff.computing': 'Computing the verification code…',
+  'handoff.done': 'Authorized. The new device is joining…',
+  'handoff.sendFail': "Couldn't send it. You're offline.",
+  'handoff.sendFailDetail':
+    'Check that this device is online, then have the new device refresh its QR code and scan again.',
+  'handoff.authorizing': 'Authorizing…',
+  'handoff.expired': 'Expired. Scan again',
+
+  // security
+  'security.identityCode.label': 'Identity Code',
+  'security.identityCode.recheckHint': 'Verification needed to view again',
+  'security.device.label': 'Signed-in Devices',
+  'security.device.count': '{count} devices',
+  'security.device.verifyRequired': 'Verify new device sign-ins',
+  'security.device.verifyOn': 'New device sign-ins now require verification',
+  'security.device.verifyOff': 'New device sign-ins no longer require verification — proceed at your own risk',
+
+  // privacy
+  'privacy.searchable.label': 'Let others find me by NC ID',
+  'privacy.online.label': 'Show online status',
+  'privacy.friendsOnly.off': 'Strangers can message you now',
+  'privacy.searchable.on': 'Others can find you by NC ID',
+  'privacy.searchable.off': 'Others can no longer find you by NC ID',
+  'privacy.online.on': "Friends can see when you're online",
+  'privacy.online.off': 'Online status hidden',
+
+  // network
+  'network.status.connected': 'Connected ({online}/{total})',
+  'network.status.partial': 'Partially connected ({online}/{total})',
+  'network.status.connecting': 'Connecting…',
+  'network.status.offline': 'Not connected',
+  'network.node.online': 'Online',
+  'network.node.connecting': 'Connecting',
+  'network.retry.toast': 'Reconnecting…',
+  'network.switch.empty': 'No other Relay Station to switch to',
+  'network.switch.done': 'Switched to {host}',
+  'network.title': 'Network & Relay Stations',
+  'network.status.label': 'Connection status',
+  'network.domestic.label': 'Domestic route',
+  'network.domestic.enabled': 'Enabled',
+  'network.domestic.disabled': 'Not enabled yet',
+  'network.region.cn': 'Domestic',
+  'network.region.overseas': 'International',
+  'network.node.filing': 'ICP filing {icp}',
+  'network.node.unfiled': 'Not filed',
+  'network.node.switch': 'Switch',
+  'network.reconnect': 'Reconnect',
+  'network.gap.notice':
+    'Domestic relays go live only with a real ICP filing number. Ops fills that in — no fake numbers in the code.',
+  'network.honest.lead': 'What are these nodes:',
+  'network.honest.relay':
+    "A Relay Station only forwards your encrypted messages. It can't see the content or get your identity.",
+  'network.honest.failover':
+    'Domestic nodes are faster; international ones are backups. If one fails, it switches automatically — or you can switch manually here.',
+
+  // about
+  'about.repo.copied': 'Repo link copied',
+  'about.repo.copyFailed': "Couldn't copy. Please copy it manually.",
+  'about.check.fail': "Couldn't reach the update server. Try again later.",
+  'about.check.available': 'Version v{version} is available',
+  'about.check.latest': "You're up to date",
+  'about.link.openFailed': "Couldn't open the link. Please visit it manually.",
+  'about.version': 'Version',
+  'about.e2ee': 'End-to-end encryption',
+  'about.e2ee.desc': 'Keys stay on this device',
+  'about.license': 'Open-source license',
+  'about.check.action': 'Check for updates',
+  'about.check.checking': 'Checking…',
+  'about.repo': 'Source code',
+  'about.repo.copyHint': 'Tap to copy',
+  'about.download': 'Download v{version}',
+
+  // clear
+  'clear.confirmWord': 'Clear',
+  'clear.phrase.readError': "Couldn't read your Identity Code. Try again later.",
+  'clear.phrase.copyError': 'Couldn\'t copy. Write down the 12 words above by hand.',
+  'clear.done': 'Local data cleared',
+  'clear.fail': "Couldn't clear. Try again.",
+  'clear.title': 'Clear local data',
+  'clear.step1.lead': 'Write down your Identity Code first',
+  'clear.step1.desc':
+    "Clearing deletes this device's chat history, contacts, and identity for good. You can still recover the account — but only if you have these 12 words.",
+  'clear.step1.warn':
+    'Without these 12 words, the account is gone for good after clearing: no friends or groups can be recovered, and no one can help you restore it.',
+  'clear.step1.reading': 'Reading…',
+  'clear.step1.reveal': 'Show my 12-word Identity Code',
+  'clear.step1.later': "I haven't written it down. Don't delete yet",
+  'clear.step2.lead': 'Write down the 12 words, then confirm once more',
+  'clear.step2.copyHint':
+    'Copy them in order onto paper. Then check the box below and type "{confirmWord}" to confirm.',
+  'clear.step2.copied': 'Copied! Write it on paper now',
+  'clear.step2.offlineHint':
+    "Copying isn't enough: write it on paper or save it offline. Don't leave it only in your clipboard.",
+  'clear.step2.acked':
+    "I've written these 12 words on paper and understand that local data can't be recovered after clearing.",
+  'clear.step2.typeHint': 'Type "{confirmWord}" to confirm',
+  'clear.step2.clearing': 'Clearing…',
+  'clear.step2.clearAll': 'Clear all data on this device',
+  'clear.honest.lead': 'What happens after clearing:',
+  'clear.honest.local':
+    'Chat history, contacts, groups, and identity on this device are all deleted — back to a first-run state.',
+  'clear.honest.otherDevices': "Other devices are unaffected; this device won't receive new messages either.",
+  'clear.honest.return':
+    'To come back, use the 12 words you just wrote down and restore from "I already have one" — contacts come back, chat history doesn\'t.',
+  'clear.honest.logout': 'Just stepping away? Log out instead: it only locks the screen and deletes nothing.',
+
+  // settings / welcome
+  'settings.language.zhTW': 'Traditional Chinese',
+  'settings.language.zhTW.pending': 'Traditional Chinese is coming soon. Use Simplified Chinese or English for now.',
+  'welcome.theme.system': 'Follow system',
+
+  // invite
+  'invite.invalid.noCard': 'This invite has no card. The link may be incomplete.',
+  'invite.defaultName': 'Unnamed friend',
+  'invite.invalid.unreadable': "Couldn't read this invite",
+  'invite.networkError': "You're offline. Try again later.",
+  'invite.title': 'Send friend request',
+  'invite.loading': "Reading your friend's card…",
+  'invite.sending': "Sending… No confirmation needed — it'll go out in a moment.",
+  'invite.greeting.label': 'Who I am (optional — leave blank)',
+  'invite.greeting.placeholder': "e.g. It's me, Xiaozhang",
+  'invite.greeting.hint': 'Add a note above if you like. It sends either way.',
+  'invite.done': 'Friend request sent to {name}. Waiting for them to accept.',
+  'invite.done.hint': "You'll appear in each other's contacts once they accept.",
+  'invite.back': 'Go back',
+  'invite.failed': "Couldn't send the request",
+
+  // device
+  'device.remove.failed': "Couldn't remove. Try again later.",
+  'device.remove.lastOne': 'Removed. This is now the only device using this account.',
+  'device.remove.done': 'Removed.',
+  'device.empty.title': 'No other devices yet',
+  'device.empty.desc': 'Open NoChat on another phone or computer, tap Add Device, and scan.',
+  'device.fallbackName': 'Device',
+  'device.thisDevice': 'This device',
+  'device.removedHint': "Removed · This device won't sync anymore",
+  'device.lastSeen': 'Last seen {time}',
+  'device.neverOnline': 'Never seen online',
+  'device.remove': 'Remove',
+  'device.add': 'Add device',
+  'device.honest.sync': 'All these devices share your one account. Messages and contacts sync between them.',
+  'device.honest.noServer':
+    'NoChat has no server, so Remove only stops new messages from syncing — old ones stay on that device. To fully disconnect, you must reset your identity, which means re-adding everyone in your contacts.',
+  'device.remove.confirmTitle': 'Remove this device?',
+  'device.remove.confirmBody1': 'After removal, this device stops receiving new messages and syncing contacts.',
+  'device.remove.confirmBody2':
+    "But old messages and your identity stay on it, and it can still be viewed offline — we can't delete them because there's no central server to do it.",
+  'device.remove.resetHint': 'Want a full disconnect? Reset your identity.',
+  'device.remove.removing': 'Removing…',
+
+  // grant
+  'grant.device.phone': 'Phone',
+  'grant.device.tablet': 'Tablet',
+  'grant.device.desktop': 'Computer',
+  'grant.device.unknown': "Not stated (the new device didn't say whether it's a phone or tablet)",
+  'grant.thisDevice': 'This device',
+  'grant.linkIncomplete': 'This authorization link is incomplete.',
+  'grant.linkIncompleteDetail': 'Go back to the new device, regenerate the QR code, and scan it with this device again.',
+  'grant.noIdentityDetail': 'Create or restore your identity in Me, then come back to authorize.',
+  'grant.doneDetail': "Contacts will sync over; chat history won't.",
+  'grant.title': 'Authorize this device',
+  'grant.confirmTitle': 'Authorizing this device',
+  'grant.confirmHint':
+    "Check that every item below matches the new device's screen before tapping the button at the bottom.",
+  'grant.field.newDeviceType': 'New device type',
+  'grant.field.requestTime': 'Request received at',
+  'grant.field.requestId': 'Request ID',
+  'grant.field.authorizer': 'Authorized by (this device)',
+  'grant.sas.caption': "Verification code · Must match the new device's screen",
+  'grant.fp.caption': 'Identity fingerprint · First 6 characters of the public key; must match the other device',
+  'grant.expired': 'This authorization has expired. Scan again.',
+  'grant.countdown': '{countdown} remaining',
+  'grant.check.sas': 'The 6-digit verification codes match',
+  'grant.check.fp': 'The identity fingerprints match',
+  'grant.approve': 'All match — authorize this device',
+  'grant.notMine': "This isn't my device",
+  'grant.foot.synced':
+    "Once authorized, the new device can send and receive messages for the same account. Contacts sync; chat history doesn't.",
+  'grant.foot.warning':
+    'If either string differs anywhere, someone is impersonating — tap "This isn\'t my device".',
+  'grant.boundary':
+    "Note: the new device has no identity yet, so this device can't verify who it is. The signature here is only for later review — the real check is the two strings you just compared visually.",
+  'grant.failed': "Couldn't authorize",
+  'grant.retry': 'Try again',
+  'grant.backToDevices': 'Back to devices',
+
+  // pair
+  'pair.title': 'Scan to pair',
+  'pair.scan.lead':
+    "Place the QR code shown on the new device inside the frame. Scanning isn't authorization — you'll still need to compare the verification code.",
+  'pair.cam.noCamera': "This device/browser won't allow camera access. Use Manual entry below.",
+  'pair.cam.noDetector': "This browser can't auto-detect QR codes. Use Manual entry below.",
+  'pair.cam.denied': 'Camera permission was denied. Allow camera access in your browser settings, or use Manual entry below.',
+  'pair.cam.failed': "The camera won't open — it may be in use by another app. Try once more, or use Manual entry below.",
+  'pair.cam.wrongCode': "That's not an Add Device code. Point the camera at the QR code on the new device's screen.",
+  'pair.manual.notFound':
+    "No device code found in that text. Copy the entire line of link text below the new device's QR code.",
+  'pair.cam.starting': 'Opening camera…',
+  'pair.cam.align': 'Line up the QR code for auto-detection',
+  'pair.cam.retry': 'Try once more',
+  'pair.manual.hide': 'Hide manual entry',
+  'pair.manual.show': "Can't scan? Enter manually",
+  'pair.manual.placeholder': "Paste the entire line of link text below the new device's QR code here",
+  'pair.manual.submit': 'Pair with this text',
+  'pair.validity': 'This code is valid for 3 minutes and works once. Only scan it on your own device.',
+  'pair.confirm.title': 'Check these 6 digits',
+  'pair.confirm.lead': 'The new device shows the same string. Tap the button only if both match exactly.',
+  'pair.sas.expired': 'This verification code has expired. Scan again.',
+  'pair.sas.hint': 'Both devices must show the same string. Any difference means someone is in the middle.',
+  'pair.validFor': 'Still valid',
+  'pair.check.sas': 'The 6 digits match on both devices',
+  'pair.approve': 'They match — authorize this device',
+  'pair.reject': "They don't match — cancel",
+  'pair.doneDetail': "Contacts will sync automatically; chat history won't.",
+  'pair.doneHint':
+    "Once authorized, this new device can send and receive messages for the same account. Contacts sync; chat history doesn't.",
+  'pair.failed': "Couldn't complete pairing",
+  'pair.rescan': 'Scan again',
+
+  // welcome
+  'welcome.install.noPrompt': "Your browser didn't offer to install. Open its menu and choose Add to Home Screen.",
+  'welcome.install.dismissed': 'Installation cancelled. Tap again if you want to install.',
+  'welcome.install.installing': 'Installing…',
+  'welcome.install.tip': 'Once installed, it opens with one tap. Use the home screen icon next time.',
 } satisfies Record<MessageKey, string>
