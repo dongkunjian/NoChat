@@ -188,6 +188,15 @@ export const zhTW = {
   'settings.relayStation': '中繼站設定',
   'settings.about': '關於 NoChat',
   'settings.clearHistory': '清除聊天記錄',
+  // 本畫面 toast：開關回饋與瀏覽器通知權限引導
+  'settings.notify.disableHint': '要關閉提醒，請到瀏覽器設定 → 通知裡關閉 NoChat',
+  'settings.notify.unsupported': '這個瀏覽器不支援訊息提醒，換 Chrome / Edge 或手機瀏覽器試試',
+  'settings.notify.deniedHint': '瀏覽器裡已關閉提醒，請到瀏覽器設定 → 通知裡開啟 NoChat',
+  'settings.notify.on': '訊息提醒已開啟',
+  'settings.notify.noPermission': '沒取得提醒權限，可在瀏覽器設定裡開啟',
+  'settings.notify.permissionError': '提醒權限申請失敗，可在瀏覽器設定裡手動開啟',
+  'settings.darkMode.on': '深色模式已開啟',
+  'settings.darkMode.off': '深色模式已關閉',
 
   // ── security ───────────────────────────────────────────────────
   'security.viewGate': '驗證本人後查看',

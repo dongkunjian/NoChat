@@ -21,7 +21,7 @@ import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
-const { locale } = useI18n()
+const { t, locale } = useI18n()
 
 const dark = ref(getThemePref() === 'dark')
 const notifyOn = ref(typeof Notification !== 'undefined' && Notification.permission === 'granted')
@@ -29,7 +29,9 @@ const notifyBusy = ref(false)
 const toast = ref('')
 let stopSystemWatch: (() => void) | null = null
 
-const localeLabel = computed(() => (locale.value === 'en' ? 'English' : '简体中文'))
+const localeLabel = computed(() =>
+  t(locale.value === 'en' ? 'settings.language.en' : 'settings.language.zhCN'),
+)
 
 function flash(msg: string) {
   toast.value = msg
@@ -46,17 +48,17 @@ async function toggleNotify(e: Event) {
   if (!want) {
     // 浏览器不允许网页自己撤销权限：只能告诉用户去哪儿关，开关回弹到真实状态
     syncNotifyState()
-    flash('要关掉提醒，请到浏览器设置 → 通知里关掉 NoChat')
+    flash(t('settings.notify.disableHint'))
     return
   }
   if (typeof Notification === 'undefined') {
     syncNotifyState()
-    flash('这个浏览器不支持消息提醒，换 Chrome / Edge 或手机浏览器试试')
+    flash(t('settings.notify.unsupported'))
     return
   }
   if (Notification.permission === 'denied') {
     syncNotifyState()
-    flash('浏览器里已关闭提醒，请到浏览器设置 → 通知里打开 NoChat')
+    flash(t('settings.notify.deniedHint'))
     return
   }
   if (Notification.permission === 'granted') { syncNotifyState(); return }
@@ -64,10 +66,10 @@ async function toggleNotify(e: Event) {
   try {
     const ok = await store.requestNotifyPermission()
     syncNotifyState()
-    flash(ok ? '消息提醒已开启' : '没拿到提醒权限，可在浏览器设置里打开')
+    flash(ok ? t('settings.notify.on') : t('settings.notify.noPermission'))
   } catch {
     syncNotifyState()
-    flash('提醒权限申请失败，可在浏览器设置里手动打开')
+    flash(t('settings.notify.permissionError'))
   } finally { notifyBusy.value = false }
 }
 
@@ -76,7 +78,7 @@ function toggleDark(e: Event) {
   dark.value = on
   // 二态开关映射到三态偏好：关 = 浅色（跟随系统会让「关」看起来像开着）
   setThemePref(on ? 'dark' : 'light')
-  flash(on ? '深色模式已开启' : '深色模式已关闭')
+  flash(on ? t('settings.darkMode.on') : t('settings.darkMode.off'))
 }
 
 // 开关显示的是「实际是不是深色」，所以跟随系统时也要跟着系统变
@@ -108,28 +110,28 @@ onUnmounted(() => {
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span class="nc-header__title">设置</span>
+      <span class="nc-header__title">{{ t('settings.title') }}</span>
       <span class="nc-header__spacer"></span>
     </header>
 
     <div class="nc-page__body nc-page__scroll s-body">
       <div class="nc-cellgrp">
         <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">消息通知</span>
+          <span class="nc-cell__label">{{ t('settings.notifications') }}</span>
           <label class="nc-switch" @click.stop>
             <input type="checkbox" :checked="notifyOn" :disabled="notifyBusy" @change="toggleNotify" />
             <span class="nc-switch__track"></span>
           </label>
         </div>
         <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">深色模式</span>
+          <span class="nc-cell__label">{{ t('settings.darkMode') }}</span>
           <label class="nc-switch" @click.stop>
             <input type="checkbox" :checked="dark" @change="toggleDark" />
             <span class="nc-switch__track"></span>
           </label>
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/language')">
-          <span class="nc-cell__label">语言</span>
+          <span class="nc-cell__label">{{ t('settings.language') }}</span>
           <span class="nc-cell__value">{{ localeLabel }}</span>
           <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </div>
@@ -137,12 +139,12 @@ onUnmounted(() => {
 
       <div class="nc-cellgrp">
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/about')">
-          <span class="nc-cell__label">关于 NoChat</span>
+          <span class="nc-cell__label">{{ t('settings.about') }}</span>
           <span class="nc-cell__value">v{{ VERSION }}</span>
           <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/clear-data')">
-          <span class="nc-cell__label">清除聊天记录</span>
+          <span class="nc-cell__label">{{ t('settings.clearHistory') }}</span>
           <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </div>
       </div>

@@ -195,6 +195,20 @@ export const en = {
   'settings.relayStation': 'Relay Station Settings',
   'settings.about': 'About NoChat',
   'settings.clearHistory': 'Clear Chat History',
+  // toasts: toggle feedback + browser notification permission guidance
+  'settings.notify.disableHint':
+    'To turn off alerts, disable NoChat in your browser settings → Notifications',
+  'settings.notify.unsupported':
+    'This browser does not support notifications. Try Chrome, Edge, or a mobile browser.',
+  'settings.notify.deniedHint':
+    'Notifications are blocked. Enable NoChat in your browser settings → Notifications',
+  'settings.notify.on': 'Notifications on',
+  'settings.notify.noPermission':
+    "Couldn't get notification permission. Enable it in your browser settings.",
+  'settings.notify.permissionError':
+    'Permission request failed. Enable notifications manually in your browser settings.',
+  'settings.darkMode.on': 'Dark mode on',
+  'settings.darkMode.off': 'Dark mode off',
 
   // ── security ─────────────────────────────────────────────────
   'security.viewGate': "Verify it's you",

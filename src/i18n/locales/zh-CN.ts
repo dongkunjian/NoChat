@@ -185,6 +185,15 @@ export const zhCN = {
   'settings.relayStation': '转话站设置',
   'settings.about': '关于 NoChat',
   'settings.clearHistory': '清除聊天记录',
+  // 本屏 toast：开关反馈与浏览器通知权限引导（功能文案，07 §3.5）
+  'settings.notify.disableHint': '要关掉提醒，请到浏览器设置 → 通知里关掉 NoChat',
+  'settings.notify.unsupported': '这个浏览器不支持消息提醒，换 Chrome / Edge 或手机浏览器试试',
+  'settings.notify.deniedHint': '浏览器里已关闭提醒，请到浏览器设置 → 通知里打开 NoChat',
+  'settings.notify.on': '消息提醒已开启',
+  'settings.notify.noPermission': '没拿到提醒权限，可在浏览器设置里打开',
+  'settings.notify.permissionError': '提醒权限申请失败，可在浏览器设置里手动打开',
+  'settings.darkMode.on': '深色模式已开启',
+  'settings.darkMode.off': '深色模式已关闭',
 
   // ── security（PC 锁屏 / 扫码唤醒 / 远程下线 / 门禁） ──────────────
   'security.viewGate': '验证本人后查看',
