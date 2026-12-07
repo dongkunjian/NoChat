@@ -144,7 +144,7 @@ async function publishForAck(ev: WireEvent, timeoutMs = 1000): Promise<AckResult
   return ack
 }
 
-// ---------- 本机缓存（kv；不升级 DB schema，不进恢复码） ----------
+// ---------- 本机缓存（kv；不升级 DB schema，不进身份码） ----------
 
 export async function readLocalPosts(): Promise<CirclePost[]> {
   const all = (await getKV<CirclePost[]>(POSTS_KEY)) || []

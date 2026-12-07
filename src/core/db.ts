@@ -1,5 +1,5 @@
 // IndexedDB 本地存储（idb）。所有密钥、通讯录、群、消息密文只存本机。
-// 恢复码只恢复 identity / contacts / groups / relays；messages 不进恢复码。
+// 身份码只恢复 identity / contacts / groups / relays；messages 不进身份码。
 import { openDB, DBSchema, IDBPDatabase } from 'idb'
 import { sha256Hex } from './crypto'
 import type { IdentityKeys, Contact, Group, Message, RelayConfig, Profile, FriendRequest, DeviceInfo, SyncOp } from './types'
@@ -102,7 +102,7 @@ export async function runMigrations(): Promise<{ groups: number; messages: numbe
   return { groups: g0, messages: m0 }
 }
 
-// 通用 kv 读写（circle 等 L6 模块用；不升级 DB schema、不进恢复码）。
+// 通用 kv 读写（circle 等 L6 模块用；不升级 DB schema、不进身份码）。
 export async function getKV<T>(key: string): Promise<T | undefined> {
   return (await db()).get('kv', key) as T | undefined
 }
@@ -137,7 +137,7 @@ export async function getIdentity(): Promise<StoredIdentity | undefined> {
   else if (id.seedHash !== await sha256Hex(id.seedHex)) throw new Error('身份数据校验失败，可能被篡改')
   return id
 }
-/** 显式校验种子完整性（UI 在展示恢复码前调用）。 */
+/** 显式校验种子完整性（UI 在展示身份码前调用）。 */
 export async function verifyIdentityIntegrity(): Promise<boolean> {
   const id = await (await db()).get('kv', 'identity')
   if (!id?.seedHex) return false
@@ -204,7 +204,7 @@ export async function resetLocalStateForTest(): Promise<void> {
   }
 }
 
-// --- 消息序号（发送端本地单调计数，防重放/乱序；存 kv，不进恢复码）---
+// --- 消息序号（发送端本地单调计数，防重放/乱序；存 kv，不进身份码）---
 const SEQ_PREFIX = 'msg-seq:'
 export async function nextSeq(convId: string): Promise<number> {
   const d = await db()
@@ -233,7 +233,7 @@ export async function bumpSeqFloor(convId: string, seq?: number): Promise<number
   return next
 }
 
-// 去重：记录已接收的事件 id / clientId（会话内），防止重放。存 kv，不进恢复码。
+// 去重：记录已接收的事件 id / clientId（会话内），防止重放。存 kv，不进身份码。
 const DEDUP_PREFIX = 'msg-dedup:'
 export async function markSeen(convId: string, key: string): Promise<boolean> {
   // 返回 true 表示首次见到，false 表示已见过
@@ -250,7 +250,7 @@ export async function markSeen(convId: string, key: string): Promise<boolean> {
 
 // --- relays ---
 // 国内默认可用铁律：默认列表全部经过实测，含多条独立备用线路。
-// 用户自定义/恢复码里的列表优先；老用户的旧默认（全是国外不可达节点）会自动补入新线路。
+// 用户自定义/身份码里的列表优先；老用户的旧默认（全是国外不可达节点）会自动补入新线路。
 export const DEFAULT_RELAYS: RelayConfig[] = [
   { url: 'wss://relay.nostr.info', enabled: true },     // 实测国内可达
   { url: 'wss://relay.damus.io', enabled: true },        // 备用（部分地区可达）
@@ -277,7 +277,7 @@ export async function listRelays(): Promise<RelayConfig[]> {
 }
 export async function putRelay(r: RelayConfig) { (await db()).put('relays', r) }
 
-// --- friend requests (收件箱，存 kv，不进恢复码) ---
+// --- friend requests (收件箱，存 kv，不进身份码) ---
 const REQ_KEY = 'friend-requests'
 export async function listRequests(): Promise<FriendRequest[]> {
   return (await (await db()).get('kv', REQ_KEY)) || []
@@ -298,7 +298,7 @@ export async function delRequest(pub: string) {
   await saveRequests((await listRequests()).filter(x => x.pub !== pub))
 }
 
-// --- devices（三端平等，存 kv，不进恢复码）---
+// --- devices（三端平等，存 kv，不进身份码）---
 const DEVICE_ID_KEY = 'device-id'      // 本机设备标识
 const DEVICES_KEY = 'devices'          // DeviceInfo[] —— 本号下的设备清单（各端同步）
 

@@ -1,8 +1,8 @@
 // 核心数据模型与接口契约。所有模块以此为准。
 
-// 身份密钥（全部仅存本地）。由 12 字节恢复码种子确定性派生。
+// 身份密钥（全部仅存本地）。由 12 字节身份码种子确定性派生。
 export interface IdentityKeys {
-  seedHex: string     // 12B 种子（=恢复码还原出的东西）
+  seedHex: string     // 12B 种子（=身份码还原出的东西）
   edSeedHex: string   // 32B Ed25519 私钥种子
   xSeedHex: string    // 32B X25519 私钥种子
   edPubHex: string    // 身份 ID
@@ -296,7 +296,7 @@ export interface SelfSyncNote {
 /** 所有 SELF_SYNC(1017) 事件的可能载荷 */
 export type SelfSyncPacket = SelfSyncMsg | SelfSyncNote | SyncOp | SyncSnapshot
 
-// 收到的好友请求（收件箱，临时状态，不进恢复码）
+// 收到的好友请求（收件箱，临时状态，不进身份码）
 export interface FriendRequest {
   pub: string        // 请求方身份公钥
   card: Profile      // 请求方签名名片（已验签）
