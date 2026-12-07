@@ -6,10 +6,12 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
@@ -29,7 +31,7 @@ const canSend = computed(() => !busy.value && count.value > 0)
 
 function nameOf(pub: string): string {
   const c = store.contactList.find(x => x.pubkey === pub)
-  return c?.remark || c?.profile?.displayName || '未命名好友'
+  return c?.remark || c?.profile?.displayName || t('common.unnamedFriend')
 }
 function avatarOf(pub: string): string {
   return store.contactList.find(x => x.pubkey === pub)?.profile?.avatar || ''
@@ -50,7 +52,7 @@ async function send() {
     for (const pub of picked.value) await store.invite(gid.value, pub)
     back()
   } catch {
-    error.value = '邀请没发出去，请检查网络后再试。'
+    error.value = t('group.invite.fail')
   } finally {
     busy.value = false
   }
@@ -67,7 +69,7 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">邀请朋友进群</span>
+      <span class="nc-header__title">{{ t('group.invite') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
@@ -93,16 +95,16 @@ onMounted(async () => {
       </div>
 
       <div v-else class="nc-empty nc-empty--guide">
-        <div class="nc-empty__title">没有可邀请的好友</div>
-        <p class="nc-empty__desc">好友都已经在群里了。可以先加新好友，再回来邀请。</p>
-        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push('/contacts')">去看看好友</button>
+        <div class="nc-empty__title">{{ t('group.invite.empty') }}</div>
+        <p class="nc-empty__desc">{{ t('group.invite.emptyDesc') }}</p>
+        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push('/contacts')">{{ t('common.goContacts') }}</button>
       </div>
 
       <p v-if="error" class="nc-hint g-error">{{ error }}</p>
-      <p v-else class="nc-hint g-hint">需群主或管理员确认后才入群；已入群的人不会出现在列表里。</p>
+      <p v-else class="nc-hint g-hint">{{ t('group.invite.hint') }}</p>
 
       <button class="nc-btn nc-btn--primary nc-btn--block g-btn" :disabled="!canSend" @click="send">
-        {{ busy ? '发送中' : count ? `发送邀请(${count})` : '发送邀请' }}
+        {{ busy ? t('group.invite.sending') : count ? t('group.invite.sendCount', { count }) : t('group.invite.send') }}
       </button>
     </div>
   </section>

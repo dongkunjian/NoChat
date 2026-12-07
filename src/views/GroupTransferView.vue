@@ -6,11 +6,13 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 import { getGroupRoles, transferOwner, type GroupRoles } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
@@ -36,13 +38,13 @@ const error = ref('')
 function nameOf(pub: string): string {
   if (pub === store.myPub) return '我'
   const c = store.contactList.find(x => x.pubkey === pub)
-  return c?.remark || c?.profile?.displayName || '未命名好友'
+  return c?.remark || c?.profile?.displayName || t('common.unnamedFriend')
 }
 function avatarOf(pub: string): string {
   return store.contactList.find(x => x.pubkey === pub)?.profile?.avatar || ''
 }
 function roleOf(pub: string): string {
-  return roles.value?.admins.includes(pub) ? '管理员' : ''
+  return roles.value?.admins.includes(pub) ? t('group.role.admin') : ''
 }
 
 const pickedName = computed(() => (picked.value ? nameOf(picked.value) : ''))
@@ -63,11 +65,11 @@ async function commit() {
     const result = await transferOwner(gid.value, picked.value)
     await store.refresh()
     await loadRoles()
-    if (!result.published) error.value = '已在本机保存，但转话站没连上，其他成员暂时看不到。'
+    if (!result.published) error.value = t('group.transfer.offline')
     confirmOpen.value = false
     if (result.published) back()
   } catch {
-    error.value = '转让没成功，请稍后再试。'
+    error.value = t('group.transfer.fail')
     confirmOpen.value = false
   } finally {
     busy.value = false
@@ -86,7 +88,7 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">转让群主</span>
+      <span class="nc-header__title">{{ t('group.transferOwner') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
@@ -113,26 +115,26 @@ onMounted(async () => {
       </div>
 
       <div v-else class="nc-empty nc-empty--guide">
-        <div class="nc-empty__title">群里还没有其他成员</div>
-        <p class="nc-empty__desc">先邀请朋友进群，才能把群主转给别人。</p>
-        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push(`/group/${gid}/invite`)">邀请朋友进群</button>
+        <div class="nc-empty__title">{{ t('group.transfer.empty') }}</div>
+        <p class="nc-empty__desc">{{ t('group.transfer.emptyDesc') }}</p>
+        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push(`/group/${gid}/invite`)">{{ t('group.invite') }}</button>
       </div>
 
       <p v-if="error" class="nc-hint g-error">{{ error }}</p>
-      <p v-else class="nc-hint g-hint">转让后你变为普通成员，操作不可撤销。</p>
+      <p v-else class="nc-hint g-hint">{{ t('group.transfer.hint') }}</p>
 
-      <button class="g-btn-danger" :disabled="!picked || busy" @click="ask">确认转让</button>
+      <button class="g-btn-danger" :disabled="!picked || busy" @click="ask">{{ t('group.transfer.confirm') }}</button>
     </div>
 
     <div v-if="confirmOpen" class="nc-overlay nc-overlay--center" @click.self="confirmOpen = false">
       <div class="g-confirm">
         <div class="g-confirm__body">
-          <b>把群主转让给 {{ pickedName }}？</b>
-          转让后你变为普通成员，操作不可撤销。
+          <b>{{ t('group.transfer.confirmTitle', { name: pickedName }) }}</b>
+          {{ t('group.transfer.hint') }}
         </div>
         <div class="g-confirm__btns">
-          <button @click="confirmOpen = false">取消</button>
-          <button class="g-confirm__danger" :disabled="busy" @click="commit">确认转让</button>
+          <button @click="confirmOpen = false">{{ t('common.cancel') }}</button>
+          <button class="g-confirm__danger" :disabled="busy" @click="commit">{{ t('group.transfer.confirm') }}</button>
         </div>
       </div>
     </div>

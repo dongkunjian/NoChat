@@ -6,10 +6,12 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
@@ -31,14 +33,14 @@ const error = ref('')
 
 const trimmed = computed(() => nick.value.trim())
 const canSave = computed(() => !busy.value && trimmed.value.length > 0 && trimmed.value.length <= LIMIT)
-const display = computed(() => current.value || '未设置')
+const display = computed(() => current.value || t('common.unset'))
 
 function back() { router.push(`/group/${gid.value}/info`) }
 
 async function save() {
   if (busy.value) return
-  if (!trimmed.value) { error.value = '群昵称不能为空。'; return }
-  if (trimmed.value.length > LIMIT) { error.value = `群昵称最多 ${LIMIT} 个字。`; return }
+  if (!trimmed.value) { error.value = t('group.nicknameEdit.empty'); return }
+  if (trimmed.value.length > LIMIT) { error.value = t('group.nicknameEdit.max', { n: LIMIT }); return }
   error.value = ''
   busy.value = true
   try {
@@ -47,7 +49,7 @@ async function save() {
     localStorage.setItem(NICKS_KEY, JSON.stringify(map))
     back()
   } catch {
-    error.value = '没保存成功，请稍后再试。'
+    error.value = t('group.nicknameEdit.fail')
   } finally {
     busy.value = false
   }
@@ -65,25 +67,25 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">我在本群的昵称</span>
+      <span class="nc-header__title">{{ t('group.myNickname') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
     <div class="nc-page__body nc-page__scroll g-body">
-      <div class="g-input g-input--filled">当前：{{ display }}</div>
+      <div class="g-input g-input--filled">{{ t('group.nameEdit.current', { name: display }) }}</div>
       <input
         v-model="nick"
         class="g-input"
         :maxlength="LIMIT"
-        placeholder="输入群昵称"
+        :placeholder="t('group.nicknameEdit.placeholder')"
         @keyup.enter="save"
       />
 
       <p v-if="error" class="nc-hint g-error">{{ error }}</p>
-      <p v-else class="nc-hint g-hint">只在这个群里显示，不影响你的昵称和好友备注。</p>
+      <p v-else class="nc-hint g-hint">{{ t('group.nicknameEdit.hint') }}</p>
 
       <button class="nc-btn nc-btn--primary nc-btn--block g-btn" :disabled="!canSave" @click="save">
-        {{ busy ? '保存中' : '保存' }}
+        {{ busy ? t('common.saving') : t('common.save') }}
       </button>
     </div>
   </section>

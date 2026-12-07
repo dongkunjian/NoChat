@@ -6,10 +6,12 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
@@ -39,7 +41,7 @@ async function commit() {
     await store.setGroupAnnouncement(gid.value, text.value.slice(0, LIMIT))
     back()
   } catch {
-    error.value = '没保存成功，请检查网络后再试。'
+    error.value = t('group.noticeEdit.fail')
   } finally {
     busy.value = false
   }
@@ -57,8 +59,8 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">编辑群公告</span>
-      <button class="g-save" :disabled="!canSave" @click="save">{{ busy ? '保存中' : '保存' }}</button>
+      <span class="nc-header__title">{{ t('group.noticeEdit.title') }}</span>
+      <button class="g-save" :disabled="!canSave" @click="save">{{ busy ? t('common.saving') : t('common.save') }}</button>
     </header>
 
     <div class="nc-page__body nc-page__scroll g-body">
@@ -66,12 +68,12 @@ onMounted(async () => {
         v-model="text"
         class="g-textarea"
         :maxlength="LIMIT"
-        placeholder="写点什么让群成员都知道，比如群规、活动时间、注意事项…"
+        :placeholder="t('group.noticeEdit.placeholder')"
       />
 
       <div class="g-meta">
-        <span class="nc-hint g-hint">群公告最多 {{ LIMIT }} 个字，群成员都能看到。</span>
-        <span class="g-count" :class="{ 'g-count--warn': left <= 20 }">还可输入 {{ left }} 字</span>
+        <span class="nc-hint g-hint">{{ t('group.noticeEdit.hint', { n: LIMIT }) }}</span>
+        <span class="g-count" :class="{ 'g-count--warn': left <= 20 }">{{ t('group.noticeEdit.left', { n: left }) }}</span>
       </div>
 
       <p v-if="error" class="nc-hint g-error">{{ error }}</p>
@@ -80,12 +82,12 @@ onMounted(async () => {
     <div v-if="confirmEmpty" class="nc-overlay nc-overlay--center" @click.self="confirmEmpty = false">
       <div class="g-confirm">
         <div class="g-confirm__body">
-          <b>清空群公告？</b>
-          保存后群成员将看不到任何公告内容。
+          <b>{{ t('group.noticeEdit.clearConfirmTitle') }}</b>
+          {{ t('group.noticeEdit.clearConfirmDesc') }}
         </div>
         <div class="g-confirm__btns">
-          <button @click="confirmEmpty = false">取消</button>
-          <button class="g-confirm__danger" @click="commit">清空</button>
+          <button @click="confirmEmpty = false">{{ t('common.cancel') }}</button>
+          <button class="g-confirm__danger" @click="commit">{{ t('group.noticeEdit.clear') }}</button>
         </div>
       </div>
     </div>

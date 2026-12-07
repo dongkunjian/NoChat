@@ -10,10 +10,12 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import type { Contact } from '../core/types'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 // 本机小仓库：NC号 ↔ 公钥、已发出的申请、发申请时填的备注。
 // 键名与 AddFriendNoView / FriendScanResultView 一致。
@@ -62,7 +64,7 @@ const name = computed(() =>
   contact.value?.remark
   || contact.value?.profile?.displayName
   || sent.value?.name
-  || '这位朋友'
+  || t('friendProfile.fallback')
 )
 
 // 「已发 2 小时」：按分钟/小时/天分档，别把 43 分钟写成 0 小时
@@ -71,7 +73,7 @@ const sentAgo = computed(() => {
   const ms = Date.now() - ts
   if (!ts || ms < 0) return ''
   const min = Math.floor(ms / 60000)
-  if (min < 1) return '刚刚'
+  if (min < 1) return t('time.justNow')
   if (min < 60) return `${min} 分钟`
   const hour = Math.floor(min / 60)
   if (hour < 24) return `${hour} 小时`
@@ -89,19 +91,19 @@ async function saveRemark() {
   if (!contact.value) return
   try {
     await store.setRemark(contact.value.pubkey, remarkEdit.value.trim())
-    flash('备注已收好')
-  } catch { flash('没保存成功，再试一次') }
+    flash(t('contacts.remarkSaved'))
+  } catch { flash(t('contacts.remarkFail')) }
 }
 
 async function remove() {
   menuOpen.value = false
   if (!contact.value) return
-  if (!confirm('确定删除这位好友？聊天记录只留在你自己设备上，不会动。')) return
+  if (!confirm(t('contacts.removeConfirm'))) return
   try {
     await store.removeFriend(contact.value.pubkey)
-    flash('已删除好友')
+    flash(t('contacts.removed'))
     router.push('/contacts')
-  } catch { flash('没删掉，再试一次') }
+  } catch { flash(t('contacts.removeFail')) }
 }
 
 onMounted(() => store.refresh())
@@ -113,7 +115,7 @@ onMounted(() => store.refresh())
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">{{ state === 'applied' ? '好友申请' : '好友资料' }}</span>
+      <span class="nc-header__title">{{ state === 'applied' ? t('friend.add.pendingTitle') : t('contacts.profile.title') }}</span>
       <button v-if="state === 'friend'" class="nc-icon-btn" aria-label="更多" @click="menuOpen = !menuOpen">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" /></svg>
       </button>
@@ -127,10 +129,10 @@ onMounted(() => store.refresh())
           <circle cx="12" cy="12" r="9" />
           <path d="m8 12 3 3 5-6" />
         </svg>
-        <div class="nc-result__title">已添加为好友</div>
-        <div class="nc-result__sub">对方现在在你的通讯录里了。<br />可以直接发消息。</div>
+        <div class="nc-result__title">{{ t('friendProfile.applied') }}</div>
+        <div class="nc-result__sub">对方现在在你的{{ t('home.tab.contacts') }}里了。<br />可以直接{{ t('contacts.message') }}。</div>
       </div>
-      <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/contacts')">去通讯录</button>
+      <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/contacts')">{{ t('friendProfile.goContacts') }}</button>
     </div>
 
     <!-- 好友资料：画布 .profile-hero + .cellgrp + .btn-solid -->
@@ -142,39 +144,39 @@ onMounted(() => store.refresh())
         </span>
         <div class="nc-profile-hero__meta">
           <div class="nc-profile-hero__name">{{ name }}</div>
-          <div class="nc-profile-hero__id">{{ ncNumber ? 'NC号：' + ncNumber : '已加为好友' }}</div>
+          <div class="nc-profile-hero__id">{{ ncNumber ? t('friendProfile.ncLabel') + ncNumber : t('friendProfile.added') }}</div>
         </div>
       </div>
 
       <div class="nc-cellgrp">
         <div class="nc-cell">
-          <span class="nc-cell__label">备注名</span>
+          <span class="nc-cell__label">{{ t('contacts.remarkLabel') }}</span>
           <input
             v-model="remarkEdit"
             class="nc-cell__input"
-            placeholder="只你自己看得见"
+            :placeholder="t('contacts.remarkPlaceholder')"
             maxlength="20"
             @keyup.enter="saveRemark"
           />
-          <button class="nc-cell__act" @click="saveRemark">保存</button>
+          <button class="nc-cell__act" @click="saveRemark">{{ t('common.save') }}</button>
         </div>
         <div v-if="contact?.profile?.bio" class="nc-cell">
-          <span class="nc-cell__label">签名</span>
+          <span class="nc-cell__label">{{ t('contacts.bioLabel') }}</span>
           <span class="nc-cell__value">{{ contact.profile.bio }}</span>
         </div>
         <div class="nc-cell nc-u-cursor" @click="router.push('/circle')" role="button" tabindex="0">
-          <span class="nc-cell__label">圈子</span>
+          <span class="nc-cell__label">{{ t('home.tab.circle') }}</span>
           <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6" /></svg>
         </div>
       </div>
-      <p class="nc-hint nc-u-mb-3">备注仅你可见，不会同步给对方。</p>
+      <p class="nc-hint nc-u-mb-3">{{ t('friendProfile.remarkHint') }}</p>
 
-      <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/chat/' + pubkey)">发消息</button>
+      <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/chat/' + pubkey)">{{ t('contacts.message') }}</button>
 
       <!-- 3 点菜单：删除好友（画布 navbar .act） -->
       <div v-if="menuOpen" class="nc-fp__menu" role="menu">
-        <button class="nc-fp__menu-item nc-fp__menu-item--danger" role="menuitem" @click="remove">删除好友</button>
-        <button class="nc-fp__menu-item" role="menuitem" @click="menuOpen = false">取消</button>
+        <button class="nc-fp__menu-item nc-fp__menu-item--danger" role="menuitem" @click="remove">{{ t('contacts.remove') }}</button>
+        <button class="nc-fp__menu-item" role="menuitem" @click="menuOpen = false">{{ t('common.cancel') }}</button>
       </div>
     </div>
 
@@ -184,22 +186,22 @@ onMounted(() => store.refresh())
         <span class="nc-avatar nc-avatar--lg">{{ name.slice(0, 1) }}</span>
         <div class="nc-profile-hero__meta">
           <div class="nc-profile-hero__name">{{ name }}</div>
-          <div class="nc-profile-hero__id">{{ ncNumber ? 'NC号：' + ncNumber : '已发出好友申请' }}</div>
+          <div class="nc-profile-hero__id">{{ ncNumber ? t('friendProfile.ncLabel') + ncNumber : t('friendProfile.requestApplied') }}</div>
         </div>
       </div>
 
       <div class="nc-cellgrp">
         <div class="nc-cell">
-          <span class="nc-cell__label">申请状态</span>
+          <span class="nc-cell__label">{{ t('friendProfile.status') }}</span>
           <span class="nc-cell__value nc-fp__waiting">
-            等待对方验证<template v-if="sentAgo"> · 已发 {{ sentAgo }}</template>
+            {{ t('friendProfile.waiting') }}<template v-if="sentAgo"> · 已发 {{ sentAgo }}</template>
           </span>
         </div>
       </div>
 
       <!-- 已发过就不能再点一次，置灰且不可点 -->
-      <button class="nc-btn nc-btn--secondary nc-btn--block nc-btn--lg nc-fp__sent" disabled>已发送好友申请</button>
-      <p class="nc-hint nc-u-mt-3">对方同意之后，你会收到通知，届时就能直接聊天了。</p>
+      <button class="nc-btn nc-btn--secondary nc-btn--block nc-btn--lg nc-fp__sent" disabled>{{ t('friend.result.sentCta') }}</button>
+      <p class="nc-hint nc-u-mt-3">{{ t('friendProfile.requestSentDesc') }}</p>
     </div>
 
     <!-- 陌生人：没加过、也没发过申请 -->
@@ -208,10 +210,10 @@ onMounted(() => store.refresh())
         <div class="nc-empty__icon">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.2" /><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /></svg>
         </div>
-        <div class="nc-empty__title">这个人还不在你的通讯录里</div>
-        <p class="nc-empty__desc">先按NC号或扫二维码发一条好友申请。</p>
+        <div class="nc-empty__title">{{ t('friendProfile.notInContacts') }}</div>
+        <p class="nc-empty__desc">{{ t('friendProfile.strangerHint') }}</p>
       </div>
-      <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/add-friend/no')">按NC号加好友</button>
+      <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/add-friend/no')">{{ t('friendProfile.addByNC') }}</button>
     </div>
 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>

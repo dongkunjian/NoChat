@@ -19,10 +19,12 @@ import { getIdentity } from '../core/db'
 import { fromHex } from '../core/crypto'
 import { bytesToPhrase } from '../core/mnemonic'
 import type { DeviceInfo } from '../core/types'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 type Stage = 'loading' | 'confirm' | 'done' | 'error'
 
@@ -52,13 +54,13 @@ const claimedType = computed(() => {
   return t === 'phone' || t === 'tablet' || t === 'desktop' ? t : ''
 })
 
-const DEVICE_LABEL: Record<DeviceInfo['type'], string> = {
-  phone: '手机',
-  tablet: '平板',
-  desktop: '电脑'
-}
+const DEVICE_LABEL = computed<Record<DeviceInfo['type'], string>>(() => ({
+  phone: t('grant.device.phone'),
+  tablet: t('grant.device.tablet'),
+  desktop: t('grant.device.desktop')
+}))
 
-const targetLabel = computed(() => (claimedType.value ? DEVICE_LABEL[claimedType.value as DeviceInfo['type']] : '未声明（新设备没有在码里说明自己是手机还是平板）'))
+const targetLabel = computed(() => (claimedType.value ? DEVICE_LABEL.value[claimedType.value as DeviceInfo['type']] : t('grant.device.unknown')))
 const shortSession = computed(() => (sessionId.value ? sessionId.value.slice(0, 8) : '—'))
 
 /** 本机（授权方）是哪台设备：从本号设备清单里按 deviceMe 找 */
@@ -66,7 +68,7 @@ const meDevice = computed<DeviceInfo | null>(() => {
   const list = store.deviceList as DeviceInfo[]
   return list.find(d => d.id === store.deviceMe) || null
 })
-const meLabel = computed(() => (meDevice.value ? `${DEVICE_LABEL[meDevice.value.type] || '设备'} · ${meDevice.value.name}` : '这台设备'))
+const meLabel = computed(() => (meDevice.value ? `${DEVICE_LABEL.value[meDevice.value.type] || t('device.fallbackName')} · ${meDevice.value.name}` : t('grant.thisDevice')))
 
 /** 请求进入本页的时刻：码里没有生成时间，这里如实标成"收到请求的时间"，不假装是生成时间 */
 const receivedAt = ref('')
@@ -74,6 +76,13 @@ const receivedAt = ref('')
 const countdown = computed(() => {
   const s = Math.max(0, Math.ceil(remaining.value / 1000))
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+})
+/** 倒计时按译文占位符分段，<strong> 只包住数字，不用 v-html */
+const countdownParts = computed(() => {
+  const value = countdown.value
+  const full = t('grant.countdown', { countdown: value })
+  const i = full.indexOf(value)
+  return i < 0 ? [full, '', ''] : [full.slice(0, i), value, full.slice(i + value.length)]
 })
 const sasParts = computed(() => {
   const v = sas.value
@@ -101,8 +110,8 @@ async function begin() {
 
   if (!sessionId.value || !newX.value) {
     stage.value = 'error'
-    msg.value = '这个授权链接不完整。'
-    detail.value = '请回到新设备那一页，重新生成二维码，再用这台设备扫一次。'
+    msg.value = t('grant.linkIncomplete')
+    detail.value = t('grant.linkIncompleteDetail')
     return
   }
 
@@ -110,15 +119,15 @@ async function begin() {
     const id = await getIdentity()
     if (!id) {
       stage.value = 'error'
-      msg.value = '这台设备还没有身份，没法把号给出去。'
-      detail.value = '先在「我」里创建或找回身份，再回来授权。'
+      msg.value = t('handoff.noIdentity')
+      detail.value = t('grant.noIdentityDetail')
       return
     }
     approval = await prepareHandoff(sessionId.value, newX.value)
     if (!approval) {
       stage.value = 'error'
-      msg.value = '没能算出核验码。'
-      detail.value = '请让新设备重新生成二维码，再扫一次。'
+      msg.value = t('handoff.sasFail')
+      detail.value = t('handoff.sasFailDetail')
       return
     }
     sas.value = approval.sas
@@ -137,8 +146,8 @@ async function begin() {
     }, 250)
   } catch {
     stage.value = 'error'
-    msg.value = '没能算出核验码。'
-    detail.value = '请让新设备重新生成二维码，再扫一次。'
+    msg.value = t('handoff.sasFail')
+    detail.value = t('handoff.sasFailDetail')
   }
 }
 
@@ -155,14 +164,14 @@ async function approve() {
     approval = null      // S-6.5-5：这个 session 到此为止，不能再批一次
     stopTick()
     stage.value = 'done'
-    msg.value = '已授权，新设备正在进来…'
-    detail.value = '通讯录会同步过去；聊天记录不会同步。'
+    msg.value = t('handoff.done')
+    detail.value = t('grant.doneDetail')
     await store.refresh()
     window.setTimeout(() => router.replace('/devices'), 2400)
   } catch {
     stage.value = 'error'
-    msg.value = '没能送出去，网络没连上。'
-    detail.value = '确认这台设备能上网，再让新设备刷新二维码重新扫一次。'
+    msg.value = t('handoff.sendFail')
+    detail.value = t('handoff.sendFailDetail')
   } finally {
     busy.value = false
   }
@@ -189,37 +198,37 @@ onUnmounted(stopTick)
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">授权这台设备</span>
+      <span class="nc-header__title">{{ t('grant.title') }}</span>
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
       <template v-if="stage === 'loading'">
         <div class="nc-card nc-u-center">
-          <p class="nc-hint nc-pair__spin">正在算核验码…</p>
+          <p class="nc-hint nc-pair__spin">{{ t('handoff.computing') }}</p>
         </div>
       </template>
 
       <!-- ========== 确认：S-6.5-3 明确写出正在给哪台设备授权 ========== -->
       <template v-else-if="stage === 'confirm'">
         <div class="nc-card">
-          <h2 class="gr__lead">正在给这台设备授权</h2>
-          <p class="gr__sub">下面每一条都要跟新设备屏幕上的一致，才点最下面的按钮。</p>
+          <h2 class="gr__lead">{{ t('grant.confirmTitle') }}</h2>
+          <p class="gr__sub">{{ t('grant.confirmHint') }}</p>
 
           <div class="nc-cellgrp gr__cells">
             <div class="gr__cell">
-              <span class="gr__label">新设备类型</span>
+              <span class="gr__label">{{ t('grant.field.newDeviceType') }}</span>
               <span class="gr__value" :class="{ 'gr__value--dim': !claimedType }">{{ targetLabel }}</span>
             </div>
             <div class="gr__cell">
-              <span class="gr__label">请求收到时间</span>
+              <span class="gr__label">{{ t('grant.field.requestTime') }}</span>
               <span class="gr__value">{{ receivedAt }}</span>
             </div>
             <div class="gr__cell">
-              <span class="gr__label">请求编号</span>
+              <span class="gr__label">{{ t('grant.field.requestId') }}</span>
               <span class="gr__value gr__value--mono">{{ shortSession }}</span>
             </div>
             <div class="gr__cell">
-              <span class="gr__label">授权方（本机）</span>
+              <span class="gr__label">{{ t('grant.field.authorizer') }}</span>
               <span class="gr__value">{{ meLabel }}</span>
             </div>
           </div>
@@ -230,41 +239,41 @@ onUnmounted(stopTick)
             <span class="gr__sasgap">·</span>
             <span class="gr__saspart">{{ sasParts[1] }}</span>
           </div>
-          <p class="gr__caption">核验码 · 新设备屏幕上必须是同一串</p>
+          <p class="gr__caption">{{ t('grant.sas.caption') }}</p>
 
           <!-- S-6.5-2：身份指纹 -->
           <div class="gr__fp">
-            <span class="gr__fplabel">身份指纹</span>
+            <span class="gr__fplabel">{{ t('identity.fingerprint') }}</span>
             <span class="gr__fpvalue">{{ fingerprint || '—' }}</span>
           </div>
-          <p class="gr__caption">身份指纹 · 公钥前 6 位，另一台设备上也要一致</p>
+          <p class="gr__caption">{{ t('grant.fp.caption') }}</p>
 
           <p class="gr__expiry" :class="{ 'nc-warn': expired }">
-            <template v-if="expired">这次授权已经过期，请重新扫一次码。</template>
-            <template v-else>还有 <strong>{{ countdown }}</strong> 失效</template>
+            <template v-if="expired">{{ t('grant.expired') }}</template>
+            <template v-else>{{ countdownParts[0] }}<strong>{{ countdownParts[1] }}</strong>{{ countdownParts[2] }}</template>
           </p>
 
           <!-- 双确认：两串数字各勾一次 -->
           <label class="nc-check nc-check--strong">
-            <input type="checkbox" v-model="okSas" :disabled="expired" /> 6 位核验码一致
+            <input type="checkbox" v-model="okSas" :disabled="expired" /> {{ t('grant.check.sas') }}
           </label>
           <label class="nc-check nc-check--strong">
-            <input type="checkbox" v-model="okFp" :disabled="expired" /> 身份指纹一致
+            <input type="checkbox" v-model="okFp" :disabled="expired" /> {{ t('grant.check.fp') }}
           </label>
 
           <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-3" :disabled="!canApprove" @click="approve">
-            {{ busy ? '正在授权…' : expired ? '已过期，请重新扫码' : '都一致，授权这台设备' }}
+            {{ busy ? t('handoff.authorizing') : expired ? t('handoff.expired') : t('grant.approve') }}
           </button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="refuse">不是我的设备</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="refuse">{{ t('grant.notMine') }}</button>
 
           <p class="gr__foot">
-            授权后，新设备能收发同一个号的消息，通讯录会同步过去，聊天记录不会同步。<br />
-            这两串数字只要有一处不一样，就说明有人在冒充 —— 直接点「不是我的设备」。
+            {{ t('grant.foot.synced') }}<br />
+            {{ t('grant.foot.warning') }}
           </p>
         </div>
 
         <p class="gr__boundary">
-          说明：新设备此时还没有身份，这台设备无法验证它到底是谁，所以这里的签名只用于事后回看，真正的认证靠你刚才用眼睛比的那两串数字。
+          {{ t('grant.boundary') }}
         </p>
       </template>
 
@@ -283,11 +292,11 @@ onUnmounted(stopTick)
       <template v-else>
         <div class="nc-invite">
           <div class="nc-invite__ok nc-u-danger">×</div>
-          <div class="nc-invite__name">没能授权</div>
+          <div class="nc-invite__name">{{ t('grant.failed') }}</div>
           <p class="nc-hint nc-warn">{{ msg }}</p>
           <p v-if="detail" class="nc-hint">{{ detail }}</p>
-          <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-5" @click="begin">再试一次</button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="refuse">返回设备列表</button>
+          <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-5" @click="begin">{{ t('grant.retry') }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="refuse">{{ t('grant.backToDevices') }}</button>
         </div>
       </template>
     </div>

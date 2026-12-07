@@ -3,10 +3,12 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import type { Contact } from '../core/types'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const props = defineProps<{ pane?: string }>()
 const store = useAppStore()
 const router = useRouter()
+const { t, locale } = useI18n()
 const route = useRoute()
 const query = ref('')
 const toast = ref('')
@@ -15,7 +17,7 @@ const remarkEdit = ref('')
 function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
 
 function nameOf(c: Contact): string {
-  return c.remark || c.profile?.displayName || '未命名好友'
+  return c.remark || c.profile?.displayName || t('common.unnamedFriend')
 }
 
 const selectedPub = computed(() => String(route.query.c || ''))
@@ -27,18 +29,18 @@ async function saveRemark() {
   if (!selected.value) return
   try {
     await store.setRemark(selected.value.pubkey, remarkEdit.value.trim())
-    flash('备注已收好')
-  } catch { flash('没保存成功，再试一次') }
+    flash(t('contacts.remarkSaved'))
+  } catch { flash(t('contacts.remarkFail')) }
 }
 
 async function remove() {
   if (!selected.value) return
-  if (!confirm('确定删除这位好友？聊天记录只留在你自己设备上，不会动。')) return
+  if (!confirm(t('contacts.removeConfirm'))) return
   try {
     await store.removeFriend(selected.value.pubkey)
-    flash('已删除好友')
+    flash(t('contacts.removed'))
     router.push('/contacts')
-  } catch { flash('没删掉，再试一次') }
+  } catch { flash(t('contacts.removeFail')) }
 }
 
 const filtered = computed(() => {
@@ -61,7 +63,7 @@ onMounted(() => store.refresh())
         <button class="nc-icon-btn" aria-label="返回" @click="router.push('/contacts')">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
         </button>
-        <span class="nc-header__title">好友资料</span>
+        <span class="nc-header__title">{{ t('contacts.profile.title') }}</span>
       </header>
 
       <div v-if="selected" class="nc-page__body nc-page__scroll nc-contact-detail__body">
@@ -78,27 +80,27 @@ onMounted(() => store.refresh())
 
         <div class="nc-cellgrp">
           <div class="nc-cell">
-            <span class="nc-cell__label">备注名</span>
-            <input v-model="remarkEdit" class="nc-cell__input" placeholder="只你自己看得见" @keyup.enter="saveRemark" />
-            <button class="nc-cell__act" @click="saveRemark">保存</button>
+            <span class="nc-cell__label">{{ t('contacts.remarkLabel') }}</span>
+            <input v-model="remarkEdit" class="nc-cell__input" :placeholder="t('contacts.remarkPlaceholder')" @keyup.enter="saveRemark" />
+            <button class="nc-cell__act" @click="saveRemark">{{ t('common.save') }}</button>
           </div>
           <div v-if="selected.profile?.bio" class="nc-cell">
-            <span class="nc-cell__label">签名</span>
+            <span class="nc-cell__label">{{ t('contacts.bioLabel') }}</span>
             <span class="nc-cell__value">{{ selected.profile.bio }}</span>
           </div>
         </div>
 
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/chat/' + selected.pubkey)">发消息</button>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/chat/' + selected.pubkey)">{{ t('contacts.message') }}</button>
 
-        <button class="nc-btn nc-btn--danger nc-btn--block nc-u-mt-4" @click="remove">删除好友</button>
+        <button class="nc-btn nc-btn--danger nc-btn--block nc-u-mt-4" @click="remove">{{ t('contacts.remove') }}</button>
       </div>
-      <div v-else class="nc-empty">这位好友已经不在通讯录里了。</div>
+      <div v-else class="nc-empty">{{ t('contacts.gone') }}</div>
     </template>
 
     <!-- 列表 -->
     <template v-else>
       <header class="nc-header nc-header--top">
-        <span class="nc-header__title">通讯录</span>
+        <span class="nc-header__title">{{ t('home.tab.contacts') }}</span>
         <button class="nc-icon-btn" aria-label="加好友" @click="router.push('/add-friend')">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
         </button>
@@ -106,7 +108,7 @@ onMounted(() => store.refresh())
 
       <div v-if="store.contactList.length" class="nc-search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input v-model="query" type="search" placeholder="搜索" />
+        <input v-model="query" type="search" :placeholder="t('common.search')" />
       </div>
 
       <div class="nc-page__body">
@@ -115,7 +117,7 @@ onMounted(() => store.refresh())
             <span class="nc-avatar nc-avatar--cell nc-avatar--tint">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
             </span>
-            <span class="nc-cell__label">新的朋友</span>
+            <span class="nc-cell__label">{{ t('contacts.newFriends') }}</span>
             <span v-if="store.requests.length" class="nc-badge nc-badge--alert">{{ store.requests.length }}</span>
           </div>
         </div>
@@ -124,19 +126,19 @@ onMounted(() => store.refresh())
           <div class="nc-empty__icon">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
           </div>
-          <div class="nc-empty__title">通讯录还是空的</div>
-          <p class="nc-empty__desc">这里没有陌生人，也没有搜索。<br/>先加一个你认识的人吧。</p>
+          <div class="nc-empty__title">{{ t('contacts.empty.title') }}</div>
+          <p class="nc-empty__desc">这里没有陌生人，也没有{{ t('common.search') }}。<br/>先加一个你认识的人吧。</p>
           <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend')">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
-            加第一个好友
+            {{ t('contacts.addFirst') }}
           </button>
         </div>
 
         <template v-else>
-          <div v-if="!filtered.length" class="nc-empty">没找到这个人</div>
+          <div v-if="!filtered.length" class="nc-empty">{{ t('contacts.notFound') }}</div>
           <template v-else>
             <!-- 画布口径：一条「我的好友」分组标题 + 好友行（头像 + 名字，行内不带箭头） -->
-            <div class="nc-section-h">我的好友</div>
+            <div class="nc-section-h">{{ t('contacts.myFriends') }}</div>
             <div class="nc-cellgrp nc-cellgrp--flush">
               <div v-for="c in filtered" :key="c.pubkey" class="nc-cell" @click="openContact(c)" role="button" tabindex="0">
                 <span class="nc-avatar nc-avatar--cell">

@@ -12,10 +12,12 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const POSTS_KEY = 'nochat-circle-posts'
 const COMMENTS_KEY = 'nochat-circle-comments'
@@ -112,7 +114,7 @@ function submit() {
   draft.value = ''
   extraComments.value.push({ name: '我', text })
   writeMap(COMMENTS_KEY, postId.value, extraComments.value)
-  flash('评论存在本机，接上分发后才会同步给对方')
+  flash(t('circle.detail.commentLocal'))
 }
 
 onMounted(async () => {
@@ -130,7 +132,7 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">圈子详情</span>
+      <span class="nc-header__title">{{ t('circle.detail.title') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
@@ -163,7 +165,7 @@ onMounted(async () => {
           <div class="d-mmeta">
             <span>{{ post.time }}</span>
             <button class="d-like" :aria-label="myLike ? '取消点赞' : '点赞'" @click="toggleLike">
-              {{ likeLine || '❤️ 赞' }}
+              {{ likeLine || `❤️ ${t('circle.like')}` }}
             </button>
           </div>
         </div>
@@ -171,16 +173,16 @@ onMounted(async () => {
 
       <!-- 画布 .cellgrp：每条评论一行，左「名字：」右内容 -->
       <div v-if="comments.length" class="nc-cellgrp d-cmtgrp">
-        <button v-for="(c, i) in comments" :key="i" class="nc-cell d-cmt" @click="flash('评论暂时只在本机，接上 1020 评论事件后才会同步给对方')">
+        <button v-for="(c, i) in comments" :key="i" class="nc-cell d-cmt" @click="flash(t('circle.detail.commentToast'))">
           <span class="nc-cell__label d-cmt__who">{{ c.name }}：</span>
           <span class="nc-cell__value d-cmt__text">{{ c.text }}</span>
         </button>
       </div>
-      <p v-else class="nc-hint d-hint">还没有评论。说第一句吧。</p>
+      <p v-else class="nc-hint d-hint">{{ t('circle.detail.noComments') }}</p>
 
       <div class="d-compose">
-        <input v-model="draft" class="d-input" placeholder="评论…" maxlength="300" aria-label="评论" @keyup.enter="submit" />
-        <button v-if="draft.trim()" class="d-send" @click="submit">发送</button>
+        <input v-model="draft" class="d-input" :placeholder="t('circle.detail.commentPlaceholder')" maxlength="300" aria-label="评论" @keyup.enter="submit" />
+        <button v-if="draft.trim()" class="d-send" @click="submit">{{ t('chat.send') }}</button>
       </div>
     </div>
 

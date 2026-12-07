@@ -6,10 +6,12 @@
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
@@ -43,8 +45,8 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">群公告</span>
-      <button v-if="isOwner" class="g-edit" @click="edit">编辑</button>
+      <span class="nc-header__title">{{ t('group.notice') }}</span>
+      <button v-if="isOwner" class="g-edit" @click="edit">{{ t('common.edit') }}</button>
       <span v-else class="nc-header__spacer" />
     </header>
 
@@ -54,12 +56,12 @@ onMounted(async () => {
         <p class="g-notice__text">{{ announcement }}</p>
       </div>
       <div v-else class="nc-empty nc-empty--guide">
-        <div class="nc-empty__title">还没有群公告</div>
-        <p class="nc-empty__desc">群公告用来约定群规、同步重要事项，成员进群后都能看到。</p>
-        <button v-if="isOwner" class="nc-btn nc-btn--block nc-u-mt-4" @click="edit">写第一条群公告</button>
+        <div class="nc-empty__title">{{ t('group.notice.empty') }}</div>
+        <p class="nc-empty__desc">{{ t('group.notice.emptyDesc') }}</p>
+        <button v-if="isOwner" class="nc-btn nc-btn--block nc-u-mt-4" @click="edit">{{ t('group.notice.writeFirst') }}</button>
       </div>
 
-      <button v-if="isOwner" class="nc-btn nc-btn--primary nc-btn--block g-btn" @click="edit">修改群公告</button>
+      <button v-if="isOwner" class="nc-btn nc-btn--primary nc-btn--block g-btn" @click="edit">{{ t('group.notice.modify') }}</button>
     </div>
   </section>
 </template>

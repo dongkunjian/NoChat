@@ -7,6 +7,7 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import type { Profile } from '../core/types'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const props = defineProps<{
   state: 'ok' | 'fail'
@@ -19,6 +20,7 @@ const emit = defineEmits<{ (e: 'retry'): void; (e: 'back'): void }>()
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const SENT_KEY = 'nochat-sent-requests'
 const NC_MAP_KEY = 'nochat-nc-map'
@@ -27,13 +29,13 @@ const busy = ref(false)
 const sent = ref(false)
 const error = ref('')
 
-const name = computed(() => props.profile?.displayName || '这位朋友')
+const name = computed(() => props.profile?.displayName || t('friendProfile.fallback'))
 const nc = computed(() => (props.nc || '').trim())
 
 // 失败原因分开说，别让用户以为是自己的手机坏了
 const failDetail = computed(() => {
-  if (props.reason === 'tampered') return '这个码被改过，签名对不上，不能加。'
-  if (props.reason === 'unreadable') return '也可能这不是一张名片码。'
+  if (props.reason === 'tampered') return t('friend.result.tampered')
+  if (props.reason === 'unreadable') return t('friend.result.notCard')
   return ''
 })
 
@@ -56,7 +58,7 @@ async function send() {
     sent.value = true
     setTimeout(() => router.push('/messages'), 900)
   } catch {
-    error.value = '申请没发出去，请检查网络后再试一次。'
+    error.value = t('friend.result.sendFail')
   } finally {
     busy.value = false
   }
@@ -69,7 +71,7 @@ async function send() {
       <button class="nc-icon-btn" aria-label="返回" @click="emit('back')">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">{{ state === 'ok' ? '识别成功' : '没识别到' }}</span>
+      <span class="nc-header__title">{{ state === 'ok' ? t('friend.result.ok') : t('friend.result.fail') }}</span>
       <span class="nc-header__spacer"></span>
     </header>
 
@@ -90,19 +92,19 @@ async function send() {
           <circle cx="12" cy="16.4" r="0.9" fill="currentColor" stroke="none" />
         </svg>
 
-        <div class="nc-result__title">{{ state === 'ok' ? '识别成功' : '没识别到二维码' }}</div>
+        <div class="nc-result__title">{{ state === 'ok' ? t('friend.result.ok') : t('friend.result.failLong') }}</div>
         <div v-if="state === 'ok'" class="nc-result__sub">
           {{ name }}<template v-if="nc"> · NC号 {{ nc }}</template>
         </div>
         <div v-else class="nc-result__sub">
-          请把二维码完整放进框里，对准后重试。<br />
+          {{ t('friend.result.retryHint') }}<br />
           <span v-if="failDetail" class="nc-result__note">{{ failDetail }}</span>
         </div>
       </div>
 
       <!-- 名片必须验签：签名对得上才敢显示名字（S18 要点） -->
-      <p v-if="state === 'ok'" class="nc-hint nc-u-center">名片签名已验证，不会被别人冒名顶替。</p>
-      <p v-if="state === 'ok' && sent" class="nc-hint nc-u-success nc-u-center">好友申请已发出，等对方验证。</p>
+      <p v-if="state === 'ok'" class="nc-hint nc-u-center">{{ t('friend.result.verified') }}</p>
+      <p v-if="state === 'ok' && sent" class="nc-hint nc-u-success nc-u-center">{{ t('friend.result.sent') }}</p>
       <p v-if="error" class="nc-hint nc-warn nc-u-mb-3">{{ error }}</p>
 
       <button
@@ -111,9 +113,9 @@ async function send() {
         :disabled="busy || sent"
         @click="send"
       >
-        {{ sent ? '已发送好友申请' : busy ? '正在发送…' : '发送好友申请' }}
+        {{ sent ? t('friend.result.sentCta') : busy ? t('friend.wait.busy') : '发送好友申请' }}
       </button>
-      <button v-else class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="emit('retry')">重新扫描</button>
+      <button v-else class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="emit('retry')">{{ t('friend.result.rescan') }}</button>
     </div>
   </section>
 </template>

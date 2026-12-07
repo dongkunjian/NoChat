@@ -14,17 +14,19 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const convId = computed(() => String(route.params.convId || ''))
 const isVideo = computed(() => String(route.query.video || '') === '1')
 
 const peer = computed(() => store.contactList.find(c => c.pubkey === convId.value))
 const peerName = computed(() =>
-  peer.value ? (peer.value.remark || peer.value.profile?.displayName || '未命名好友') : '未命名好友')
+  peer.value ? (peer.value.remark || peer.value.profile?.displayName || t('common.unnamedFriend')) : t('common.unnamedFriend'))
 const peerAvatar = computed(() => peer.value?.profile?.avatar || '')
 
 const muted = ref(false)
@@ -47,15 +49,15 @@ function flash(msg: string) {
 
 function toggleMute() {
   muted.value = !muted.value
-  flash(muted.value ? '已静音，对方听不到' : '已取消静音')
+  flash(muted.value ? t('call.muted') : t('call.unmuted'))
 }
 function toggleSpeaker() {
   speaker.value = !speaker.value
-  flash(speaker.value ? '已切到免提' : '已切回听筒')
+  flash(speaker.value ? t('call.speakerOn') : t('call.speakerOff'))
 }
 function toggleFlip() {
   flipped.value = !flipped.value
-  flash(flipped.value ? '已翻转镜头' : '已切回前置')
+  flash(flipped.value ? t('call.flipOn') : t('call.flipOff'))
 }
 
 /** 语音 ↔ 视频切换：画布两屏共用同一个通话会话，只换画面形态。 */
@@ -84,7 +86,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
       <button class="call__back" aria-label="返回" @click="backToChat">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span class="call__ttl">语音通话</span>
+      <span class="call__ttl">{{ t('call.voice') }}</span>
       <span class="call__act" />
     </header>
 
@@ -114,7 +116,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
         <div class="call__head">
           <div class="call__name call__name--onvideo">{{ peerName }}</div>
-          <div class="call__sub call__sub--onvideo">视频通话 · 端到端加密 · {{ clock }}</div>
+          <div class="call__sub call__sub--onvideo">{{ t('call.video') }} · {{ t('about.e2ee') }} · {{ clock }}</div>
         </div>
 
         <div class="call__self">
@@ -140,7 +142,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
           </svg>
         </span>
         <div class="call__name">{{ peerName }}</div>
-        <div class="call__sub">语音通话 · 端到端加密 · {{ clock }}</div>
+        <div class="call__sub">{{ t('call.voice') }} · {{ t('about.e2ee') }} · {{ clock }}</div>
       </template>
     </div>
 

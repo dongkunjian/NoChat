@@ -5,9 +5,11 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const picked = ref<string[]>([])
 const keyword = ref('')
@@ -16,7 +18,7 @@ const error = ref('')
 
 function nameOf(pub: string): string {
   const c = store.contactList.find(x => x.pubkey === pub)
-  return c?.remark || c?.profile?.displayName || '未命名好友'
+  return c?.remark || c?.profile?.displayName || t('common.unnamedFriend')
 }
 function avatarOf(pub: string): string {
   return store.contactList.find(x => x.pubkey === pub)?.profile?.avatar || ''
@@ -41,7 +43,7 @@ function back() { router.back() }
 
 async function done() {
   if (busy.value) return
-  if (count.value < 2) { error.value = '至少选 2 位好友才能建群。'; return }
+  if (count.value < 2) { error.value = t('group.create.minFriends'); return }
   error.value = ''
   busy.value = true
   try {
@@ -49,7 +51,7 @@ async function done() {
     for (const pub of picked.value) await store.invite(gid, pub)
     router.replace(`/group/${gid}`)
   } catch {
-    error.value = '建群没成功，请检查网络后再试。'
+    error.value = t('group.create.fail')
   } finally {
     busy.value = false
   }
@@ -66,15 +68,15 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">发起群聊</span>
-      <button class="g-done" :disabled="!canCreate" @click="done">完成({{ count }})</button>
+      <span class="nc-header__title">{{ t('group.create.title') }}</span>
+      <button class="g-done" :disabled="!canCreate" @click="done">{{ t('group.create.done', { n: count }) }}</button>
     </header>
 
     <div class="nc-page__body nc-page__scroll g-body">
       <!-- 画布 .search：高 44、radius 9、--search-bg、15 号、图标 18 -->
       <label class="g-search">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
-        <input v-model="keyword" type="search" placeholder="搜索" />
+        <input v-model="keyword" type="search" :placeholder="t('common.search')" />
       </label>
 
       <div v-if="list.length" class="nc-cellgrp">
@@ -98,15 +100,15 @@ onMounted(async () => {
       </div>
 
       <div v-else class="nc-empty nc-empty--guide">
-        <div class="nc-empty__title">{{ keyword.trim() ? '没找到这个好友' : '还没有好友' }}</div>
+        <div class="nc-empty__title">{{ keyword.trim() ? t('group.create.notFound') : t('home.empty.title') }}</div>
         <p class="nc-empty__desc">
-          {{ keyword.trim() ? '换个名字再搜一次，或者先去加好友。' : '建群至少需要 2 位好友，先去加几个人吧。' }}
+          {{ keyword.trim() ? t('group.create.notFoundDesc') : t('group.create.emptyDesc') }}
         </p>
-        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push('/contacts')">去看看好友</button>
+        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push('/contacts')">{{ t('common.goContacts') }}</button>
       </div>
 
       <p v-if="error" class="nc-hint g-error">{{ error }}</p>
-      <p v-else class="nc-hint g-hint">至少选 2 位好友，建好后会自动进群。</p>
+      <p v-else class="nc-hint g-hint">{{ t('group.create.hint') }}</p>
     </div>
   </section>
 </template>

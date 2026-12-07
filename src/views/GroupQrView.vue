@@ -6,15 +6,17 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 import { makeQr } from '../core/qr'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
-const groupName = computed(() => group.value?.name || '群聊')
+const groupName = computed(() => group.value?.name || t('group.defaultName'))
 
 const qr = ref('')
 const busy = ref(false)
@@ -51,7 +53,7 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">群二维码</span>
+      <span class="nc-header__title">{{ t('group.qrCode') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
@@ -60,7 +62,7 @@ onMounted(async () => {
         <div class="g-card__title">{{ groupName }}</div>
         <!-- 画布 .qr-card：纯白底、radius 12、padding 18，码区 170 起 -->
         <div class="g-qr">
-          <img v-if="qr" :src="qr" :alt="`${groupName}的群二维码`" />
+          <img v-if="qr" :src="qr" :alt="t('group.qr.alt', { name: groupName })" />
           <div v-else class="g-qr__ph" aria-hidden="true">
             <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
@@ -68,12 +70,12 @@ onMounted(async () => {
             </svg>
           </div>
         </div>
-        <p class="g-card__lead">扫二维码入群，需群主或管理员确认</p>
-        <p class="g-card__note">群二维码 7 天内有效，过期后请重新生成。</p>
+        <p class="g-card__lead">{{ t('group.qr.joinHint') }}</p>
+        <p class="g-card__note">{{ t('group.qr.validity') }}</p>
       </div>
 
       <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" :disabled="busy" @click="refresh">
-        {{ busy ? '生成中' : '换一张码' }}
+        {{ busy ? t('group.qr.generating') : t('group.qr.refresh') }}
       </button>
     </div>
   </section>

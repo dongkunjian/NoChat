@@ -6,14 +6,16 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
-const groupName = computed(() => group.value?.name || '群聊')
+const groupName = computed(() => group.value?.name || t('group.defaultName'))
 const members = computed(() => group.value?.members || [])
 const memberCount = computed(() => members.value.length)
 
@@ -64,7 +66,7 @@ const isOwner = computed(() => !!roles.value.owner && roles.value.owner === stor
 function nameOf(pub: string): string {
   if (pub === store.myPub) return '我'
   const c = store.contactList.find(x => x.pubkey === pub)
-  return c?.remark || c?.profile?.displayName || '未命名好友'
+  return c?.remark || c?.profile?.displayName || t('common.unnamedFriend')
 }
 function avatarOf(pub: string): string {
   return store.contactList.find(x => x.pubkey === pub)?.profile?.avatar || ''
@@ -87,7 +89,7 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">群聊信息</span>
+      <span class="nc-header__title">{{ t('group.info.title') }}</span>
       <button class="nc-icon-btn g-more" aria-label="更多" @click="menuOpen = true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
       </button>
@@ -107,7 +109,7 @@ onMounted(async () => {
         </span>
         <div class="nc-profile-hero__meta">
           <div class="nc-profile-hero__name">{{ groupName }}</div>
-          <div class="nc-profile-hero__id">{{ memberCount }} 位成员</div>
+          <div class="nc-profile-hero__id">{{ t('group.memberCount', { count: memberCount }) }}</div>
         </div>
       </div>
 
@@ -129,38 +131,38 @@ onMounted(async () => {
           <span class="nc-avatar g-mem__av g-mem__av--add">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           </span>
-          <span class="g-mem__name">添加</span>
+          <span class="g-mem__name">{{ t('group.info.addMember') }}</span>
         </button>
       </div>
 
       <div class="nc-cellgrp">
         <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('notice')">
-          <span class="nc-cell__label">群公告</span>
-          <span class="nc-cell__value">查看 ›</span>
+          <span class="nc-cell__label">{{ t('group.notice') }}</span>
+          <span class="nc-cell__value">{{ t('common.view') }} ›</span>
         </div>
         <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('nickname')">
-          <span class="nc-cell__label">群昵称</span>
-          <span class="nc-cell__value">{{ myNick || '未设置' }} ›</span>
+          <span class="nc-cell__label">{{ t('group.myNickname') }}</span>
+          <span class="nc-cell__value">{{ myNick || t('common.unset') }} ›</span>
         </div>
         <div class="nc-cell">
-          <span class="nc-cell__label">消息免打扰</span>
+          <span class="nc-cell__label">{{ t('group.mute') }}</span>
           <button class="g-toggle" :class="{ 'g-toggle--on': prefs.mute }" role="switch" :aria-checked="prefs.mute" @click="toggle('mute')"><span></span></button>
         </div>
         <div class="nc-cell">
-          <span class="nc-cell__label">置顶聊天</span>
+          <span class="nc-cell__label">{{ t('group.pinned') }}</span>
           <button class="g-toggle" :class="{ 'g-toggle--on': prefs.pinned }" role="switch" :aria-checked="prefs.pinned" @click="toggle('pinned')"><span></span></button>
         </div>
       </div>
 
       <!-- 画布 .btn-line：整宽、白底、--brand-deep 字、--brand-line 描边；本页按画布改红字红边 -->
-      <button v-if="isOwner" class="g-btn-line" @click="go('manage')">群管理</button>
+      <button v-if="isOwner" class="g-btn-line" @click="go('manage')">{{ t('group.manage.title') }}</button>
     </div>
 
     <div v-if="menuOpen" class="nc-overlay" @click.self="menuOpen = false">
       <div class="nc-sheet">
         <div class="nc-menu">
-          <button @click="menuOpen = false; go('qr')">群二维码</button>
-          <button class="g-menu-danger" @click="menuOpen = false; go('leave')">退出群聊</button>
+          <button @click="menuOpen = false; go('qr')">{{ t('group.qrCode') }}</button>
+          <button class="g-menu-danger" @click="menuOpen = false; go('leave')">{{ t('group.info.leave') }}</button>
         </div>
       </div>
     </div>

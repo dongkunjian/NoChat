@@ -9,8 +9,10 @@
 // 每一项到底管住了什么、哪一项还要等节点侧配合——不写「已开启」却什么都不做。
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
+const { t, locale } = useI18n()
 
 const PREF_KEY = 'nochat-privacy-prefs'
 
@@ -37,9 +39,9 @@ function toggle(key: keyof PrivacyPrefs, e: Event) {
   const on = (e.target as HTMLInputElement).checked
   prefs.value[key] = on
   save()
-  if (key === 'friendsOnly') flash(on ? '只收好友消息' : '陌生人也能给你发消息')
-  else if (key === 'searchableByNC') flash(on ? '别人能用NC号找到你' : '别人将无法用NC号找到你')
-  else flash(on ? '好友能看到你在不在线' : '不展示在线状态')
+  if (key === 'friendsOnly') flash(on ? t('me.onlyFriends') : t('privacy.friendsOnly.off'))
+  else if (key === 'searchableByNC') flash(on ? t('privacy.searchable.on') : t('privacy.searchable.off'))
+  else flash(on ? t('privacy.online.on') : t('privacy.online.off'))
 }
 
 onMounted(() => {
@@ -62,28 +64,28 @@ onMounted(() => {
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span class="nc-header__title">隐私</span>
+      <span class="nc-header__title">{{ t('me.privacy') }}</span>
       <span class="nc-header__spacer"></span>
     </header>
 
     <div class="nc-page__body nc-page__scroll p-body">
       <div class="nc-cellgrp">
         <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">只收好友消息</span>
+          <span class="nc-cell__label">{{ t('me.onlyFriends') }}</span>
           <label class="nc-switch" @click.stop>
             <input type="checkbox" :checked="prefs.friendsOnly" @change="toggle('friendsOnly', $event)" />
             <span class="nc-switch__track"></span>
           </label>
         </div>
         <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">允许通过 NC号找到我</span>
+          <span class="nc-cell__label">{{ t('privacy.searchable.label') }}</span>
           <label class="nc-switch" @click.stop>
             <input type="checkbox" :checked="prefs.searchableByNC" @change="toggle('searchableByNC', $event)" />
             <span class="nc-switch__track"></span>
           </label>
         </div>
         <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">展示在线状态</span>
+          <span class="nc-cell__label">{{ t('privacy.online.label') }}</span>
           <label class="nc-switch" @click.stop>
             <input type="checkbox" :checked="prefs.showOnline" @change="toggle('showOnline', $event)" />
             <span class="nc-switch__track"></span>

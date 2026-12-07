@@ -16,10 +16,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { delMessagesByConv } from '../core/db'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const PREFS_KEY = 'nochat-chat-prefs'
 
@@ -32,9 +34,9 @@ const isGroup = computed(() => store.groupList.some(g => g.id === convId.value))
 
 const peer = computed(() => store.contactList.find(c => c.pubkey === convId.value))
 const peerName = computed(() => {
-  if (isSelf.value) return '发给自己'
-  if (isGroup.value) return store.groupList.find(g => g.id === convId.value)?.name || '群聊'
-  return peer.value ? (peer.value.remark || peer.value.profile?.displayName || '未命名好友') : '未命名好友'
+  if (isSelf.value) return t('home.self')
+  if (isGroup.value) return store.groupList.find(g => g.id === convId.value)?.name || t('contacts.groups')
+  return peer.value ? (peer.value.remark || peer.value.profile?.displayName || t('common.unnamedFriend')) : t('common.unnamedFriend')
 })
 const peerAvatar = computed(() => peer.value?.profile?.avatar || '')
 
@@ -66,19 +68,19 @@ function flash(msg: string) {
 
 function toggleMute() {
   savePrefs({ ...prefs.value, mute: !prefs.value.mute })
-  flash(prefs.value.mute ? '已开启消息免打扰' : '已关闭消息免打扰')
+  flash(prefs.value.mute ? t('chatDetail.muteOn') : t('chatDetail.muteOff'))
 }
 function togglePinned() {
   savePrefs({ ...prefs.value, pinned: !prefs.value.pinned })
-  flash(prefs.value.pinned ? '已置顶这个会话' : '已取消置顶')
+  flash(prefs.value.pinned ? t('chatDetail.pinOn') : t('chatDetail.pinOff'))
 }
 
 function back() { router.push(`/chat/${convId.value}`) }
 function openPeer() {
-  if (isSelf.value) { flash('这是发给自己的会话，没有对方资料'); return }
+  if (isSelf.value) { flash(t('chatDetail.selfNoPeer')); return }
   if (isGroup.value) { router.push(`/group/${convId.value}`); return }
   if (peer.value) { router.push(`/friend/${convId.value}`); return }
-  flash('对方还没在通讯录里')
+  flash(t('chatDetail.notInContacts'))
 }
 function openSearch() { router.push('/search') }
 
@@ -90,9 +92,9 @@ async function clearMessages() {
     await store.loadMessages(convId.value)
     msgCount.value = 0
     sheet.value = ''
-    flash('本机聊天记录已清空')
+    flash(t('chatDetail.cleared'))
   } catch {
-    flash('清空失败，请重试')
+    flash(t('chatDetail.clearFailed'))
   } finally {
     busy.value = false
   }
@@ -108,7 +110,7 @@ async function deleteAndExit() {
     sheet.value = ''
     router.replace('/messages')
   } catch {
-    flash('删除失败，请重试')
+    flash(t('chatDetail.deleteFailed'))
   } finally {
     busy.value = false
   }
@@ -129,7 +131,7 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">聊天详情</span>
+      <span class="nc-header__title">{{ t('chat.detail.title') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
@@ -154,21 +156,21 @@ onMounted(async () => {
       <!-- ② 通知与置顶 -->
       <div class="nc-cellgrp">
         <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">消息免打扰</span>
+          <span class="nc-cell__label">{{ t('group.mute') }}</span>
           <label class="nc-switch" aria-label="消息免打扰">
             <input type="checkbox" :checked="prefs.mute" @change="toggleMute" />
             <span class="nc-switch__track" />
           </label>
         </div>
         <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">置顶聊天</span>
+          <span class="nc-cell__label">{{ t('group.pinned') }}</span>
           <label class="nc-switch" aria-label="置顶聊天">
             <input type="checkbox" :checked="prefs.pinned" @change="togglePinned" />
             <span class="nc-switch__track" />
           </label>
         </div>
         <button class="nc-cell" @click="openSearch">
-          <span class="nc-cell__label">查找聊天记录</span>
+          <span class="nc-cell__label">{{ t('chatDetail.findHistory') }}</span>
           <span class="nc-cell__chev">›</span>
         </button>
       </div>
@@ -176,14 +178,14 @@ onMounted(async () => {
       <!-- ③ 清空 -->
       <div class="nc-cellgrp">
         <button class="nc-cell" @click="sheet = 'clear'">
-          <span class="nc-cell__label">清空聊天记录</span>
+          <span class="nc-cell__label">{{ t('chatDetail.clear') }}</span>
           <span class="nc-cell__chev">›</span>
         </button>
       </div>
 
       <!-- ④ 删除并退出（红字居中） -->
       <div class="nc-cellgrp">
-        <button class="nc-cell nc-cell--danger" @click="sheet = 'delete'">删除并退出</button>
+        <button class="nc-cell nc-cell--danger" @click="sheet = 'delete'">{{ t('chatDetail.deleteExit') }}</button>
       </div>
     </div>
 
@@ -191,12 +193,12 @@ onMounted(async () => {
     <div v-if="sheet === 'clear'" class="nc-overlay nc-overlay--center" @click.self="sheet = ''">
       <div class="d-confirm">
         <div class="d-confirm__body">
-          <b>清空聊天记录？</b>
-          清空后所有聊天记录将被删除<br />且无法恢复
+          <b>{{ t('chat.clear.title') }}</b>
+          {{ t('group.noticeEdit.clear') }}后所有{{ t('search.chatFallback') }}记录将被{{ t('common.delete') }}<br />且无法恢复
         </div>
         <div class="d-confirm__btns">
-          <button class="d-confirm__btn" @click="sheet = ''">取消</button>
-          <button class="d-confirm__btn d-confirm__danger" :disabled="busy" @click="clearMessages">清空</button>
+          <button class="d-confirm__btn" @click="sheet = ''">{{ t('common.cancel') }}</button>
+          <button class="d-confirm__btn d-confirm__danger" :disabled="busy" @click="clearMessages">{{ t('group.noticeEdit.clear') }}</button>
         </div>
       </div>
     </div>
@@ -205,16 +207,16 @@ onMounted(async () => {
     <div v-if="sheet === 'delete'" class="nc-overlay nc-overlay--center" @click.self="sheet = ''">
       <div class="d-confirm">
         <div class="d-confirm__info">
-          <div class="d-confirm__row"><span>聊天对象</span><span>{{ peerName }}</span></div>
-          <div class="d-confirm__row"><span>本机记录</span><span>{{ msgCount }} 条</span></div>
+          <div class="d-confirm__row"><span>{{ t('chatDetail.peer') }}</span><span>{{ peerName }}</span></div>
+          <div class="d-confirm__row"><span>{{ t('chatDetail.localRecords') }}</span><span>{{ msgCount }} 条</span></div>
         </div>
         <div class="d-confirm__body">
-          <b>删除并退出？</b>
-          本机聊天记录将被删除，<br />对方不会被通知
+          <b>{{ t('chatDetail.deleteTitle') }}</b>
+          {{ t('device.thisDevice') }}{{ t('search.chatFallback') }}记录将被{{ t('common.delete') }}，<br />对方不会被通知
         </div>
         <div class="d-confirm__btns">
-          <button class="d-confirm__btn" @click="sheet = ''">取消</button>
-          <button class="d-confirm__btn d-confirm__danger" :disabled="busy" @click="deleteAndExit">删除</button>
+          <button class="d-confirm__btn" @click="sheet = ''">{{ t('common.cancel') }}</button>
+          <button class="d-confirm__btn d-confirm__danger" :disabled="busy" @click="deleteAndExit">{{ t('common.delete') }}</button>
         </div>
       </div>
     </div>

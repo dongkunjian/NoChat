@@ -6,14 +6,16 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
-const current = computed(() => group.value?.name || '群聊')
+const current = computed(() => group.value?.name || t('group.defaultName'))
 
 const LIMIT = 20
 const MIN = 2
@@ -28,8 +30,8 @@ function back() { router.push(`/group/${gid.value}/manage`) }
 
 async function save() {
   if (busy.value) return
-  if (trimmed.value.length < MIN) { error.value = `群名称至少 ${MIN} 个字。`; return }
-  if (trimmed.value.length > LIMIT) { error.value = `群名称最多 ${LIMIT} 个字。`; return }
+  if (trimmed.value.length < MIN) { error.value = t('group.nameEdit.min', { n: MIN }); return }
+  if (trimmed.value.length > LIMIT) { error.value = t('group.nameEdit.max', { n: LIMIT }); return }
   if (trimmed.value === current.value) { back(); return }
   error.value = ''
   busy.value = true
@@ -37,7 +39,7 @@ async function save() {
     await store.renameGroup(gid.value, trimmed.value)
     back()
   } catch {
-    error.value = '没改成功，请检查网络后再试。'
+    error.value = t('group.nameEdit.fail')
   } finally {
     busy.value = false
   }
@@ -54,26 +56,26 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">群名称</span>
+      <span class="nc-header__title">{{ t('group.name.short') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
     <div class="nc-page__body nc-page__scroll g-body">
       <!-- 画布 .nc-input.filled：46 高、radius 9、--row-line 描边、15 号、黑字 -->
-      <div class="g-input g-input--filled">当前：{{ current }}</div>
+      <div class="g-input g-input--filled">{{ t('group.nameEdit.current', { name: current }) }}</div>
       <input
         v-model="name"
         class="g-input"
         :maxlength="LIMIT"
-        placeholder="输入新的群名称"
+        :placeholder="t('group.nameEdit.placeholder')"
         @keyup.enter="save"
       />
 
       <p v-if="error" class="nc-hint g-error">{{ error }}</p>
-      <p v-else class="nc-hint g-hint">群名称 {{ MIN }}–{{ LIMIT }} 个字，改完群里所有人都会看到。</p>
+      <p v-else class="nc-hint g-hint">{{ t('group.nameEdit.hint', { min: MIN, max: LIMIT }) }}</p>
 
       <button class="nc-btn nc-btn--primary nc-btn--block g-btn" :disabled="!canSave" @click="save">
-        {{ busy ? '保存中' : '保存' }}
+        {{ busy ? t('common.saving') : t('common.save') }}
       </button>
     </div>
   </section>

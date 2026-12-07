@@ -84,20 +84,20 @@ describe('翻译 UI 接线 · ChatView 静态契约', () => {
 
   it('气泡内译文块 + 原文/译文切换（只增不改）', () => {
     expect(chatView).toContain('nc-bubble__trans')
-    expect(chatView).toContain('>译文<')
-    expect(chatView).toContain('>原文<')
+    expect(chatView).toContain('chat.trans.label')     // 译文（i18n key，原硬编码 >译文<）
+    expect(chatView).toContain('chat.trans.original')  // 原文（i18n key，原硬编码 >原文<）
     expect(chatView).toContain('transRecords')
   })
 
   it('右上角消息翻译开关 + 目标语言设置', () => {
     expect(chatView).toContain('消息翻译')
     expect(chatView).toContain('nc-sw--on')
-    expect(chatView).toContain('翻译目标语言')
+    expect(chatView).toContain('chat.trans.targetLang')  // 翻译目标语言（i18n key）
     expect(chatView).toContain('changeTargetLang')
   })
 
   it('永不翻译命中只提示，云端需数据出境同意', () => {
-    expect(chatView).toContain('不参与翻译')
+    expect(chatView).toContain('chat.trans.neverTranslate')  // 不参与翻译（i18n key）
     expect(chatView).toContain('CLOUD_CONSENT_KEY')
     expect(chatView).toContain('cloudConsentPrompt')
   })

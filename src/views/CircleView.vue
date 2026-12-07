@@ -12,11 +12,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 import { getProfile } from '../core/db'
 import { loadCirclePosts, type CirclePost as CoreCirclePost } from '../core/circle'
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const POSTS_KEY = 'nochat-circle-posts'
 
@@ -50,10 +52,10 @@ function fromCore(p: CoreCirclePost): CirclePost {
   const name = p.author === store.myPub ? '我'
     : (c?.remark || c?.profile?.displayName || p.author.slice(0, 8))
   const ago = Date.now() - p.createdAt
-  const time = ago < 60_000 ? '刚刚'
-    : ago < 3_600_000 ? `${Math.floor(ago / 60_000)} 分钟前`
-    : ago < 86_400_000 ? `${Math.floor(ago / 3_600_000)} 小时前`
-    : (() => { const d = new Date(p.createdAt); return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` })()
+  const time = ago < 60_000 ? t('time.justNow')
+    : ago < 3_600_000 ? t('time.minutesAgo', { n: Math.floor(ago / 60_000) })
+    : ago < 86_400_000 ? t('time.hoursAgo', { n: Math.floor(ago / 3_600_000) })
+    : (() => { const d = new Date(p.createdAt); const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; return t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate(), time }) })()
   return { id: `core-${p.q}`, owner: p.author, name, art: '', text: p.text, imgs: [], time, likes: [], comments: [] }
 }
 
@@ -105,7 +107,7 @@ onMounted(async () => {
       <button class="nc-icon-btn c-feedtop__back" aria-label="返回" @click="router.push('/messages')">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5 8 12l7 7"/></svg>
       </button>
-      <span class="c-feedtop__title">圈子</span>
+      <span class="c-feedtop__title">{{ t('home.tab.circle') }}</span>
       <button class="nc-icon-btn c-feedtop__cam" aria-label="发圈子" @click="goPost">
         <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h16a1.6 1.6 0 0 1 1.6 1.6v7a1.6 1.6 0 0 1-1.6 1.6H4a1.6 1.6 0 0 1-1.6-1.6v-7A1.6 1.6 0 0 1 4 9.5z"/><path d="M8.4 9.5l1.3-2.2a1.2 1.2 0 0 1 1-.6h2.6a1.2 1.2 0 0 1 1 .6l1.3 2.2"/><circle cx="12" cy="14.3" r="3.3"/><circle cx="17.4" cy="12" r=".9" fill="currentColor" stroke="none"/></svg>
       </button>
@@ -235,9 +237,9 @@ onMounted(async () => {
           <circle cx="19.8" cy="16.5" r="1.5" fill="currentColor" stroke="none" />
           <circle cx="4.2" cy="16.5" r="1.5" fill="currentColor" stroke="none" />
         </svg>
-        <div class="c-empty__title">圈子还是空的</div>
-        <div class="c-empty__sub">还没有人发布动态</div>
-        <button class="nc-btn nc-btn--primary c-empty__btn" @click="goPost">发第一条动态</button>
+        <div class="c-empty__title">{{ t('circle.empty.title') }}</div>
+        <div class="c-empty__sub">{{ t('circle.empty.sub') }}</div>
+        <button class="nc-btn nc-btn--primary c-empty__btn" @click="goPost">{{ t('circle.empty.postFirst') }}</button>
       </div>
     </div>
   </section>

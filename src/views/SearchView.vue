@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 // 消息 · 搜索（画布 #msg-search，01 篇 S57）
 // 画布口径：navbar「搜索」→ 表单页 padding 16 → 已填充搜索框（放大镜 + 占位「搜索联系人、群聊、聊天记录」）
 // → 分组「联系人」「群聊」「聊天记录」三块 cellgrp。
@@ -8,9 +8,11 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import * as db from '../core/db'
 import type { Contact, Message } from '../core/types'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const keyword = ref('')
 const debounced = ref('')
@@ -28,7 +30,7 @@ const q = computed(() => debounced.value.toLowerCase())
 const hasQuery = computed(() => q.value.length > 0)
 
 function nameOf(c: Contact): string {
-  return c.remark || c.profile?.displayName || '未命名好友'
+  return c.remark || c.profile?.displayName || t('common.unnamedFriend')
 }
 
 // 画布口径：联系人行右侧写「NC号 lizhou.nchat」；号码存在本机小仓库里（加好友时记的）
@@ -58,7 +60,7 @@ const matchedContacts = computed(() => {
 
 const matchedGroups = computed(() => {
   if (!hasQuery.value) return []
-  return store.groupList.filter(g => (g.name || '群聊').toLowerCase().includes(q.value))
+  return store.groupList.filter(g => (g.name || t('contacts.groups')).toLowerCase().includes(q.value))
 })
 
 const matchedMessages = computed(() => {
@@ -95,11 +97,11 @@ function segments(text: string): Seg[] {
 
 // 「李舟 · 09:18」：谁发的 + 时间
 function convLabel(id: string): string {
-  if (id === store.SELF_CONV) return '发给自己'
+  if (id === store.SELF_CONV) return t('home.self')
   const c = store.contactList.find(x => x.pubkey === id)
   if (c) return nameOf(c)
   const g = store.groupList.find(x => x.id === id)
-  return g ? (g.name || '群聊') : '聊天'
+  return g ? (g.name || t('contacts.groups')) : t('search.chatFallback')
 }
 
 function timeOf(ts: number): string {
@@ -114,10 +116,10 @@ function timeOf(ts: number): string {
 }
 
 function summaryOf(m: Message): string {
-  if (m.type === 'image') return '[图片]'
-  if (m.type === 'voice') return '[语音]'
-  if (m.type === 'file') return '[文件]'
-  return m.plaintext || '[消息]'
+  if (m.type === 'image') return t('chat.image.placeholder')
+  if (m.type === 'voice') return t('msg.summary.voice')
+  if (m.type === 'file') return t('chat.file.placeholder')
+  return m.plaintext || t('chat.msg.placeholder')
 }
 
 function openContact(c: Contact) { router.push('/contacts/' + c.pubkey) }
@@ -142,7 +144,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">搜索</span>
+      <span class="nc-header__title">{{ t('common.search') }}</span>
       <span class="nc-header__spacer"></span>
     </header>
 
@@ -157,13 +159,13 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
           ref="inputEl"
           v-model="keyword"
           type="search"
-          placeholder="搜索联系人、群聊、聊天记录"
+          :placeholder="t('search.placeholder')"
           autocomplete="off"
           spellcheck="false"
         />
       </div>
 
-      <div v-if="!hasQuery" class="nc-empty">输入关键词，找联系人、群聊或聊天记录。<br />只在这台设备上找，不上传。</div>
+      <div v-if="!hasQuery" class="nc-empty">输入关键词，找联系人、{{ t('contacts.groups') }}或{{ t('search.chatFallback') }}记录。<br />只在{{ t('grant.thisDevice') }}上找，不上传。</div>
 
       <div v-else-if="nothing" class="nc-empty">没有找到相关内容</div>
 
@@ -185,7 +187,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
         </template>
 
         <template v-if="matchedGroups.length">
-          <div class="nc-section-h">群聊</div>
+          <div class="nc-section-h">{{ t('contacts.groups') }}</div>
           <div class="nc-cellgrp">
             <div v-for="g in matchedGroups" :key="g.id" class="nc-cell nc-u-cursor" @click="openGroup(g.id)" role="button" tabindex="0">
               <span class="nc-cell__label">
@@ -198,7 +200,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
         </template>
 
         <template v-if="matchedMessages.length">
-          <div class="nc-section-h">聊天记录</div>
+          <div class="nc-section-h">{{ t('search.chatFallback') }}记录</div>
           <div class="nc-cellgrp">
             <div v-for="m in matchedMessages" :key="m.id" class="nc-cell nc-u-cursor" @click="openMessage(m)" role="button" tabindex="0">
               <span class="nc-cell__label nc-search__text">
@@ -210,7 +212,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
         </template>
       </template>
 
-      <div v-if="loading && hasQuery" class="nc-loading">正在本机检索…</div>
+      <div v-if="loading && hasQuery" class="nc-loading">正在{{ t('device.thisDevice') }}检索…</div>
     </div>
   </section>
 </template>

@@ -15,9 +15,11 @@ import { useAppStore } from '../stores/app'
 import { relay } from '../core/relay'
 import type { RelayHealth, RelayStatus } from '../core/relay'
 import type { RelayPreset } from '../core/config'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const health = ref<RelayHealth[]>([])
 const status = ref<RelayStatus>(relay.getStatus())
@@ -36,10 +38,10 @@ const rows = computed(() => presets.value.map(p => {
 }))
 
 const statusText = computed(() => {
-  if (status.value === 'connected') return `已连通（${counts.value.online}/${counts.value.total}）`
-  if (status.value === 'partial') return `部分连通（${counts.value.online}/${counts.value.total}）`
-  if (status.value === 'connecting') return '正在连接…'
-  return '没连上'
+  if (status.value === 'connected') return t('network.status.connected', { online: counts.value.online, total: counts.value.total })
+  if (status.value === 'partial') return t('network.status.partial', { online: counts.value.online, total: counts.value.total })
+  if (status.value === 'connecting') return t('network.status.connecting')
+  return t('network.status.offline')
 })
 const statusDot = computed(() => {
   if (status.value === 'connected') return 'nc-relay-dot--ok'
@@ -48,9 +50,9 @@ const statusDot = computed(() => {
 })
 
 function stateText(s: RelayHealth['state']) {
-  if (s === 'connected') return '在线'
-  if (s === 'connecting') return '连接中'
-  return '没连上'
+  if (s === 'connected') return t('network.node.online')
+  if (s === 'connecting') return t('network.node.connecting')
+  return t('network.status.offline')
 }
 function stateDot(s: RelayHealth['state']) {
   if (s === 'connected') return 'nc-relay-dot--ok'
@@ -77,16 +79,16 @@ function refresh() {
 function retry() {
   store.configureRelay()
   refresh()
-  flash('正在重新连接…')
+  flash(t('network.retry.toast'))
 }
 
 /** 换一个：从默认池里挑下一条没试过的（不重复、不返回自己）。 */
 function switchAway(url: string) {
   const next = store.failoverRelay(url, [])
-  if (!next) { flash('没有别的转话站可换了'); return }
+  if (!next) { flash(t('network.switch.empty')); return }
   store.configureRelay()
   refresh()
-  flash(`已切到 ${hostOf(next.url)}`)
+  flash(t('network.switch.done', { host: hostOf(next.url) }))
 }
 
 onMounted(() => {
@@ -102,7 +104,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span class="nc-header__title">网络与转话站</span>
+      <span class="nc-header__title">{{ t('network.title') }}</span>
       <span class="nc-header__spacer"></span>
     </header>
 
@@ -110,14 +112,14 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
       <!-- 总状态 -->
       <div class="nc-cellgrp">
         <div class="nc-cell">
-          <span class="nc-cell__label">连接状态</span>
+          <span class="nc-cell__label">{{ t('network.status.label') }}</span>
           <span class="nc-cell__value">
             <span class="nc-relay-dot" :class="statusDot"></span>{{ statusText }}
           </span>
         </div>
         <div class="nc-cell">
-          <span class="nc-cell__label">境内线路</span>
-          <span class="nc-cell__value">{{ domesticReady ? '已启用' : '暂未启用' }}</span>
+          <span class="nc-cell__label">{{ t('network.domestic.label') }}</span>
+          <span class="nc-cell__value">{{ domesticReady ? t('network.domestic.enabled') : t('network.domestic.disabled') }}</span>
         </div>
       </div>
 
@@ -129,29 +131,29 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
               <span class="nc-relay-dot" :class="stateDot(r.state)"></span>{{ hostOf(r.preset.url) }}
             </span>
             <span class="w-node__meta">
-              {{ r.preset.region === 'cn' ? '境内' : '境外' }}
+              {{ r.preset.region === 'cn' ? t('network.region.cn') : t('network.region.overseas') }}
               <template v-if="r.preset.region === 'cn'">
-                · {{ r.preset.icp ? `备案 ${r.preset.icp}` : '未备案' }}
+                · {{ r.preset.icp ? t('network.node.filing', { icp: r.preset.icp }) : t('network.node.unfiled') }}
               </template>
               · {{ stateText(r.state) }}
             </span>
           </span>
-          <button v-if="r.state !== 'connected'" class="nc-cell__act" @click="switchAway(r.preset.url)">换一个</button>
+          <button v-if="r.state !== 'connected'" class="nc-cell__act" @click="switchAway(r.preset.url)">{{ t('network.node.switch') }}</button>
         </div>
       </div>
 
-      <button class="nc-btn nc-btn--secondary nc-btn--block" @click="retry">重新连接</button>
+      <button class="nc-btn nc-btn--secondary nc-btn--block" @click="retry">{{ t('network.reconnect') }}</button>
 
       <!-- 体检缺口：境内备案没填时如实说出来 -->
       <div v-if="gaps.length" class="w-gap">
         <p v-for="g in gaps" :key="g" class="w-gap__line">{{ g }}</p>
-        <p class="w-gap__line">境内节点需要真实备案号才会上线；这条由运维填，代码里不预置假号。</p>
+        <p class="w-gap__line">{{ t('network.gap.notice') }}</p>
       </div>
 
       <div class="nc-honest nc-u-mt-4">
-        <p class="nc-honest__lead">这些节点是什么：</p>
-        <p>转话站只负责帮你把加密后的消息转出去，<strong>它看不到内容，也拿不到你的身份</strong>。</p>
-        <p>境内节点更快，境外节点做兜底；一条挂了会自动换下一条，你也可以在这里手动换。</p>
+        <p class="nc-honest__lead">{{ t('network.honest.lead') }}</p>
+        <p>{{ t('network.honest.relay') }}</p>
+        <p>{{ t('network.honest.failover') }}</p>
       </div>
     </div>
 

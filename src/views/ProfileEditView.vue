@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
 import { loadImage, cropAvatar, coverSize, type CoverSize } from '../core/avatar'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const store = useAppStore()
 const router = useRouter()
+const { t, locale } = useI18n()
 const displayName = ref('')
 const realName = ref('')
 const bio = ref('')
@@ -51,7 +53,7 @@ async function onAvatar(e: Event) {
     dy.value = (VIEW - base.value.h) / 2
     clampOffset()
     cropOpen.value = true
-  } catch { flash('这张图片打不开，换一张试试') }
+  } catch { flash(t('profile.imageFail')) }
 }
 
 function onScale(e: Event) {
@@ -82,7 +84,7 @@ function confirmCrop() {
   if (!srcImg.value) return
   avatar.value = cropAvatar(srcImg.value, 256, VIEW, dispW(), dispH(), dx.value, dy.value)
   cropOpen.value = false
-  flash('头像裁好了')
+  flash(t('profile.cropped'))
 }
 
 async function save() {
@@ -94,9 +96,9 @@ async function save() {
       bio: bio.value.trim(),
       avatar: avatar.value
     })
-    flash('资料已收好')
+    flash(t('profile.saved'))
     setTimeout(() => router.back(), 600)
-  } catch { flash('没保存成功，再试一次') }
+  } catch { flash(t('contacts.remarkFail')) }
   finally { busy.value = false }
 }
 
@@ -121,58 +123,58 @@ onUnmounted(() => window.removeEventListener('pointerup', pointerUp))
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">编辑资料</span>
-      <button class="nc-btn nc-btn--primary nc-btn--sm nc-u-ml-auto" :disabled="busy" @click="save">{{ busy ? '保存中' : '保存' }}</button>
+      <span class="nc-header__title">{{ t('profile.edit.title') }}</span>
+      <button class="nc-btn nc-btn--primary nc-btn--sm nc-u-ml-auto" :disabled="busy" @click="save">{{ busy ? t('common.saving') : t('common.save') }}</button>
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
       <div class="nc-card">
         <div class="nc-u-flex nc-u-gap-4 nc-u-mb-5">
           <span class="nc-avatar nc-avatar--lg">
-            <img v-if="avatar" :src="avatar" alt="头像" />
-            <template v-else>{{ (displayName || '我').slice(0, 1) }}</template>
+            <img v-if="avatar" :src="avatar" :alt="t('me.avatar')" />
+            <template v-else>{{ (displayName || t('me.title')).slice(0, 1) }}</template>
           </span>
           <label class="nc-btn nc-btn--secondary nc-btn--sm nc-u-cursor">
-            选一张头像
+            {{ t('profile.pickAvatar') }}
             <input type="file" accept="image/*" class="nc-u-hidden" @change="onAvatar" />
           </label>
         </div>
 
         <div class="nc-field">
-          <label class="nc-label">昵称（可留空）</label>
-          <input v-model="displayName" class="nc-input" placeholder="别人看到的名字" />
+          <label class="nc-label">{{ t('profile.nickname') }}</label>
+          <input v-model="displayName" class="nc-input" :placeholder="t('profile.nicknamePlaceholder')" />
         </div>
         <div class="nc-field">
-          <label class="nc-label">真名（可留空）</label>
-          <input v-model="realName" class="nc-input" placeholder="选填" />
+          <label class="nc-label">{{ t('profile.realName') }}</label>
+          <input v-model="realName" class="nc-input" :placeholder="t('profile.optional')" />
         </div>
         <div class="nc-field">
-          <label class="nc-label">签名（可留空）</label>
-          <input v-model="bio" class="nc-input" placeholder="一句话介绍自己" />
+          <label class="nc-label">{{ t('profile.bio') }}</label>
+          <input v-model="bio" class="nc-input" :placeholder="t('profile.bioPlaceholder')" />
         </div>
-        <p class="nc-hint nc-u-hint-flush">资料会签名防篡改，好友备注只存在你自己手机上。</p>
+        <p class="nc-hint nc-u-hint-flush">{{ t('profile.honest') }}</p>
       </div>
     </div>
 
     <!-- 头像裁切弹层 -->
     <div v-if="cropOpen" class="nc-overlay nc-overlay--center" @click.self="cropOpen = false">
       <div class="nc-crop">
-        <div class="nc-sheet__title">调整头像</div>
-        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">拖动图片选好位置，再拉下面的滑块放大缩小。</p>
+        <div class="nc-sheet__title">{{ t('profile.crop.title') }}</div>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">{{ t('profile.crop.hint') }}</p>
         <div class="nc-crop__stage" :style="{ width: VIEW + 'px', height: VIEW + 'px' }"
              @pointerdown="pointerDown" @pointermove="pointerMove">
-          <img v-if="srcImg" :src="srcImg.src" alt="裁切预览" draggable="false"
+          <img v-if="srcImg" :src="srcImg.src" :alt="t('profile.crop.alt')" draggable="false"
                :style="{ position:'absolute', left: dx+'px', top: dy+'px', width: dispW()+'px', height: dispH()+'px', maxWidth:'none', userSelect:'none' }" />
           <div class="nc-crop__frame"></div>
         </div>
         <div class="nc-crop__zoom">
-          <span>缩小</span>
+          <span>{{ t('profile.crop.smaller') }}</span>
           <input type="range" min="1" max="3" step="0.01" :value="scale" @input="onScale" />
-          <span>放大</span>
+          <span>{{ t('profile.crop.bigger') }}</span>
         </div>
         <div class="nc-btn-stack nc-u-mt-4">
-          <button class="nc-btn nc-btn--primary nc-btn--block" @click="confirmCrop">用这张</button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block" @click="cropOpen = false">重选</button>
+          <button class="nc-btn nc-btn--primary nc-btn--block" @click="confirmCrop">{{ t('profile.crop.use') }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block" @click="cropOpen = false">{{ t('profile.crop.retake') }}</button>
         </div>
       </div>
     </div>

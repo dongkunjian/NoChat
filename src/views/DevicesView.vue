@@ -11,9 +11,11 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import type { DeviceInfo } from '../core/types'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const store = useAppStore()
 const router = useRouter()
+const { t, locale } = useI18n()
 
 const toast = ref('')
 const confirmTarget = ref<DeviceInfo | null>(null)
@@ -46,11 +48,11 @@ async function doRemove() {
   try {
     const ok = await store.removeDevice(d.id)
     confirmTarget.value = null
-    if (!ok) { flash('没能移出，稍后再试'); return }
+    if (!ok) { flash(t('device.remove.failed')); return }
     const left = activeCount.value - (isRemoved(d) ? 0 : 1)
-    flash(left <= 1 ? '已移出。现在只剩这台设备在用这个号。' : '已移出。')
+    flash(left <= 1 ? t('device.remove.lastOne') : t('device.remove.done'))
   } catch {
-    flash('没能移出，稍后再试')
+    flash(t('device.remove.failed'))
   } finally {
     busy.value = false
   }
@@ -67,7 +69,7 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">我的设备</span>
+      <span class="nc-header__title">{{ t('me.devices.title') }}</span>
       <button class="nc-icon-btn" aria-label="添加设备" @click="router.push('/add-device')">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       </button>
@@ -76,8 +78,8 @@ onMounted(async () => {
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
       <div class="nc-card">
         <div v-if="!devices.length" class="nc-empty nc-empty--guide">
-          <div class="nc-empty__title">还没添加别的设备</div>
-          <p class="nc-empty__desc">在另一台手机或电脑上打开 NoChat，点「添加设备」，扫一下就好。</p>
+          <div class="nc-empty__title">{{ t('device.empty.title') }}</div>
+          <p class="nc-empty__desc">{{ t('device.empty.desc') }}</p>
         </div>
 
         <div v-for="d in devices" :key="d.id" class="nc-device" :class="{ 'nc-device--off': isRemoved(d) }">
@@ -88,41 +90,41 @@ onMounted(async () => {
           </span>
           <div class="nc-device__body">
             <div class="nc-device__name">
-              {{ d.name || '设备' }}
-              <span v-if="isMe(d)" class="nc-device__tag">本机</span>
+              {{ d.name || t('device.fallbackName') }}
+              <span v-if="isMe(d)" class="nc-device__tag">{{ t('device.thisDevice') }}</span>
             </div>
             <!-- §6.3 逐字：「已移出 · 这台设备不会再同步」 -->
-            <div v-if="isRemoved(d)" class="nc-device__time">已移出 · 这台设备不会再同步</div>
-            <div v-else class="nc-device__time">{{ d.ts ? `最近上线 ${deviceTime(d.ts)}` : '还没上线过' }}</div>
+            <div v-if="isRemoved(d)" class="nc-device__time">{{ t('device.removedHint') }}</div>
+            <div v-else class="nc-device__time">{{ d.ts ? t('device.lastSeen', { time: deviceTime(d.ts) }) : t('device.neverOnline') }}</div>
           </div>
-          <button v-if="!isRemoved(d)" class="nc-btn nc-btn--sm nc-btn--danger" @click="askRemove(d)">移出</button>
+          <button v-if="!isRemoved(d)" class="nc-btn nc-btn--sm nc-btn--danger" @click="askRemove(d)">{{ t('device.remove') }}</button>
         </div>
       </div>
 
       <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-device')">
-        添加设备
+        {{ t('device.add') }}
       </button>
 
       <!-- §6.3 逐字：/devices 页底部固定说明 -->
       <div class="nc-honest nc-u-mt-5">
-        <p class="nc-honest__lead">这些设备都在用你的同一个号，消息和通讯录会在它们之间同步。</p>
-        <p>NoChat 没有服务器，所以「移出」只是让这台设备不再同步新消息——它上面已有的旧消息还在。想彻底断开，只能重置身份，代价是通讯录里的人都要重新加一遍。</p>
+        <p class="nc-honest__lead">{{ t('device.honest.sync') }}</p>
+        <p>{{ t('device.honest.noServer') }}</p>
       </div>
     </div>
 
     <!-- 移出确认弹层（§6.3 逐字） -->
     <div v-if="confirmTarget" class="nc-overlay" @click.self="confirmTarget = null">
       <div class="nc-sheet">
-        <div class="nc-sheet__title">移出这台设备？</div>
+        <div class="nc-sheet__title">{{ t('device.remove.confirmTitle') }}</div>
         <div class="nc-honest">
-          <p>移出后，这台设备不再收到新消息，也不再同步通讯录。</p>
-          <p>但它上面已有的旧消息和你的身份还在，它仍然能离线查看——<strong>我们删不掉它，因为没有中心能替你删</strong>。</p>
-          <p>想彻底断开？用「重置身份」。</p>
+          <p>{{ t('device.remove.confirmBody1') }}</p>
+          <p>{{ t('device.remove.confirmBody2') }}</p>
+          <p>{{ t('device.remove.resetHint') }}</p>
         </div>
         <button class="nc-btn nc-btn--danger-solid nc-btn--block nc-u-mt-4" :disabled="busy" @click="doRemove">
-          {{ busy ? '正在移出…' : '移出' }}
+          {{ busy ? t('device.remove.removing') : t('device.remove') }}
         </button>
-        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" :disabled="busy" @click="confirmTarget = null">取消</button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" :disabled="busy" @click="confirmTarget = null">{{ t('common.cancel') }}</button>
       </div>
     </div>
 

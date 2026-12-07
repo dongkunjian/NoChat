@@ -10,10 +10,12 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 import { publishCirclePost } from '../core/circle'
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const POSTS_KEY = 'nochat-circle-posts'
 /** 画布口径：文字 + 最多 9 图（3 列 gap 4） */
@@ -41,13 +43,13 @@ async function onPick(e: Event) {
   input.value = ''
   if (!files.length) return
   const room = MAX_IMAGES - imgs.value.length
-  if (room <= 0) { flash(`最多 ${MAX_IMAGES} 张`); return }
+  if (room <= 0) { flash(t('circle.post.maxImages', { n: MAX_IMAGES })); return }
   for (const file of files.slice(0, room)) {
     try {
       imgs.value.push(await shrink(file))
-    } catch { flash('有张图没读进来') }
+    } catch { flash(t('circle.post.imageFail')) }
   }
-  if (files.length > room) flash(`最多 ${MAX_IMAGES} 张，多的没加`)
+  if (files.length > room) flash(t('circle.post.maxImagesExtra', { n: MAX_IMAGES }))
 }
 
 function shrink(file: File): Promise<string> {
@@ -97,20 +99,20 @@ function saveMine(body: string, pics: string[]) {
     art: '',
     text: body,
     imgs: pics.map(src => ({ src })),
-    time: '刚刚',
+    time: t('time.justNow'),
     likes: [],
     comments: []
   }
   try {
     localStorage.setItem(POSTS_KEY, JSON.stringify([post, ...list].slice(0, 100)))
-  } catch { flash('本机存不下，动态没保住'); return false }
+  } catch { flash(t('circle.post.saveFail')); return false }
   return true
 }
 
 async function publish() {
   // 画布那颗「发表」永远是满色主按钮（不做置灰），所以空内容点了给提示而不是变灰
   if (busy.value) return
-  if (!canPublish.value) { flash('写点什么再发吧'); return }
+  if (!canPublish.value) { flash(t('circle.post.empty')); return }
   busy.value = true
   const body = text.value.trim()
   const pics = imgs.value.slice()
@@ -119,9 +121,9 @@ async function publish() {
     const result = await publishCirclePost({ text: body, media: pics.map(src => ({
       kind: 'image' as const, mime: 'image/jpeg', size: src.length, blobQ: '', key: ''
     })) })
-    if (result.ack.status === 'failed') flash('中继拒收，动态已留在本机，稍后重试')
+    if (result.ack.status === 'failed') flash(t('circle.post.relayReject'))
   } catch {
-    flash('圈子暂时发不出去，动态已留在本机')
+    flash(t('circle.post.relayFail'))
   } finally {
     busy.value = false
   }
@@ -135,8 +137,8 @@ async function publish() {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">发圈子</span>
-      <button class="nc-icon-btn" aria-label="更多" @click="flash('圈子动态发出后只删本机副本，别人手上的删不掉')">
+      <span class="nc-header__title">{{ t('circle.newPost') }}</span>
+      <button class="nc-icon-btn" aria-label="更多" @click="flash(t('circle.post.deleteHint'))">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
       </button>
     </header>
@@ -146,7 +148,7 @@ async function publish() {
       <textarea
         v-model="text"
         class="p-input"
-        placeholder="这一刻的想法…"
+        :placeholder="t('circle.postPlaceholder')"
         maxlength="2000"
         aria-label="这一刻的想法"
       />
@@ -169,7 +171,7 @@ async function publish() {
         <input ref="fileInput" type="file" accept="image/*" multiple class="nc-u-hidden" @change="onPick" />
       </div>
 
-      <button class="p-submit" @click="publish">发表</button>
+      <button class="p-submit" @click="publish">{{ t('circle.publish') }}</button>
     </div>
 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>

@@ -13,7 +13,7 @@ import { useI18n } from '../i18n/composables/useI18n'
 import type { Locale } from '../i18n/types'
 
 const router = useRouter()
-const { locale, setLocale } = useI18n()
+const { t, locale, setLocale } = useI18n()
 
 interface Row {
   key: string
@@ -22,11 +22,11 @@ interface Row {
   value: Locale | null
 }
 
-const rows: Row[] = [
-  { key: 'zh-CN', label: '简体中文', value: 'zh-CN' },
-  { key: 'zh-TW', label: '繁體中文', value: null },
-  { key: 'en', label: 'English', value: 'en' }
-]
+const rows = computed<Row[]>(() => [
+  { key: 'zh-CN', label: t('settings.language.zhCN'), value: 'zh-CN' },
+  { key: 'zh-TW', label: t('settings.language.zhTW'), value: null },
+  { key: 'en', label: t('settings.language.en'), value: 'en' }
+])
 
 const toast = ref('')
 const current = computed(() => locale.value)
@@ -37,7 +37,7 @@ function flash(msg: string) {
 }
 
 function pick(row: Row) {
-  if (!row.value) { flash('繁體中文还在准备中，先用简体中文或 English'); return }
+  if (!row.value) { flash(t('settings.language.zhTW.pending')); return }
   if (row.value !== current.value) setLocale(row.value)
   router.push('/settings')
 }
@@ -49,7 +49,7 @@ function pick(row: Row) {
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span class="nc-header__title">语言</span>
+      <span class="nc-header__title">{{ t('settings.language') }}</span>
       <span class="nc-header__spacer"></span>
     </header>
 

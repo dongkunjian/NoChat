@@ -5,13 +5,15 @@
 // 画布硬口径：手机端**绝不出现二维码**（手机才是身份出生地）。
 // 主按钮文案、logo 92/radius 21、标题 28、卡片 padding 14 16 / gap 11 全按画布。
 // 主题三选一是本次交付的额外要求（画布无此件），只放在页脚，不动主视觉层级。
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { startInstallWatch, getInstallState, subscribeInstall, doInstall } from '../core/install'
 import { getThemePref, setThemePref, type ThemePref } from '../core/theme'
 import { hasIdentity } from '../core/identity'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
+const { t, locale } = useI18n()
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-round-v5.png')
 
 const installed = ref(getInstallState().installed)
@@ -20,11 +22,11 @@ const tip = ref('')
 const pref = ref<ThemePref>(getThemePref())
 let unsub: (() => void) | null = null
 
-const THEME_OPTIONS: { value: ThemePref; label: string }[] = [
-  { value: 'system', label: '跟随系统' },
-  { value: 'light', label: '浅色' },
-  { value: 'dark', label: '深色' },
-]
+const THEME_OPTIONS = computed<{ value: ThemePref; label: string }[]>(() => [
+  { value: 'system', label: t('welcome.theme.system') },
+  { value: 'light', label: t('settings.theme.light') },
+  { value: 'dark', label: t('settings.theme.dark') },
+])
 
 function syncInstall() { installed.value = getInstallState().installed }
 
@@ -39,8 +41,8 @@ async function installApp() {
   tip.value = ''
   try {
     const outcome = await doInstall()
-    if (outcome === 'none') tip.value = '浏览器没弹出安装提示。打开浏览器菜单，选「添加到主屏幕」。'
-    else if (outcome === 'dismissed') tip.value = '取消安装了。想装的话，再点一次就行。'
+    if (outcome === 'none') tip.value = t('welcome.install.noPrompt')
+    else if (outcome === 'dismissed') tip.value = t('welcome.install.dismissed')
   } finally {
     busy.value = false
     syncInstall()
@@ -69,21 +71,21 @@ onUnmounted(() => { unsub?.() })
     <!-- 情况② 未安装：安装到桌面 -->
     <button v-if="!installed" class="welcome__install" :disabled="busy" @click="installApp">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
-      {{ busy ? '正在安装…' : '安装 NoChat 到桌面' }}
+      {{ busy ? t('welcome.install.installing') : t('welcome.install') }}
     </button>
 
     <!-- 情况① 已安装：打开 -->
     <button v-else class="welcome__main" @click="open">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-      打开 NoChat
+      {{ t('welcome.open') }}
     </button>
 
     <div v-if="installed" class="welcome__done">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-      <div><div class="welcome__done-t">已安装到桌面</div></div>
+      <div><div class="welcome__done-t">{{ t('welcome.installed') }}</div></div>
     </div>
     <p v-else class="welcome__tip">
-      {{ tip || '装好后一点就开，下次从桌面图标进来。' }}
+      {{ tip || t('welcome.install.tip') }}
     </p>
 
     <div class="welcome__theme" role="group" aria-label="外观">

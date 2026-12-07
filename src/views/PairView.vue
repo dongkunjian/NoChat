@@ -13,9 +13,11 @@ import type { HandoffApproval } from '../core/handoff'
 import { getIdentity } from '../core/db'
 import { fromHex } from '../core/crypto'
 import { bytesToPhrase } from '../core/mnemonic'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 type Stage = 'scan' | 'confirm' | 'done' | 'error'
 type CamState = 'idle' | 'starting' | 'scanning' | 'denied' | 'unsupported' | 'failed'
@@ -92,15 +94,16 @@ async function beginConfirm(s: string, x: string) {
     const id = await getIdentity()
     if (!id) {
       stage.value = 'error'
-      msg.value = '这台设备还没有身份，没法把号给出去。'
+      msg.value = t('handoff.noIdentity')
+      // 字典无对应逐字词条：保留原文，不套用 grant.noIdentityDetail（字面是「再回来授权」）
       detail.value = '先在「我」里创建或找回身份，再回来扫这个码。'
       return
     }
     approval = await prepareHandoff(s, x)
     if (!approval) {
       stage.value = 'error'
-      msg.value = '没能算出核验码。'
-      detail.value = '请让新设备重新生成二维码，再扫一次。'
+      msg.value = t('handoff.sasFail')
+      detail.value = t('handoff.sasFailDetail')
       return
     }
     sas.value = approval.sas
@@ -118,8 +121,8 @@ async function beginConfirm(s: string, x: string) {
     }, 250)
   } catch {
     stage.value = 'error'
-    msg.value = '没能算出核验码。'
-    detail.value = '请让新设备重新生成二维码，再扫一次。'
+    msg.value = t('handoff.sasFail')
+    detail.value = t('handoff.sasFailDetail')
   } finally {
     busy.value = false
   }
@@ -132,12 +135,12 @@ async function startCam() {
   const hasDetector = typeof (window as any).BarcodeDetector !== 'undefined'
   if (!navigator.mediaDevices?.getUserMedia) {
     cam.value = 'unsupported'
-    camMsg.value = '这台设备/浏览器不给用相机，请改用下面的「手动输入」。'
+    camMsg.value = t('pair.cam.noCamera')
     return
   }
   if (!hasDetector) {
     cam.value = 'unsupported'
-    camMsg.value = '这个浏览器不支持自动识别二维码，请改用下面的「手动输入」。'
+    camMsg.value = t('pair.cam.noDetector')
     return
   }
   try {
@@ -151,9 +154,7 @@ async function startCam() {
   } catch (e) {
     const name = e instanceof Error ? e.name : ''
     cam.value = name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'failed'
-    camMsg.value = cam.value === 'denied'
-      ? '相机权限被拒了。去浏览器设置里允许这个站点用相机，或改用下面的「手动输入」。'
-      : '相机打不开，可能被别的应用占着。重试一次，或改用下面的「手动输入」。'
+    camMsg.value = cam.value === 'denied' ? t('pair.cam.denied') : t('pair.cam.failed')
   }
 }
 
@@ -167,7 +168,7 @@ function loop() {
       if (typeof raw === 'string' && raw.trim()) {
         const parsed = parseClaim(raw)
         if (parsed) { void beginConfirm(parsed.s, parsed.x); return }
-        camMsg.value = '这个码不是「添加设备」的码。请对准新设备屏幕上那张二维码。'
+        camMsg.value = t('pair.cam.wrongCode')
       }
     } catch { /* 单帧失败继续扫 */ }
     raf = requestAnimationFrame(() => void step())
@@ -178,7 +179,7 @@ function loop() {
 function submitManual() {
   const parsed = parseClaim(manual.value)
   if (!parsed) {
-    camMsg.value = '这段内容里没有找到设备码。请把新设备上二维码下面那一整行链接复制过来。'
+    camMsg.value = t('pair.manual.notFound')
     return
   }
   void beginConfirm(parsed.s, parsed.x)
@@ -198,14 +199,14 @@ async function approve() {
     approval = null
     stopTick()
     stage.value = 'done'
-    msg.value = '已授权，新设备正在进来…'
-    detail.value = '通讯录会自动同步过去；聊天记录不会同步。'
+    msg.value = t('handoff.done')
+    detail.value = t('pair.doneDetail')
     await store.refresh()
     window.setTimeout(() => router.replace('/devices'), 2200)
   } catch {
     stage.value = 'error'
-    msg.value = '没能送出去，网络没连上。'
-    detail.value = '确认这台设备能上网，再让新设备刷新二维码重新扫一次。'
+    msg.value = t('handoff.sendFail')
+    detail.value = t('handoff.sendFailDetail')
   } finally {
     busy.value = false
   }
@@ -244,8 +245,8 @@ onUnmounted(() => { stopCam(); stopTick() })
 
       <!-- ========== 阶段一：扫码 ========== -->
       <template v-if="stage === 'scan'">
-        <h2 class="pr__h2">扫码配对</h2>
-        <div class="pr__lead">把新设备上显示的二维码，放进下面的框里。扫到之后还要比对核验码，扫到不等于授权。</div>
+        <h2 class="pr__h2">{{ t('pair.title') }}</h2>
+        <div class="pr__lead">{{ t('pair.scan.lead') }}</div>
 
         <div class="scan-frame">
           <video ref="video" class="scan-frame__video" playsinline muted></video>
@@ -256,62 +257,62 @@ onUnmounted(() => { stopCam(); stopTick() })
           <div class="scan-frame__line"></div>
         </div>
 
-        <div class="pr__tip">{{ cam === 'starting' ? '正在打开相机…' : '对准二维码，自动识别' }}</div>
+        <div class="pr__tip">{{ cam === 'starting' ? t('pair.cam.starting') : t('pair.cam.align') }}</div>
 
         <p v-if="camMsg" class="nc-warning-box pr__warn">{{ camMsg }}</p>
-        <button v-if="cam === 'denied' || cam === 'failed'" class="pr__retry" @click="startCam">重试一次</button>
+        <button v-if="cam === 'denied' || cam === 'failed'" class="pr__retry" @click="startCam">{{ t('pair.cam.retry') }}</button>
 
         <button class="pr__ghost" @click="manualOpen = !manualOpen">
-          {{ manualOpen ? '收起手动输入' : '没法扫码？手动输入' }}
+          {{ manualOpen ? t('pair.manual.hide') : t('pair.manual.show') }}
         </button>
         <div v-if="manualOpen" class="pr__manual">
           <textarea
             v-model="manual"
             class="nc-textarea"
             rows="3"
-            placeholder="把新设备上二维码下面那一整行链接粘贴到这里"
+            :placeholder="t('pair.manual.placeholder')"
           ></textarea>
-          <button class="pr__main" @click="submitManual">用这段内容配对</button>
+          <button class="pr__main" @click="submitManual">{{ t('pair.manual.submit') }}</button>
         </div>
 
-        <p class="pr__foot">这个码 3 分钟内有效，只用于这一次。只有你自己的设备才扫这个码。</p>
+        <p class="pr__foot">{{ t('pair.validity') }}</p>
       </template>
 
       <!-- ========== 阶段二：比对核验码（S-6.5-1 / S-6.5-2） ========== -->
       <template v-else-if="stage === 'confirm'">
-        <h2 class="pr__h2">核对这 6 位数字</h2>
-        <div class="pr__lead">新设备屏幕上也会显示同样一串。两边一模一样，才点下面的按钮。</div>
+        <h2 class="pr__h2">{{ t('pair.confirm.title') }}</h2>
+        <div class="pr__lead">{{ t('pair.confirm.lead') }}</div>
 
         <div class="pr__sas" :class="{ 'pr__sas--dead': expired }">
           <span class="pr__saspart">{{ sasParts[0] }}</span>
           <span class="pr__sasgap">·</span>
           <span class="pr__saspart">{{ sasParts[1] }}</span>
         </div>
-        <p v-if="busy && !sas" class="pr__tip nc-pair__spin">正在算核验码…</p>
-        <p v-else-if="expired" class="pr__tip nc-warn">这串核验码已经过期，请重新扫一次。</p>
-        <p v-else class="pr__tip">两台设备上必须是同一串。不一样就说明中间有人在冒充。</p>
+        <p v-if="busy && !sas" class="pr__tip nc-pair__spin">{{ t('handoff.computing') }}</p>
+        <p v-else-if="expired" class="pr__tip nc-warn">{{ t('pair.sas.expired') }}</p>
+        <p v-else class="pr__tip">{{ t('pair.sas.hint') }}</p>
 
         <div class="nc-cellgrp pr__cells">
           <div class="pr__cell">
-            <span class="pr__celllabel">身份指纹</span>
+            <span class="pr__celllabel">{{ t('identity.fingerprint') }}</span>
             <span class="pr__cellvalue">{{ fingerprint || '—' }}</span>
           </div>
           <div class="pr__cell">
-            <span class="pr__celllabel">还有效</span>
+            <span class="pr__celllabel">{{ t('pair.validFor') }}</span>
             <span class="pr__cellvalue" :class="{ 'nc-warn': expired }">{{ countdown }}</span>
           </div>
         </div>
 
         <label class="nc-check nc-check--strong">
-          <input type="checkbox" v-model="agreeSas" :disabled="expired" /> 两台设备上的 6 位数字一致
+          <input type="checkbox" v-model="agreeSas" :disabled="expired" /> {{ t('pair.check.sas') }}
         </label>
 
         <button class="pr__main" :disabled="!canApprove" @click="approve">
-          {{ busy ? '正在授权…' : expired ? '已过期，请重新扫码' : '一致，授权这台设备' }}
+          {{ busy ? t('handoff.authorizing') : expired ? t('handoff.expired') : t('pair.approve') }}
         </button>
-        <button class="pr__ghost" @click="reject">不一致，取消</button>
+        <button class="pr__ghost" @click="reject">{{ t('pair.reject') }}</button>
 
-        <p class="pr__foot">授权后，这台新设备能收发同一个号的消息，通讯录会同步过去，聊天记录不会。</p>
+        <p class="pr__foot">{{ t('pair.doneHint') }}</p>
       </template>
 
       <!-- ========== 完成 / 出错 ========== -->
@@ -328,11 +329,11 @@ onUnmounted(() => { stopCam(); stopTick() })
       <template v-else>
         <div class="pr__result">
           <div class="pr__ok nc-u-danger">×</div>
-          <div class="pr__resulttitle">没能完成配对</div>
+          <div class="pr__resulttitle">{{ t('pair.failed') }}</div>
           <p class="nc-hint nc-warn">{{ msg }}</p>
           <p v-if="detail" class="nc-hint">{{ detail }}</p>
-          <button class="pr__main" @click="reject">重新扫码</button>
-          <button class="pr__ghost" @click="back">返回</button>
+          <button class="pr__main" @click="reject">{{ t('pair.rescan') }}</button>
+          <button class="pr__ghost" @click="back">{{ t('common.back') }}</button>
         </div>
       </template>
     </div>

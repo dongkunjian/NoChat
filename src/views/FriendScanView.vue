@@ -9,8 +9,10 @@ import { useRouter } from 'vue-router'
 import { parseCard } from '../core/friend'
 import type { Profile } from '../core/types'
 import FriendScanResultView from './FriendScanResultView.vue'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
+const { t, locale } = useI18n()
 
 type ScanState = 'idle' | 'starting' | 'scanning' | 'denied' | 'unsupported'
 type ResultState = 'ok' | 'fail'
@@ -137,7 +139,7 @@ onUnmounted(stop)
         <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
         </button>
-        <span class="nc-header__title">扫一扫</span>
+        <span class="nc-header__title">{{ t('friend.scan.title') }}</span>
         <button class="nc-icon-btn" aria-label="按NC号加好友" @click="backToInput">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
         </button>
@@ -178,19 +180,19 @@ onUnmounted(stop)
           <div v-if="state !== 'denied' && state !== 'unsupported'" class="nc-scan__line"></div>
         </div>
 
-        <p class="nc-scan__tip">把朋友的身份二维码放进框里</p>
+        <p class="nc-scan__tip">{{ t('friend.scan.hint') }}</p>
 
-        <p v-if="state === 'denied'" class="nc-hint nc-warn nc-u-mx-4">没拿到相机权限。可以在系统里允许相机，或者用下面的「输入NC号」。</p>
-        <p v-else-if="state === 'unsupported'" class="nc-hint nc-warn nc-u-mx-4">这台设备/浏览器没法自动识别二维码，请改用「输入NC号」。</p>
+        <p v-if="state === 'denied'" class="nc-hint nc-warn nc-u-mx-4">{{ t('friend.scan.noCamera') }}</p>
+        <p v-else-if="state === 'unsupported'" class="nc-hint nc-warn nc-u-mx-4">{{ t('friend.scan.unsupported') }}</p>
 
         <div class="nc-scan__acts">
           <button class="nc-btn nc-btn--secondary nc-btn--block" :disabled="state === 'starting'" @click="start">
-            {{ state === 'scanning' ? '正在扫描…' : state === 'starting' ? '正在打开相机…' : '扫到好友码' }}
+            {{ state === 'scanning' ? t('friend.scan.scanning') : state === 'starting' ? t('identity.scan.openingCamera') : t('friend.scan.found') }}
           </button>
-          <button class="nc-btn nc-btn--secondary nc-btn--block" @click="manualFail">扫不到码</button>
+          <button class="nc-btn nc-btn--secondary nc-btn--block" @click="manualFail">{{ t('friend.scan.notFound') }}</button>
         </div>
 
-        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="backToInput">输入NC号加好友</button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="backToInput">{{ t('friend.scan.byNC') }}</button>
       </div>
     </template>
   </section>

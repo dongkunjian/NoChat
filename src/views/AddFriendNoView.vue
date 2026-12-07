@@ -7,9 +7,11 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import type { Profile } from '../core/types'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 type Step = 'input' | 'found' | 'compose' | 'sent'
 const step = ref<Step>('input')
@@ -47,18 +49,18 @@ const cleaned = computed(() => nc.value.trim().toUpperCase().replace(/[\s-]/g, '
 const wellFormed = computed(() => /^[A-Z0-9_]{3,20}$/.test(cleaned.value))
 const canSearch = computed(() => !!cleaned.value && !busy.value)
 
-const peerName = computed(() => peer.value?.displayName || '这位朋友')
+const peerName = computed(() => peer.value?.displayName || t('friendProfile.fallback'))
 const title = computed(() => {
-  if (step.value === 'input') return '添加好友'
-  if (step.value === 'found') return '查找结果'
+  if (step.value === 'input') return t('friend.add.title')
+  if (step.value === 'found') return t('friend.add.stepTitle')
   if (step.value === 'compose') return '发送好友申请'
-  return '好友申请'
+  return t('friend.add.pendingTitle')
 })
 
 async function search() {
-  if (!cleaned.value) { flash('请先输入对方的NC号'); return }
+  if (!cleaned.value) { flash(t('friend.nc.empty')); return }
   if (!wellFormed.value) {
-    error.value = 'NC号是 3–20 位字母、数字或下划线，请核对后再试。'
+    error.value = t('friend.nc.format')
     return
   }
   error.value = ''
@@ -67,14 +69,14 @@ async function search() {
     const r = await store.resolveNCNumber(cleaned.value)
     if (!r) {
       // 两种可能都给，别让用户猜
-      error.value = '没找到这个NC号。要么号码输错了，要么对方关闭了「可以被搜索」。'
+      error.value = t('friend.nc.notFound')
       return
     }
     peer.value = r.card
     peerNC.value = r.number
     step.value = 'found'
   } catch {
-    error.value = '网络没连上，稍后再试。'
+    error.value = t('friend.nc.netFail')
   } finally {
     busy.value = false
   }
@@ -99,7 +101,7 @@ async function send() {
     if (remark.value.trim()) remember(REMARK_KEY, peer.value.pubkey, remark.value.trim())
     step.value = 'sent'
   } catch {
-    error.value = '请求没发出去，请检查网络后再试。'
+    error.value = t('friend.nc.sendFail')
   } finally {
     busy.value = false
   }
@@ -135,16 +137,16 @@ function back() {
         autocapitalize="characters"
         autocomplete="off"
         spellcheck="false"
-        placeholder="请输入NC号"
+        :placeholder="t('friend.nc.placeholder')"
         maxlength="40"
         @keyup.enter="search"
       />
       <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" :disabled="!canSearch" @click="search">
-        {{ busy ? '正在查找…' : '查找' }}
+        {{ busy ? '正在查找…' : t('friend.nc.lookup') }}
       </button>
 
       <p v-if="error" class="nc-hint nc-warn nc-u-mt-3">{{ error }}</p>
-      <p v-else class="nc-hint nc-u-mt-3">NC号是对方在「我」页看到的号码，像手机号一样，输入就能找到他。</p>
+      <p v-else class="nc-hint nc-u-mt-3">{{ t('friend.nc.explain') }}</p>
     </div>
 
     <!-- ② 查找结果：画布 #friend-search 的 .cellgrp > .cell（头像 + 名字 + NC号 + 「添加」） -->
@@ -157,12 +159,12 @@ function back() {
           </span>
           <span class="nc-cell__label nc-addno__peer">
             {{ peerName }}
-            <span class="nc-addno__peer-nc">NC号：{{ peerNC }}</span>
+            <span class="nc-addno__peer-nc">{{ t('friendProfile.ncLabel') }}{{ peerNC }}</span>
           </span>
-          <button class="nc-btn nc-btn--secondary nc-btn--sm nc-addno__add" @click="step = 'compose'">添加</button>
+          <button class="nc-btn nc-btn--secondary nc-btn--sm nc-addno__add" @click="step = 'compose'">{{ t('friend.add.cta') }}</button>
         </div>
       </div>
-      <p class="nc-hint">找到朋友就点「添加」，下一屏可以写一句留言。</p>
+      <p class="nc-hint">{{ t('friend.nc.addHint') }}</p>
     </div>
 
     <!-- ③ 发送申请：画布 #friend-add 的 .profile-hero + .cellgrp + .btn-solid -->
@@ -174,28 +176,28 @@ function back() {
         </span>
         <div class="nc-profile-hero__meta">
           <div class="nc-profile-hero__name">{{ peerName }}</div>
-          <div class="nc-profile-hero__id">NC号：{{ peerNC }}</div>
+          <div class="nc-profile-hero__id">{{ t('friendProfile.ncLabel') }}{{ peerNC }}</div>
         </div>
       </div>
 
       <!-- 画布 .cellgrp：两行「备注名（可选）」「留言」，右对齐占位文字 -->
       <div class="nc-cellgrp">
         <div class="nc-cell">
-          <span class="nc-cell__label">备注名（可选）</span>
+          <span class="nc-cell__label">{{ t('friend.add.remark') }}</span>
           <input v-model="remark" class="nc-cell__input" placeholder="给朋友起个备注" maxlength="20" />
         </div>
         <div class="nc-cell">
-          <span class="nc-cell__label">留言</span>
+          <span class="nc-cell__label">{{ t('friend.add.message') }}</span>
           <input v-model="greeting" class="nc-cell__input" placeholder="你好，我是…" maxlength="50" @keyup.enter="send" />
         </div>
       </div>
-      <p class="nc-hint nc-u-mb-3">备注只存这台设备，不会发给对方。</p>
+      <p class="nc-hint nc-u-mb-3">备注只存{{ t('grant.thisDevice') }}，不会发给对方。</p>
 
       <p v-if="error" class="nc-hint nc-warn nc-u-mb-3">{{ error }}</p>
       <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" :disabled="busy" @click="send">
-        {{ busy ? '正在发送…' : '发送申请' }}
+        {{ busy ? t('friend.wait.busy') : t('friend.add.send') }}
       </button>
-      <p class="nc-hint">对方通过之后，你们才会出现在彼此的通讯录里。</p>
+      <p class="nc-hint">{{ t('friend.wait.boundary') }}</p>
     </div>
 
     <!-- ④ 申请已发出：画布 #friend-pending 的 .result-big -->
@@ -205,10 +207,10 @@ function back() {
           <circle cx="12" cy="12" r="9" />
           <path d="M12 7v5l3 2" />
         </svg>
-        <div class="nc-result__title">申请已发出</div>
-        <div class="nc-result__sub">等对方同意后，会出现在你的通讯录里。<br />慢一点没关系。</div>
+        <div class="nc-result__title">{{ t('friend.wait.title') }}</div>
+        <div class="nc-result__sub">{{ t('friend.wait.desc') }}<br />{{ t('friend.wait.soft') }}</div>
       </div>
-      <button class="nc-btn nc-btn--secondary nc-btn--block nc-btn--lg" @click="router.push('/messages')">返回消息</button>
+      <button class="nc-btn nc-btn--secondary nc-btn--block nc-btn--lg" @click="router.push('/messages')">{{ t('friend.wait.back') }}</button>
     </div>
 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>

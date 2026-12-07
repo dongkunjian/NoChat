@@ -6,10 +6,12 @@
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
@@ -35,14 +37,14 @@ const roles = computed(() => {
 function nameOf(pub: string): string {
   if (pub === store.myPub) return '我'
   const c = store.contactList.find(x => x.pubkey === pub)
-  return c?.remark || c?.profile?.displayName || '未命名好友'
+  return c?.remark || c?.profile?.displayName || t('common.unnamedFriend')
 }
 function avatarOf(pub: string): string {
   return store.contactList.find(x => x.pubkey === pub)?.profile?.avatar || ''
 }
 function roleOf(pub: string): string {
-  if (pub === roles.value.owner) return '群主'
-  if (roles.value.admins.includes(pub)) return '管理员'
+  if (pub === roles.value.owner) return t('group.role.owner')
+  if (roles.value.admins.includes(pub)) return t('group.role.admin')
   return ''
 }
 // 与群聊页 canKick 同口径：自己邀请进来的人才能移出，群主/管理员不动
@@ -66,7 +68,7 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">群成员管理</span>
+      <span class="nc-header__title">{{ t('group.members.manage') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
@@ -78,18 +80,18 @@ onMounted(async () => {
             <template v-else>{{ nameOf(m.pubkey).slice(0, 1) }}</template>
           </span>
           <span class="nc-cell__label g-row__name">{{ nameOf(m.pubkey) }}</span>
-          <button v-if="canKick(m.pubkey)" class="g-row__act" @click="store.kick(gid, m.pubkey)">移除</button>
+          <button v-if="canKick(m.pubkey)" class="g-row__act" @click="store.kick(gid, m.pubkey)">{{ t('group.members.remove') }}</button>
           <span v-else-if="roleOf(m.pubkey)" class="g-row__role">{{ roleOf(m.pubkey) }}</span>
         </div>
       </div>
 
       <div v-else class="nc-empty nc-empty--guide">
-        <div class="nc-empty__title">还没有群成员</div>
-        <p class="nc-empty__desc">先去「邀请朋友进群」把好友拉进来，这里就会出现成员列表。</p>
-        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push(`/group/${gid}/invite`)">邀请朋友进群</button>
+        <div class="nc-empty__title">{{ t('group.members.empty') }}</div>
+        <p class="nc-empty__desc">{{ t('group.members.emptyDesc') }}</p>
+        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push(`/group/${gid}/invite`)">{{ t('group.invite') }}</button>
       </div>
 
-      <p class="nc-hint g-hint">群主与管理员不能被移除；只有你邀请进群的人可以由你移出。</p>
+      <p class="nc-hint g-hint">{{ t('group.members.hint') }}</p>
     </div>
   </section>
 </template>

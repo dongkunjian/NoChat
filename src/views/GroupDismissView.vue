@@ -6,14 +6,16 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
-const groupName = computed(() => group.value?.name || '群聊')
+const groupName = computed(() => group.value?.name || t('group.defaultName'))
 const memberCount = computed(() => group.value?.members.length || 0)
 
 const busy = ref(false)
@@ -29,7 +31,7 @@ async function dismiss() {
     await store.leaveGroup(gid.value)
     router.replace('/messages')
   } catch {
-    error.value = '没解散成功，请检查网络后再试。'
+    error.value = t('group.dismiss.fail')
   } finally {
     busy.value = false
   }
@@ -46,7 +48,7 @@ onMounted(async () => {
       <button class="nc-icon-btn" aria-label="返回" @click="cancel">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">群管理</span>
+      <span class="nc-header__title">{{ t('group.manage.title') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
@@ -54,12 +56,12 @@ onMounted(async () => {
     <div class="nc-page__body nc-page__scroll g-body">
       <div class="nc-cellgrp">
         <div class="nc-cell">
-          <span class="nc-cell__label">群名称</span>
+          <span class="nc-cell__label">{{ t('group.name.short') }}</span>
           <span class="nc-cell__value">{{ groupName }}</span>
         </div>
         <div class="nc-cell">
-          <span class="nc-cell__label">群成员</span>
-          <span class="nc-cell__value">{{ memberCount }} 人</span>
+          <span class="nc-cell__label">{{ t('group.members') }}</span>
+          <span class="nc-cell__value">{{ t('group.dismiss.memberCount', { count: memberCount }) }}</span>
         </div>
       </div>
       <p v-if="error" class="nc-hint g-error">{{ error }}</p>
@@ -68,12 +70,12 @@ onMounted(async () => {
     <div class="nc-overlay nc-overlay--center" @click.self="cancel">
       <div class="g-confirm">
         <div class="g-confirm__body">
-          <b>解散群聊？</b>
-          解散后 {{ memberCount }} 位成员都会被移出，聊天记录与群文件不可恢复。
+          <b>{{ t('group.dismiss.confirmTitle') }}</b>
+          {{ t('group.dismiss.confirmDesc', { count: memberCount }) }}
         </div>
         <div class="g-confirm__btns">
-          <button @click="cancel">取消</button>
-          <button class="g-confirm__danger" :disabled="busy" @click="dismiss">解散</button>
+          <button @click="cancel">{{ t('common.cancel') }}</button>
+          <button class="g-confirm__danger" :disabled="busy" @click="dismiss">{{ t('group.dismiss.confirm') }}</button>
         </div>
       </div>
     </div>
