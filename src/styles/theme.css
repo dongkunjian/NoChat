@@ -1588,3 +1588,61 @@ svg { display: block; flex: none; }
   background: var(--ember-soft); border-bottom-color: var(--border);
   color: var(--ember-ink);
 }
+
+/* ===== 聊天内容翻译（1:1 复刻微信「翻译消息」，09 规格） ===== */
+/* 译文块：气泡内原文下方细线分隔 + 译文 + 原文/译文切换 */
+.nc-bubble__trans { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(0, 0, 0, .12); }
+[data-theme="dark"] .nc-bubble__trans { border-top-color: rgba(255, 255, 255, .16); }
+.nc-bubble__trans-text { font-size: var(--font-sm); color: var(--text-secondary); line-height: 1.5; }
+.nc-msg--self .nc-bubble__trans-text { color: #1f3d17; }
+[data-theme="dark"] .nc-msg--self .nc-bubble__trans-text { color: #e6f4ec; }
+.nc-bubble__trans-toggle { display: flex; gap: 14px; margin-top: 4px; }
+.nc-bubble__trans-toggle button, .nc-bubble__show-trans {
+  border: none; background: none; padding: 0; font-size: 11px; color: var(--text-tertiary);
+  cursor: pointer; line-height: 1.5;
+}
+.nc-bubble__trans-toggle button.is-on { color: var(--primary-deep); font-weight: 600; }
+[data-theme="dark"] .nc-bubble__trans-toggle button.is-on { color: #9dbdff; }
+.nc-bubble__show-trans { margin-top: 5px; color: var(--primary-deep); }
+[data-theme="dark"] .nc-bubble__show-trans { color: #9dbdff; }
+
+/* 长按/右键消息菜单（微信式黑底） */
+.nc-trans-menu-overlay { position: fixed; inset: 0; z-index: 80; }
+.nc-trans-menu {
+  position: fixed; transform: translate(-50%, -100%); background: #3a3a3a; color: #fff;
+  border-radius: 6px; padding: 4px 0; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); min-width: 92px;
+}
+.nc-trans-menu button {
+  display: block; width: 100%; border: none; background: none; color: #fff;
+  font-size: 13px; padding: 8px 18px; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.nc-trans-menu button:hover { background: #555; }
+.nc-trans-menu__hi { color: #9dbdff !important; }
+
+/* 右上角「…」消息翻译设置面板 */
+.nc-trans-panel {
+  position: absolute; top: 54px; right: 10px; z-index: 70; width: 226px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow-card); padding: 4px 0 8px;
+}
+.nc-trans-panel__row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; font-size: var(--font-md); color: var(--text);
+}
+.nc-trans-panel__note { font-size: 11px; color: var(--text-tertiary); padding: 0 14px 10px; line-height: 1.5; }
+.nc-trans-panel__label { font-size: 11px; color: var(--text-tertiary); padding: 6px 14px 4px; border-top: 1px solid var(--row-line); }
+.nc-trans-panel__langs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 14px 8px; }
+.nc-trans-lang {
+  border: 1px solid var(--border); background: var(--surface-tint); color: var(--text-secondary);
+  font-size: 11px; padding: 4px 8px; border-radius: 12px; cursor: pointer;
+}
+.nc-trans-lang--on { background: var(--primary-soft); border-color: var(--brand-line); color: var(--primary-deep); font-weight: 600; }
+.nc-trans-panel__close {
+  display: block; margin: 2px 14px 0 auto; border: none; background: none;
+  color: var(--text-tertiary); font-size: 12px; cursor: pointer;
+}
+/* 微信式绿色开关 */
+.nc-sw { width: 42px; height: 24px; border-radius: 12px; background: #c8c8c8; position: relative; border: none; cursor: pointer; flex: 0 0 42px; transition: background .18s; }
+.nc-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: left .18s; }
+.nc-sw--on { background: #07c160; }
+.nc-sw--on::after { left: 20px; }

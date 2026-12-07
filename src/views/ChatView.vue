@@ -5,8 +5,106 @@ import { useAppStore } from '../stores/app'
 import { compressImage } from '../core/image'
 import { getProfile } from '../core/db'
 import type { Message } from '../core/types'
+import {
+  translateText, makeTranslationRecord, checkNeverTranslate,
+  SUPPORTED_LANGUAGES, DEFAULT_TARGET_LANG, CLOUD_CONSENT_KEY, cloudConsentPrompt,
+  type Lang, type TranslationRecord,
+} from '../core/translate'
 
 const store = useAppStore()
+
+// ===== 聊天内容翻译（1:1 复刻微信「翻译消息」，基于 09 规格核心层） =====
+// 译文只增不改：独立派生记录，不写回 store.messages、不进协议/中继。
+type TransView = 'translated' | 'original'
+const transRecords = ref<Map<string, TranslationRecord>>(new Map())
+const transViews = ref<Map<string, TransView>>(new Map())
+const transBusy = ref<Set<string>>(new Set())
+const transMenu = ref<{ id: string; x: number; y: number } | null>(null)
+const autoTranslate = ref(false)
+const targetLang = ref<Lang>(DEFAULT_TARGET_LANG)
+const showTransSettings = ref(false)
+
+function loadTransPrefs() {
+  try {
+    autoTranslate.value = localStorage.getItem('trans-auto') === '1'
+    const l = localStorage.getItem('trans-lang') as Lang | null
+    if (l && SUPPORTED_LANGUAGES.includes(l)) targetLang.value = l
+  } catch { /* 存储不可用时用默认值 */ }
+}
+function saveTransPrefs() {
+  try {
+    localStorage.setItem('trans-auto', autoTranslate.value ? '1' : '0')
+    localStorage.setItem('trans-lang', targetLang.value)
+  } catch { /* 忽略 */ }
+}
+
+/** 翻译一条消息（微信：长按→翻译）。永不翻译命中只提示，不产出译文。 */
+async function doTranslate(m: Message) {
+  transMenu.value = null
+  if (m.type !== 'text' || !m.plaintext) return
+  if (checkNeverTranslate(m.plaintext)) { flash('身份码 / NC号 / 系统通知不参与翻译'); return }
+  if (transBusy.value.has(m.id)) return
+  transBusy.value.add(m.id)
+  try {
+    const allowCloud = localStorage.getItem(CLOUD_CONSENT_KEY) === '1'
+    const res = await translateText(m.plaintext, targetLang.value, { allowCloud })
+    if (!res.translated) { flash('这条消息无法翻译'); return }
+    transRecords.value.set(m.id, makeTranslationRecord(m.id, res, targetLang.value, res.detectedFrom))
+    transViews.value.set(m.id, 'translated')
+    flash(res.engine === 'cloud' ? '已翻译（云端）' : '已翻译（本地）')
+  } catch { flash('翻译失败，请重试') }
+  finally { transBusy.value.delete(m.id) }
+}
+
+/** 单条消息切回原文 / 译文。 */
+function toggleTransView(m: Message) {
+  const cur = transViews.value.get(m.id) || 'original'
+  transViews.value.set(m.id, cur === 'translated' ? 'original' : 'translated')
+}
+
+/** 长按/右键消息菜单（微信式）。触摸长按 500ms 触发。 */
+let pressTimer: number | undefined
+function onTouchStart(m: Message, e: TouchEvent) {
+  const t = e.touches[0]
+  pressTimer = window.setTimeout(() => {
+    transMenu.value = { id: m.id, x: t.clientX, y: t.clientY }
+  }, 500)
+}
+function onTouchEnd() { if (pressTimer) { clearTimeout(pressTimer); pressTimer = undefined } }
+function onContextMenu(m: Message, e: MouseEvent) {
+  e.preventDefault()
+  transMenu.value = { id: m.id, x: e.clientX, y: e.clientY }
+}
+function closeTransMenu() { transMenu.value = null }
+function findMessageAndTranslate(msgId: string) {
+  closeTransMenu()
+  const m = store.messages.find(x => x.id === msgId)
+  if (m) void doTranslate(m)
+}
+async function copyMessage(msgId: string) {
+  const m = store.messages.find(x => x.id === msgId)
+  if (!m?.plaintext) return
+  try {
+    await navigator.clipboard.writeText(m.plaintext)
+    flash('已复制')
+  } catch { flash('复制失败') }
+}
+
+/** 开启自动翻译：云端未同意时若用户开启，先做「数据出境」知情确认。 */
+function toggleAutoTranslate() {
+  if (!autoTranslate.value) {
+    const consented = localStorage.getItem(CLOUD_CONSENT_KEY) === '1'
+    if (!consented && !window.confirm(cloudConsentPrompt())) return
+  }
+  autoTranslate.value = !autoTranslate.value
+  saveTransPrefs()
+  if (autoTranslate.value) {
+    for (const m of store.messages) {
+      if (m.type === 'text' && m.from !== store.myPub && !transRecords.value.has(m.id)) void doTranslate(m)
+    }
+  }
+}
+function changeTargetLang(l: Lang) { targetLang.value = l; saveTransPrefs() }
 const route = useRoute()
 const router = useRouter()
 const id = computed(() => String(route.params.id || ''))
@@ -209,6 +307,7 @@ watch(() => store.messages.length, scrollBottom)
 watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
 
 onMounted(async () => {
+  loadTransPrefs()
   store.onDirectState((s) => { directState.value = s })
   if (isSelf.value) void store.refresh()
   try {
@@ -236,7 +335,25 @@ onUnmounted(() => {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg>
         直连传文件
       </button>
+      <button class="nc-icon-btn" aria-label="聊天设置" @click="showTransSettings = !showTransSettings">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
+      </button>
     </header>
+
+    <!-- 右上角「…」面板：消息翻译开关 + 目标语言（微信式） -->
+    <div v-if="showTransSettings" class="nc-trans-panel" @click.self="showTransSettings = false">
+      <div class="nc-trans-panel__row">
+        <span>消息翻译</span>
+        <button class="nc-sw" :class="{ 'nc-sw--on': autoTranslate }" role="switch" :aria-checked="autoTranslate" @click="toggleAutoTranslate"></button>
+      </div>
+      <div class="nc-trans-panel__note">开启后自动翻译外语消息 · 默认本地处理，不上传正文</div>
+      <div class="nc-trans-panel__label">翻译目标语言</div>
+      <div class="nc-trans-panel__langs">
+        <button v-for="l in SUPPORTED_LANGUAGES" :key="l" class="nc-trans-lang"
+          :class="{ 'nc-trans-lang--on': targetLang === l }" @click="changeTargetLang(l)">{{ l }}</button>
+      </div>
+      <button class="nc-trans-panel__close" @click="showTransSettings = false">关闭</button>
+    </div>
 
     <div ref="listEl" class="nc-chat__messages">
       <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>
@@ -259,7 +376,9 @@ onUnmounted(() => {
         </button>
         <button v-if="!isSelf" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/add-friend')">去加好友</button>
       </div>
-      <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
+      <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }"
+        @contextmenu="onContextMenu(m, $event)" @touchstart.passive="onTouchStart(m, $event)"
+        @touchend.passive="onTouchEnd" @touchcancel.passive="onTouchEnd">
         <span class="nc-avatar nc-avatar--sm">
           <img v-if="m.from === store.myPub && myProfileData?.avatar" :src="myProfileData.avatar" alt="" />
           <img v-else-if="m.from !== store.myPub && peer?.profile?.avatar" :src="peer.profile.avatar" alt="" />
@@ -268,8 +387,20 @@ onUnmounted(() => {
         <div class="nc-msg__body">
           <!-- 画布 .mname：只有对方的消息显示名字；自己的气泡不挂名字（时间在顶部 chat-time） -->
           <div v-if="m.from !== store.myPub" class="nc-msg__sender">{{ title }}</div>
-          <!-- text -->
-          <div v-if="m.type === 'text'" class="nc-bubble">{{ m.plaintext }}</div>
+          <!-- text（长按可翻译，1:1 微信：气泡内译文细线分隔 + 原文/译文切换） -->
+          <div v-if="m.type === 'text'" class="nc-bubble">
+            <div>{{ m.plaintext }}</div>
+            <template v-if="transRecords.has(m.id) && transViews.get(m.id) !== 'original'">
+              <div class="nc-bubble__trans">
+                <div class="nc-bubble__trans-text">{{ transRecords.get(m.id)!.text }}</div>
+                <div class="nc-bubble__trans-toggle">
+                  <button class="is-on">译文</button>
+                  <button @click.stop="transViews.set(m.id, 'original')">原文</button>
+                </div>
+              </div>
+            </template>
+            <button v-else-if="transRecords.has(m.id)" class="nc-bubble__show-trans" @click.stop="transViews.set(m.id, 'translated')">查看译文</button>
+          </div>
           <!-- emoji -->
           <div v-else-if="m.type === 'emoji'" class="nc-bubble nc-bubble--emoji">{{ m.plaintext }}</div>
           <!-- image -->
@@ -357,6 +488,14 @@ onUnmounted(() => {
           <p class="nc-hint nc-u-hint-flush nc-u-mt-3">状态：{{ directStateLabel }}</p>
         </template>
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="directOpen = false">关闭</button>
+      </div>
+    </div>
+
+    <!-- 长按/右键消息菜单（微信式：复制 / 翻译） -->
+    <div v-if="transMenu" class="nc-trans-menu-overlay" @click="closeTransMenu" @contextmenu.prevent="closeTransMenu">
+      <div class="nc-trans-menu" :style="{ left: transMenu.x + 'px', top: transMenu.y + 'px' }" @click.stop>
+        <button @click="copyMessage(transMenu.id); closeTransMenu()">复制</button>
+        <button class="nc-trans-menu__hi" @click="findMessageAndTranslate(transMenu!.id)">翻译</button>
       </div>
     </div>
 
