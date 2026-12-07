@@ -5,25 +5,55 @@ import { getIdentity, getContact, putContact, listContacts, getGroup, putGroup, 
 import { encryptFor, decryptFrom, encryptSym, decryptSym, makeGroupKey, sign, verify } from './crypto'
 import { buildSignedEvent, bodyToJson, jsonToBody, profileCanonical, type MessageBody } from './events'
 import { EVENT_KIND, type Message, type WireEvent, type Member, type Group } from './types'
-import { relay } from './relay'
+import { relay, ackToMessageStatus, type AckResult } from './relay'
 import { publishSelfSync, receiveSelfSync, syncGroupPut, syncGroupDel } from './sync'
 
-// 发送失败自动重试：1s/2s/4s 退避，最多 3 次；期间状态 retrying。
+// 发送失败自动重试：1s/2s/4s 退避，最多 3 次；期间状态 retrying / sending。
 // 关键：不阻塞发送方 UI——消息先落本地（status=sending），立即返回；
-// 后台重试成功后把状态改成 sent。中继短暂抖动时能自愈，用户不卡住。
+// 后台等中继 OK 回执：delivered→sent、failed→重发/失败、unconfirmed→保持 sending，
+// 绝不把「写进 socket」当成「已发送」（03 §2.6.1 C-10）。
 const RETRY_DELAYS = [1000, 2000, 4000]
+/** OK 回执等待窗口与首轮重试间隔对齐：宁可多问一次，也不谎报成功。 */
+const ACK_WAIT_MS = RETRY_DELAYS[0]
+
+async function publishForAck(ev: WireEvent): Promise<AckResult> {
+  const ack = await relay.publishWithAck(ev, ACK_WAIT_MS)
+  // 兼容只实现 publish 的适配层/测试桩（无 sockets → publishWithAck 立即 no relay online）：
+  // 若传统 publish 确实收下事件，也只按「未确认」处理，绝不写 sent。
+  if (ack.status === 'failed' && ack.message === 'no relay online' && relay.publish(ev)) {
+    return { id: ev.id, status: 'unconfirmed', message: 'published without OK' }
+  }
+  return ack
+}
+
 async function publishWithRetry(ev: WireEvent, msg: Message): Promise<void> {
-  if (relay.publish(ev)) { msg.status = 'sent'; await putMessage(msg); return }
-  msg.status = 'retrying'; await putMessage(msg)
+  let ack = await publishForAck(ev)
+  if (ack.status === 'delivered') {
+    msg.status = ackToMessageStatus(ack) // sent：中继明确回了 OK true
+    await putMessage(msg)
+    return
+  }
+  // 未确认保持 sending（UI 显示「发送中…」）；明确拒收进入 retrying。
+  msg.status = ack.status === 'unconfirmed' ? ackToMessageStatus(ack) : 'retrying'
+  await putMessage(msg)
   // 后台重试，不 await 完整个序列
   void (async () => {
     for (const delay of RETRY_DELAYS) {
       await new Promise(r => setTimeout(r, delay))
-      if (relay.publish(ev)) {
-        msg.status = 'sent'; await putMessage(msg); return
+      ack = await publishForAck(ev)
+      if (ack.status === 'delivered') {
+        msg.status = ackToMessageStatus(ack)
+        await putMessage(msg)
+        return
       }
+      msg.status = ack.status === 'unconfirmed' ? ackToMessageStatus(ack) : 'retrying'
+      await putMessage(msg)
     }
-    msg.status = 'failed'; await putMessage(msg)
+    // 三轮都没有 OK：只有明确被拒才标 failed；未确认保守留 sending，绝不谎报。
+    if (msg.status === 'retrying') {
+      msg.status = 'failed'
+      await putMessage(msg)
+    }
   })()
 }
 
