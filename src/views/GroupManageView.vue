@@ -3,9 +3,10 @@
 // 画布口径：navbar「群管理」+ 右侧三点；第一组四格：群公告 编辑 › / 群名称 › /
 // 邀请朋友进群（需群主确认）› / 群成员管理 ›；第二组：转让群主 › / 解散群聊（红）。
 // 只有群主能进来；非群主不显示入口（不是置灰）。
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { getGroupRoles, type GroupRoles } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,29 +16,21 @@ const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
 const groupName = computed(() => group.value?.name || '群聊')
 
-// 群主口径与群聊信息页一致：默认首位成员，转让后在 ROLES_KEY 留覆盖值。
-const ROLES_KEY = 'nochat-group-roles'
-
-function readJson<T>(key: string): Record<string, T> {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) as Record<string, T> : {}
-  } catch { return {} }
+// 群主 / 管理员判定统一从 core 读（IndexedDB 的群角色字段 + GROUP_META 同步）。
+// 老群由 core 按规格迁移：群主 = 首位成员，管理员 = 空。
+const roles = ref<GroupRoles | null>(null)
+async function loadRoles() {
+  roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null
 }
-
-const owner = computed(() => {
-  const saved = readJson<{ owner?: string }>(ROLES_KEY)[gid.value]
-  const list = group.value?.members || []
-  if (saved?.owner && list.some(m => m.pubkey === saved.owner)) return saved.owner
-  return list[0]?.pubkey || ''
-})
-const isOwner = computed(() => !!owner.value && owner.value === store.myPub)
+const isOwner = computed(() => !!roles.value?.isOwner)
+watch(gid, () => { void loadRoles() })
 
 function back() { router.push(`/group/${gid.value}/info`) }
 function go(path: string) { router.push(`/group/${gid.value}/${path}`) }
 
 onMounted(async () => {
   await store.refresh()
+  await loadRoles()
 })
 </script>
 

@@ -3,9 +3,10 @@
 // 画布口径：navbar「转让群主」；单选列表（头像 32 + 名字 + 右侧「管理员」灰字）；
 // 底部整宽红色「确认转让」。必须二次确认，写明「转让后你变为普通成员，操作不可撤销」。
 // 候选人里不含自己（不可转让给自己）。
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { getGroupRoles, transferOwner, type GroupRoles } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,24 +15,18 @@ const store = useAppStore()
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
 
-const ROLES_KEY = 'nochat-group-roles'
-function readJson<T>(key: string): Record<string, T> {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) as Record<string, T> : {}
-  } catch { return {} }
+// 群主 / 管理员判定从 core 读（IndexedDB 群角色 + GROUP_META）；不再读本机角色表。
+const roles = ref<GroupRoles | null>(null)
+async function loadRoles() {
+  roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null
 }
+watch(gid, () => { void loadRoles() })
 
-const roles = computed(() => {
-  const list = group.value?.members || []
-  const saved = readJson<{ owner?: string }>(ROLES_KEY)[gid.value]
-  const owner = saved?.owner && list.some(m => m.pubkey === saved.owner) ? saved.owner : (list[0]?.pubkey || '')
-  const admins = list.filter(m => m.pubkey !== owner).slice(0, 2).map(m => m.pubkey)
-  return { owner, admins }
+// 不可转让给自己：候选里剔掉当前群主（老群群主由 core 兜底为首位成员）。
+const candidates = computed(() => {
+  const owner = roles.value?.owner || (group.value?.members || [])[0]?.pubkey || ''
+  return (group.value?.members || []).filter(m => m.pubkey !== owner)
 })
-
-// 不可转让给自己：候选里剔掉当前群主
-const candidates = computed(() => (group.value?.members || []).filter(m => m.pubkey !== roles.value.owner))
 
 const picked = ref('')
 const confirmOpen = ref(false)
@@ -47,7 +42,7 @@ function avatarOf(pub: string): string {
   return store.contactList.find(x => x.pubkey === pub)?.profile?.avatar || ''
 }
 function roleOf(pub: string): string {
-  return roles.value.admins.includes(pub) ? '管理员' : ''
+  return roles.value?.admins.includes(pub) ? '管理员' : ''
 }
 
 const pickedName = computed(() => (picked.value ? nameOf(picked.value) : ''))
@@ -64,12 +59,13 @@ async function commit() {
   if (!picked.value) return
   busy.value = true
   try {
-    // core 还没有角色字段：把新群主写进本机角色表，群聊信息/群管理/群公告都读同一份
-    const map = readJson<Record<string, unknown>>(ROLES_KEY)
-    map[gid.value] = { ...(map[gid.value] as object || {}), owner: picked.value }
-    localStorage.setItem(ROLES_KEY, JSON.stringify(map))
+    // core 写 IndexedDB 群角色 + 发布 GROUP_META(1043)；退群/转让绝不删聊天记录
+    const result = await transferOwner(gid.value, picked.value)
+    await store.refresh()
+    await loadRoles()
+    if (!result.published) error.value = '已在本机保存，但转话站没连上，其他成员暂时看不到。'
     confirmOpen.value = false
-    back()
+    if (result.published) back()
   } catch {
     error.value = '转让没成功，请稍后再试。'
     confirmOpen.value = false
@@ -80,6 +76,7 @@ async function commit() {
 
 onMounted(async () => {
   await store.refresh()
+  await loadRoles()
 })
 </script>
 
