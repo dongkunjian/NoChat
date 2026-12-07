@@ -21,10 +21,10 @@ describe('文件传输助手加密', () => {
     await expect(decryptFrom(other.xSeedHex, cipher)).rejects.toThrow()
   })
 
-  it('同一恢复码恢复出的设备能解开（跨设备同步）', async () => {
+  it('同一身份码恢复出的设备能解开（跨设备同步）', async () => {
     const seed = randomSeed()
     const phone = await deriveIdentity(seed)
-    const pc = await deriveIdentity(seed) // 同恢复码 = 同身份
+    const pc = await deriveIdentity(seed) // 同身份码 = 同身份
     const cipher = await encryptFor(phone.xPubHex, '跨设备同步的文字')
     expect(await decryptFrom(pc.xSeedHex, cipher)).toBe('跨设备同步的文字')
   })

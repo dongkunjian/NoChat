@@ -1,6 +1,6 @@
 // 刷脸/指纹解锁（本机门禁，不是身份来源）。
 // 重要口径：脸/指纹只负责「打开这台设备上的 NoChat」，不参与身份生成。
-// 身份仍然来自当初的恢复码或跨设备配对——所以换设备/丢设备时，靠的是另一台设备扫码授权，
+// 身份仍然来自当初的身份码或跨设备配对——所以换设备/丢设备时，靠的是另一台设备扫码授权，
 // 而不是靠脸算出一个号（脸是公开的，拿脸算号等于把钥匙挂门口，绝不能做）。
 // 这里用平台验证器（Face ID / Windows Hello 人脸 / 指纹），userVerification:'required' 要求活体，
 // 照片、视频、面具都过不了。
@@ -26,7 +26,7 @@ function rpId(): string { return location.hostname }
 
 // 开启刷脸：在本机注册一个平台凭证，只把凭证 ID 存在本地（不含任何身份信息）。
 export async function enableBiometric(): Promise<boolean> {
-  if (!(await biometricAvailable())) throw new Error('这台设备不支持刷脸，用恢复码或另一台设备配对')
+  if (!(await biometricAvailable())) throw new Error('这台设备不支持刷脸，用身份码或另一台设备配对')
   const challenge = crypto.getRandomValues(new Uint8Array(32))
   const userId = crypto.getRandomValues(new Uint8Array(16))
   const pub: PublicKeyCredentialCreationOptions = {

@@ -4,7 +4,7 @@ import { createClaim } from '../core/handoff'
 import { checkUpdate, VERSION } from '../core/update'
 
 // 抗封核心：链接跟随当前站点，而不是写死某个中心。
-// 主路径已从「配对链接（明文恢复码进 URL）」改为「添加设备二维码（一次性 session，不含身份）」，
+// 主路径已从「配对链接（明文身份码进 URL）」改为「添加设备二维码（一次性 session，不含身份）」，
 // 但「跟随当前镜像」的铁律不变：add-device 码也要指向正在用的那个地址。
 describe('抗封分发 · 链接跟随当前镜像', () => {
   it('inviteUrl 指向传入的镜像 base，而不是硬编码 GitHub', () => {

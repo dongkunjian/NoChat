@@ -1,4 +1,4 @@
-// 身份服务：首次生成、恢复码恢复、名片签名与发布。
+// 身份服务：首次生成、身份码恢复、名片签名与发布。
 import { randomSeed, bytesToPhrase, phraseToBytes } from './mnemonic'
 import { deriveIdentity, sign, verify, type IdentityKeys } from './crypto'
 import { getIdentity, saveIdentity, putProfile, type StoredIdentity } from './db'

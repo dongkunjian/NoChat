@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
@@ -26,7 +26,7 @@ const confirmed = ref(false)
 const showPhrase = ref(false)
 const copied = ref(false)
 const error = ref('')
-// 恢复码页的教程默认折叠：12 词教程不再整屏铺开（方案 §1.2 A2）
+// 身份码页的教程默认折叠：12 词教程不再整屏铺开（方案 §1.2 A2）
 const tutorialOpen = ref(false)
 
 // 本机开了刷脸时的冷启动门禁；授权回来后直接放行，不再重复问脸
@@ -90,7 +90,7 @@ const tutorial = [
   { title: '它是什么', body: '这 12 个词就是你的 NoChat 身份。换设备、重装应用，全靠它把你带回来。' },
   { title: '怎么抄、怎么存', body: '抄在纸上，或拍下来离线存在本机相册。别只靠脑子记，也别复制完就关掉页面。' },
   { title: '丢了会怎样', body: '这个身份的通讯录将永久消失，身份也无法找回，没有人能帮你——包括我们。' },
-  { title: '换手机怎么用', body: '在新设备上点「我已经有身份，添加这台设备」→ 扫老设备出的码；老设备不在手边就点「输入恢复码」，输入这 12 个词。身份和通讯录自动带回；聊天记录不带回。' },
+  { title: '换手机怎么用', body: '在新设备上点「我已经有身份，添加这台设备」→ 扫老设备出的码；老设备不在手边就点「输入身份码」，输入这 12 个词。身份和通讯录自动带回；聊天记录不带回。' },
   { title: '三不要', body: '不要发给任何人；不要发到任何群聊；不要截图存网盘。' }
 ]
 
@@ -125,7 +125,7 @@ const showGrant = computed(() => route.path.startsWith('/add-device') && !!route
 // 锁屏路由必须能在没有身份的冷启动下直接渲染，否则守卫跳过来会撞成白屏。
 const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true)
 const showFaceGate = computed(() => !bareShell.value && !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
-// 主界面需要：有身份 + 已确认恢复码（或恢复流程已走完）
+// 主界面需要：有身份 + 已确认身份码（或恢复流程已走完）
 const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showRecovery.value))
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
 
@@ -152,7 +152,7 @@ async function copyPhrase() {
     copied.value = true
     setTimeout(() => (copied.value = false), 3000)
   } catch {
-    error.value = '复制失败，请手动抄写上面的恢复码'
+    error.value = '复制失败，请手动抄写上面的身份码'
   }
 }
 
@@ -176,7 +176,7 @@ async function doUnlock() {
   // 本机没有平台验证器就直接说清楚，别去调 WebAuthn——
   // 否则浏览器会弹「用手机摄像头刷脸」，而手机上没有这个凭证，必然卡死。
   if (!store.faceAvailable) {
-    faceError.value = '这台设备没有可用的刷脸，请用下面的「恢复码进入」。'
+    faceError.value = '这台设备没有可用的刷脸，请用下面的「身份码进入」。'
     return
   }
   faceBusy.value = true
@@ -184,9 +184,9 @@ async function doUnlock() {
   try {
     const ok = await store.unlockFace()
     if (ok) unlocked.value = true
-    else faceError.value = '没认出来，再试一次；实在不行用下面的「恢复码进入」。'
+    else faceError.value = '没认出来，再试一次；实在不行用下面的「身份码进入」。'
   } catch {
-    faceError.value = '没认出来，再试一次；实在不行用下面的「恢复码进入」。'
+    faceError.value = '没认出来，再试一次；实在不行用下面的「身份码进入」。'
   } finally {
     faceBusy.value = false
   }
@@ -258,7 +258,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
 <template>
   <div v-if="booting" class="nc-loading">正在打开…</div>
 
-  <!-- 已确认身份的设备：刷脸门禁（刷脸失败可用恢复码兜底，避免死锁） -->
+  <!-- 已确认身份的设备：刷脸门禁（刷脸失败可用身份码兜底，避免死锁） -->
   <div v-else-if="showFaceGate" class="nc-lock">
     <img class="nc-lock__logo" :src="logoSrc" alt="NoChat" />
     <div class="nc-lock__card">
@@ -272,7 +272,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
         {{ faceBusy ? '正在识别…' : '刷脸进入' }}
       </button>
       <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
-        刷不出来？用恢复码进入
+        刷不出来？用身份码进入
       </button>
     </div>
   </div>
@@ -390,7 +390,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
     </div>
   </div>
 
-  <!-- 强制展示 12 词恢复码（生成这一刻唯一一次） -->
+  <!-- 强制展示 12 词身份码（生成这一刻唯一一次） -->
   <div v-else-if="!showRecovery && !showGrant && (showPhrase || needConfirm)" class="nc-onboard">
     <div class="nc-onboard__grid"></div>
 
@@ -418,7 +418,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
           </div>
         </div>
         <button class="nc-btn nc-btn--secondary nc-btn--block" @click="copyPhrase">
-          {{ copied ? '已复制！现在就抄到纸上' : '复制恢复码' }}
+          {{ copied ? '已复制！现在就抄到纸上' : '复制身份码' }}
         </button>
         <p class="nc-warning-copy">光复制不算收好：抄到纸上或离线存好，别只留在剪贴板里。</p>
         <label class="nc-check nc-check--strong">
@@ -431,7 +431,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
         <!-- 教程默认收起，不再整屏铺（方案 §1.2 A2） -->
         <div class="nc-fold">
           <button class="nc-fold__head" :class="{ 'nc-fold__head--open': tutorialOpen }" @click="tutorialOpen = !tutorialOpen">
-            <span>恢复码使用教程</span>
+            <span>身份码使用教程</span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div v-if="tutorialOpen" class="nc-fold__body">
@@ -442,7 +442,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
           </div>
         </div>
 
-        <!-- §6.3 逐字：恢复码页底部 -->
+        <!-- §6.3 逐字：身份码页底部 -->
         <p class="nc-dev-foot nc-u-mt-4">
           这 12 个词只出现这一次。丢了它，这个号上的通讯录就再也找不回来，没有人能帮你——包括我们。
         </p>

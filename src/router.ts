@@ -141,7 +141,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'identity-scan': '扫码找回',
   'identity-input': '输入身份码',
   'add-device': '添加这台设备',
-  recovery: '输入恢复码',
+  recovery: '输入身份码',
   lock: '已锁定',
   unlock: '扫码唤醒',
   logout: '退出登录',

@@ -71,7 +71,7 @@ export const useAppStore = defineStore('app', () => {
       id = await db.getIdentity()
     } catch (e) {
       // 种子完整性校验失败：身份被篡改，绝不能用假身份继续。给出中文指引，让用户恢复。
-      identityError.value = '本机的身份信息好像不对劲，可能被改动过。请用恢复码找回，或在另一台设备上把这台设备添加进来。'
+      identityError.value = '本机的身份信息好像不对劲，可能被改动过。请用身份码找回，或在另一台设备上把这台设备添加进来。'
       ready.value = true
       return
     }
@@ -397,7 +397,7 @@ export const useAppStore = defineStore('app', () => {
     myNC.value = ''
     locked.value = false
     cleared.value = true
-    // 会话级标记也要清：否则清完重新建号会跳过刷脸门 / 显示上一个号的恢复码
+    // 会话级标记也要清：否则清完重新建号会跳过刷脸门 / 显示上一个号的身份码
     try {
       sessionStorage.removeItem('nochat_locked')
       sessionStorage.removeItem('nochat_face_bypass')

@@ -109,7 +109,7 @@ export function inviteUrl(cardJson: string, base?: string): string {
   return deepLink(`/invite?c=${encodeURIComponent(cardJson)}`, base)
 }
 
-// 「添加设备」链接已废除（方案 §0/§3.4）：二维码里的恢复码明文进 URL 是不该有的主路径。
+// 「添加设备」链接已废除（方案 §0/§3.4）：二维码里的身份码明文进 URL 是不该有的主路径。
 // 添加设备的码是 handoff.createClaim() 生成的一次性 session（#/add-device?s=...&x=...），不含身份。
 
 /**
