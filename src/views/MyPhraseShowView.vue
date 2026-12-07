@@ -9,9 +9,13 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const store = useAppStore()
 const router = useRouter()
+const { t, locale } = useI18n()
+// 译文含 <strong>：按标记切段插值，禁 v-html
+const noteParts = computed(() => t('phrase.show.saveNote').split(/<\/?strong>/))
 
 const AUTO_HIDE = 60
 const left = ref(AUTO_HIDE)
@@ -40,7 +44,7 @@ async function load() {
       if (left.value <= 0) { wipe(); router.replace('/me') }
     }, 1000)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '读不出身份码，请回上一页重试'
+    error.value = e instanceof Error ? e.message : t('phrase.show.readFail')
   } finally { busy.value = false }
 }
 
@@ -50,7 +54,7 @@ async function copyAll() {
     copied.value = true
     setTimeout(() => { copied.value = false }, 3000)
   } catch {
-    error.value = '复制失败，请手动抄写上面的 12 个词'
+    error.value = t('phrase.show.copyFail')
   }
 }
 
@@ -76,17 +80,17 @@ onUnmounted(() => {
       <button class="nc-icon-btn" aria-label="返回" @click="hideNow">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">我的身份码</span>
+      <span class="nc-header__title">{{ t('me.identityCode') }}</span>
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4 nc-u-mt-4">
-      <h2 class="nc-dev-lead">这 12 个词就是你的号</h2>
+      <h2 class="nc-dev-lead">{{ t('phrase.show.lead') }}</h2>
       <p class="nc-hint nc-u-hint-flush nc-u-mb-4">
-        抄到纸上，按顺序抄，别抄错。{{ left }} 秒后自动隐藏。
+        {{ t('phrase.show.autoHide', { n: left }) }}
       </p>
 
       <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
-      <p v-else-if="busy" class="nc-hint nc-u-hint-flush">正在读取…</p>
+      <p v-else-if="busy" class="nc-hint nc-u-hint-flush">{{ t('phrase.show.reading') }}</p>
 
       <div v-if="shown" class="nc-phrase">
         <div v-for="(w, i) in words" :key="i" class="nc-phrase__word">
@@ -95,17 +99,17 @@ onUnmounted(() => {
       </div>
 
       <button v-if="shown" class="nc-btn nc-btn--secondary nc-btn--block" @click="copyAll">
-        {{ copied ? '已复制！现在就抄到纸上' : '复制身份码' }}
+        {{ copied ? t('phrase.show.copiedHint') : t('identity.code.copy') }}
       </button>
-      <p v-if="shown" class="nc-warning-copy">光复制不算收好：抄到纸上或离线存好，别只留在剪贴板里。</p>
+      <p v-if="shown" class="nc-warning-copy">{{ t('phrase.show.copyWarning') }}</p>
 
-      <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="hideNow">看完了，立即隐藏</button>
+      <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="hideNow">{{ t('phrase.show.hideNow') }}</button>
 
       <div class="nc-honest nc-u-mt-5">
         <p class="nc-honest__lead">保存说明：</p>
-        <p>抄在纸上，或存在不联网的地方。<strong>别截图存相册、别贴进聊天工具、别发给任何人</strong>——包括自称客服的人。</p>
-        <p>这 12 个词丢了，这个号上的通讯录就再也找不回来，没有人能帮你——包括我们。</p>
-        <p>谁拿到它，谁就是「你」。看到它的人越多，你的号越不安全。</p>
+        <p>{{ noteParts[0] }}<strong>{{ noteParts[1] }}</strong>{{ noteParts[2] }}</p>
+        <p>{{ t('phrase.show.loseWarning') }}</p>
+        <p>{{ t('phrase.show.othersAreYou') }}</p>
       </div>
     </div>
   </section>

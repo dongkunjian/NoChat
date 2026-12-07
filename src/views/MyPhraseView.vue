@@ -7,12 +7,16 @@
 // 与画布的偏差（已在交付说明里登记）：画布把「用身份码验证」指向 #identity-input，
 // 但那条路由是「恢复身份」流程，会把本机身份整份重写。看自己的身份码不该有副作用，
 // 所以这里就地验证，不跳恢复流程。
-import { ref, onUnmounted } from 'vue'
+import { ref, computed, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const store = useAppStore()
 const router = useRouter()
+const { t, locale } = useI18n()
+// 译文含 <strong>：按标记切段插值，禁 v-html
+const localParts = computed(() => t('phrase.gate.localOnly').split(/<\/?strong>/))
 
 const phrase = ref('')
 const busy = ref(false)
@@ -21,21 +25,21 @@ const fails = ref(0)
 
 async function verifyFace() {
   if (busy.value) return
-  if (!store.faceAvailable) { error.value = '这台设备没有可用的刷脸，请用下面的身份码验证。'; return }
+  if (!store.faceAvailable) { error.value = t('phrase.gate.noFace'); return }
   busy.value = true
   error.value = ''
   try {
     const ok = await store.unlockFace()
     if (ok) return pass()
-    error.value = '没认出来，再试一次；也可以用下面的身份码。'
+    error.value = t('common.phrase.faceFail')
   } catch {
-    error.value = '没认出来，再试一次；也可以用下面的身份码。'
+    error.value = t('common.phrase.faceFail')
   } finally { busy.value = false }
 }
 
 async function verifyPhrase() {
   const words = phrase.value.trim().split(/\s+/).filter(Boolean)
-  if (words.length !== 12) { error.value = '要 12 个词，用空格隔开。少一个都不行。'; return }
+  if (words.length !== 12) { error.value = t('common.phrase.countShort'); return }
   busy.value = true
   error.value = ''
   try {
@@ -44,10 +48,10 @@ async function verifyPhrase() {
     if (ok) return pass()
     fails.value += 1
     error.value = fails.value >= 3
-      ? '还是不对。请核对你抄下的 12 个词，或改用这台设备已开的刷脸。'
-      : '这 12 个词不是这台设备上的号，请再核对一遍。'
+      ? t('phrase.gate.tooManyFails')
+      : t('common.phrase.wrongDevice')
   } catch {
-    error.value = '没认出来，请再核对一遍。'
+    error.value = t('common.phrase.recheck')
   } finally { busy.value = false }
 }
 
@@ -66,35 +70,35 @@ onUnmounted(() => { phrase.value = '' })
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">我的身份码</span>
+      <span class="nc-header__title">{{ t('me.identityCode') }}</span>
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4 nc-u-mt-4">
-      <h2 class="nc-dev-lead">验证本人后查看</h2>
+      <h2 class="nc-dev-lead">{{ t('security.viewGate') }}</h2>
       <p class="nc-hint nc-u-hint-flush nc-u-mb-4">
-        这 12 个词等于你的号，看到的人就能拿走它。先确认是你本人。
+        {{ t('phrase.gate.lead') }}
       </p>
 
       <button v-if="store.faceEnabled && store.faceAvailable" class="nc-btn nc-btn--primary nc-btn--block"
         :disabled="busy" @click="verifyFace">
-        {{ busy ? '正在识别…' : '刷脸 / 指纹验证' }}
+        {{ busy ? t('common.busy.recognizing') : t('security.faceOrFinger') }}
       </button>
-      <p v-else class="nc-hint nc-u-hint-flush">这台设备没开刷脸，请用下面的身份码验证。</p>
+      <p v-else class="nc-hint nc-u-hint-flush">{{ t('phrase.gate.noFaceHint') }}</p>
 
       <div class="nc-field nc-u-mt-4">
-        <label class="nc-label">用身份码验证</label>
-        <textarea v-model="phrase" class="nc-textarea" rows="3" placeholder="按顺序输入 12 个词，用空格隔开"
+        <label class="nc-label">{{ t('phrase.gate.codeLabel') }}</label>
+        <textarea v-model="phrase" class="nc-textarea" rows="3" :placeholder="t('phrase.gate.codePlaceholder')"
           autocomplete="off" spellcheck="false"></textarea>
       </div>
       <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
       <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" :disabled="busy" @click="verifyPhrase">
-        {{ busy ? '正在验证…' : '验证并查看' }}
+        {{ busy ? t('common.busy.verifying') : t('phrase.gate.verifyButton') }}
       </button>
 
       <div class="nc-honest nc-u-mt-5">
-        <p class="nc-honest__lead">先说清楚：</p>
-        <p>验证只在这台设备上做，<strong>不会把你的身份码传到任何地方</strong>，也不联网。</p>
-        <p>看清以后请抄在纸上，别截图存相册、别贴进聊天工具，更别发给任何人——包括自称客服的人。</p>
+        <p class="nc-honest__lead">{{ t('common.honest.lead') }}</p>
+        <p>{{ localParts[0] }}<strong>{{ localParts[1] }}</strong>{{ localParts[2] }}</p>
+        <p>{{ t('phrase.gate.saveHint') }}</p>
       </div>
     </div>
   </section>

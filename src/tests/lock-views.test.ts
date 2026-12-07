@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import { i18n, setLocale } from '../i18n'
 
 // 四个新视图的挂载测试（02 篇 §3.2 / 04 篇 §7.2–§7.5 / A-3）。
 // 重点不是像素，而是**文案与出口**：说错话比画错更危险。
@@ -35,6 +36,9 @@ import ClearDataView from '../views/ClearDataView.vue'
 
 const stub = { template: '<div/>' }
 
+// 视图文案已走 t()：测试固定中文，避免 jsdom 的 en-US 默认语言影响断言
+beforeEach(() => { setLocale('zh-CN') })
+
 function makeRouter(routes: any[]) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   return router
@@ -52,7 +56,7 @@ async function mountRoute(component: any, path: string, name: string, meta: Reco
   // 记录本身带 name/meta，按 path 推入即可，route.name 会取到记录里的 name
   router.push(path)
   await router.isReady()
-  return mount(component, { global: { plugins: [router] } })
+  return mount(component, { global: { plugins: [router, i18n] } })
 }
 describe('锁屏页 · 说人话，不吓人，不撒谎', () => {
   beforeEach(() => { vi.clearAllMocks() })
@@ -150,7 +154,7 @@ describe('身份码显示页 · 离开即清、60s 自隐', () => {
     ])
     router.push('/me/phrase/reveal')
     await router.isReady()
-    mount(MyPhraseShowView, { global: { plugins: [router] } })
+    mount(MyPhraseShowView, { global: { plugins: [router, i18n] } })
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/me/phrase')
     expect(revealPhrase).not.toHaveBeenCalled()
@@ -164,7 +168,7 @@ describe('身份码显示页 · 离开即清、60s 自隐', () => {
     ])
     router.push('/me/phrase/reveal')
     await router.isReady()
-    const w = mount(MyPhraseShowView, { global: { plugins: [router] } })
+    const w = mount(MyPhraseShowView, { global: { plugins: [router, i18n] } })
     await flushPromises()
     expect(w.findAll('.nc-phrase__word')).toHaveLength(12)
     expect(w.text()).toContain('apple')

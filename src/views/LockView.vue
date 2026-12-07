@@ -9,10 +9,19 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { makeQr } from '../core/qr'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
+const { t, locale } = useI18n()
+// 译文含 <strong>/<br />：按标记切段插值，禁 v-html
+const logoutLead = computed(() => {
+  const [first, second = ''] = t('lock.logout.lead').split(/<br \/>/)
+  const [a, b, c] = first.split(/<\/?strong>/)
+  return { a, b, c, second }
+})
+const lockedLead = computed(() => t('lock.locked.lead').split(/<br \/>/))
 
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-round-v5.png')
 
@@ -57,21 +66,21 @@ function stopWakeTimer() { if (wakeTimer) { clearInterval(wakeTimer); wakeTimer 
 // ---- 三条唤醒路径 ----
 async function unlockWithFace() {
   if (busy.value) return
-  if (!store.faceAvailable) { error.value = '这台设备没有可用的刷脸，请用下面的身份码。'; return }
+  if (!store.faceAvailable) { error.value = t('lock.faceUnavailable'); return }
   busy.value = true
   error.value = ''
   try {
     const ok = await store.unlockFace()
     if (ok) await afterUnlock()
-    else error.value = '没认出来，再试一次；也可以用下面的身份码。'
+    else error.value = t('common.phrase.faceFail')
   } catch {
-    error.value = '没认出来，再试一次；也可以用下面的身份码。'
+    error.value = t('common.phrase.faceFail')
   } finally { busy.value = false }
 }
 
 async function unlockWithPhrase() {
   const words = phrase.value.trim().split(/\s+/).filter(Boolean)
-  if (words.length !== 12) { error.value = '要 12 个词，用空格隔开。少一个都不行。'; return }
+  if (words.length !== 12) { error.value = t('common.phrase.countShort'); return }
   busy.value = true
   error.value = ''
   try {
@@ -81,10 +90,10 @@ async function unlockWithPhrase() {
     if (ok) { await afterUnlock(); return }
     phraseFails.value += 1
     error.value = phraseFails.value >= 3
-      ? '还是不对。请核对你抄下的 12 个词，或用这台设备已开的刷脸。'
-      : '这 12 个词不是这台设备上的号，请再核对一遍。'
+      ? t('lock.tooManyFails')
+      : t('common.phrase.wrongDevice')
   } catch {
-    error.value = '没认出来，请再核对一遍。'
+    error.value = t('common.phrase.recheck')
   } finally { busy.value = false }
 }
 
@@ -101,7 +110,7 @@ async function confirmLogout() {
   busy.value = true
   try {
     await store.logout('self')
-    flash('已退出，聊天记录还在本机')
+    flash(t('lock.logoutFlash'))
     router.replace('/lock')
   } finally { busy.value = false }
 }
@@ -126,64 +135,64 @@ onUnmounted(() => { stopWakeTimer(); phrase.value = '' })
 
     <!-- 退出登录：二次确认（A-3：保留记录，不注销身份） -->
     <div v-if="confirming" class="nc-lock__card">
-      <div class="nc-lock__title">退出登录</div>
+      <div class="nc-lock__title">{{ t('me.logout') }}</div>
       <p class="nc-lock__lead">
-        退出后本机聊天记录<strong>保留，不删除</strong>。<br />
-        再次进入需要验证：刷脸 / 身份码。
+        {{ logoutLead.a }}<strong>{{ logoutLead.b }}</strong>{{ logoutLead.c }}<br />
+        {{ logoutLead.second }}
       </p>
-      <p class="nc-hint nc-u-hint-flush nc-u-mt-3">想连记录一起清掉，请到「设置 → 清除本机数据」。</p>
+      <p class="nc-hint nc-u-hint-flush nc-u-mt-3">{{ t('lock.logout.clearHint') }}</p>
       <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="busy" @click="confirmLogout">
-        {{ busy ? '正在退出…' : '确认退出' }}
+        {{ busy ? t('lock.logout.busy') : t('lock.logout.confirm') }}
       </button>
-      <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="cancelLogout">取消</button>
+      <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="cancelLogout">{{ t('common.cancel') }}</button>
     </div>
 
     <!-- 扫码唤醒：一次性码 + 倒计时 -->
     <div v-else-if="scanMode" class="nc-lock__card">
-      <div class="nc-lock__title">用手机 NoChat 扫这个码唤醒</div>
+      <div class="nc-lock__title">{{ t('lock.wake.title') }}</div>
       <img v-if="wakeQr" class="nc-qr nc-qr--lock" :src="wakeQr" alt="唤醒二维码" />
       <p class="nc-lock__lead">
-        {{ Math.floor(wakeLeft / 60) }}:{{ String(wakeLeft % 60).padStart(2, '0') }} 内有效，过期会自动换一张。
+        {{ t('lock.wake.valid', { time: Math.floor(wakeLeft / 60) + ':' + String(wakeLeft % 60).padStart(2, '0') }) }}
       </p>
-      <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="newWakeSession">换一张码</button>
+      <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="newWakeSession">{{ t('lock.wake.refresh') }}</button>
       <p class="nc-hint nc-u-hint-flush nc-u-mt-3">
-        这个码只是一次性的唤醒请求，里面没有你的身份码。手机端配合上线前，请先用刷脸或身份码进入。
+        {{ t('lock.wake.hint') }}
       </p>
       <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="router.replace('/lock')">
-        改用刷脸 / 身份码
+        {{ t('lock.wake.fallback') }}
       </button>
     </div>
 
     <!-- 锁屏：三条路都给 -->
     <div v-else class="nc-lock__card">
-      <div class="nc-lock__title">NoChat 已锁定</div>
+      <div class="nc-lock__title">{{ t('security.locked') }}</div>
       <p class="nc-lock__lead">
-        聊天内容已不可见，记录还在本机，一条都没删。<br />
-        回来用刷脸、身份码，或手机扫码唤醒。
+        {{ lockedLead[0] }}<br />
+        {{ lockedLead[1] }}
       </p>
 
       <button v-if="store.faceEnabled && store.faceAvailable" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4"
         :disabled="busy" @click="unlockWithFace">
-        {{ busy ? '正在识别…' : '刷脸唤醒' }}
+        {{ busy ? t('common.busy.recognizing') : t('lock.locked.faceButton') }}
       </button>
-      <p v-else class="nc-hint nc-u-hint-flush nc-u-mt-4">这台设备没开刷脸，请用下面的身份码进入。</p>
+      <p v-else class="nc-hint nc-u-hint-flush nc-u-mt-4">{{ t('lock.locked.noFaceHint') }}</p>
 
       <div class="nc-field nc-u-mt-4">
-        <label class="nc-label">或输入身份码（12 个词，用空格隔开）</label>
-        <textarea v-model="phrase" class="nc-textarea" rows="3" placeholder="按顺序输入，用空格隔开"
+        <label class="nc-label">{{ t('lock.locked.codeLabel') }}</label>
+        <textarea v-model="phrase" class="nc-textarea" rows="3" :placeholder="t('lock.locked.codePlaceholder')"
           autocomplete="off" spellcheck="false"></textarea>
       </div>
       <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
       <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" :disabled="busy" @click="unlockWithPhrase">
-        {{ busy ? '正在验证…' : '验证并唤醒' }}
+        {{ busy ? t('common.busy.verifying') : t('lock.locked.verifyButton') }}
       </button>
 
       <div class="nc-u-mt-5">
-        <button class="nc-btn nc-btn--ghost nc-btn--block" @click="router.replace('/unlock')">手机扫码唤醒</button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block" @click="router.replace('/unlock')">{{ t('security.wakeByScan') }}</button>
       </div>
 
       <p class="nc-lock__foot nc-u-mt-4">
-        锁定只是把界面盖住，数据没有被加密——本机的聊天记录还在，谁也拿不走。
+        {{ t('lock.locked.foot') }}
       </p>
     </div>
 

@@ -14,10 +14,12 @@ import { WORDLIST } from '../core/mnemonic'
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
-const { identityCode } = useI18n()
+const { t, locale, identityCode } = useI18n()
 
 const SLOTS = Array.from({ length: 12 }, (_, i) => i + 1)
 const KNOWN = new Set(WORDLIST.map(w => w.toLowerCase()))
+// 译文含 <strong>：按标记切段插值，禁 v-html
+const honestParts = computed(() => t('common.honest.contactsSynced').split(/<\/?strong>/))
 
 const phrase = ref('')
 const busy = ref(false)
@@ -41,11 +43,11 @@ function firstUnknownIndex(list: readonly string[]): number {
 async function paste() {
   try {
     const text = await navigator.clipboard.readText()
-    if (!text.trim()) { flash('剪贴板里没有内容'); return }
+    if (!text.trim()) { flash(t('common.clipboard.empty')); return }
     phrase.value = text.trim()
     error.value = ''; badIndex.value = 0
   } catch {
-    flash('浏览器不让读剪贴板，请长按输入框手动粘贴')
+    flash(t('common.clipboard.blocked'))
   }
 }
 
@@ -54,13 +56,13 @@ async function access() {
   badIndex.value = 0
   error.value = ''
   if (list.length !== 12) {
-    error.value = `要 12 个词，现在只有 ${list.length} 个。用空格隔开。`
+    error.value = t('identity.input.wordCount', { n: list.length })
     return
   }
   const bad = firstUnknownIndex(list)
   if (bad) {
     badIndex.value = bad
-    error.value = `第 ${bad} 个词不在词表里，请核对这一个。`
+    error.value = t('identity.input.badWord', { n: bad })
     return
   }
   busy.value = true
@@ -72,13 +74,15 @@ async function access() {
     sessionStorage.setItem('nochat_face_bypass', '1')
     const backup = await store.restoreBackup()
     if (backup) {
-      flash(`已接上 ${backup.contacts} 位好友${backup.groups ? `、${backup.groups} 个群` : ''}`)
+      flash(backup.groups
+        ? t('identity.input.restoredBoth', { contacts: backup.contacts, groups: backup.groups })
+        : t('identity.input.restoredContacts', { contacts: backup.contacts }))
       setTimeout(() => router.replace('/messages'), 1400)
     } else {
       router.replace('/messages')
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '没认出来，请核对这 12 个词'
+    error.value = e instanceof Error ? e.message : t('identity.input.unrecognized')
   } finally { busy.value = false }
 }
 
@@ -97,16 +101,16 @@ onUnmounted(() => { phrase.value = '' })
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
 
-      <h2 class="nc-subpage__h2">输入身份码</h2>
-      <div class="nc-subpage__lead">没有人记得住 12 个词。当初存到备忘录里的身份码，直接贴进来就行。</div>
+      <h2 class="nc-subpage__h2">{{ t('identity.import.manual') }}</h2>
+      <div class="nc-subpage__lead">{{ t('identity.input.lead') }}</div>
 
       <button class="nc-paste-btn" @click="paste">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="4" rx="1.5"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>
-        粘贴身份码
+        {{ t('identity.import.paste') }}
       </button>
 
       <textarea v-model="phrase" class="nc-paste-box" rows="3"
-        placeholder="在这里粘贴，或直接输入 12 个词（用空格隔开）"
+        :placeholder="t('identity.input.pastePlaceholder')"
         autocomplete="off" spellcheck="false"></textarea>
 
       <!-- 12 个序号格：填了几个就亮几个，灰序号是画布口径 -->
@@ -121,14 +125,14 @@ onUnmounted(() => { phrase.value = '' })
       <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
 
       <button class="btn-main" :disabled="busy" @click="access">
-        {{ busy ? '正在接上…' : '接入身份' }}
+        {{ busy ? t('identity.input.connecting') : t('identity.import.submit') }}
       </button>
 
       <!-- 诚实边界：接上以后通讯录会跟过来，聊天记录不会 -->
       <div class="nc-honest nc-u-mt-5">
-        <p class="nc-honest__lead">先说清楚：</p>
-        <p>接上以后，<strong>通讯录会跟过来，聊天记录不会</strong>——聊过的字句只留在当时那台设备上。</p>
-        <p>这 12 个词等于你的号。丢了它，这个号上的通讯录就再也找不回来，没有人能帮你——包括我们。</p>
+        <p class="nc-honest__lead">{{ t('common.honest.lead') }}</p>
+        <p>{{ honestParts[0] }}<strong>{{ honestParts[1] }}</strong>{{ honestParts[2] }}</p>
+        <p>{{ t('common.honest.loseWarning') }}</p>
       </div>
     </div>
     <div v-if="toast" class="nc-toast">{{ toast }}</div>

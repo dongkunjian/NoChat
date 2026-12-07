@@ -22,10 +22,15 @@ import { bytesToPhrase } from '../core/mnemonic'
 import { makeQr } from '../core/qr'
 import { prepareHandoff, waitForHandoffOffer } from '../core/handoff'
 import type { HandoffApproval, HandoffOffer } from '../core/handoff'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
+// 译文含 <strong>/<br />：按标记切段插值，禁 v-html
+const countdownText = computed(() => t('device.qr.countdown', { time: countdown.value }).split(/<\/?strong>/))
+const footParts = computed(() => t('device.new.foot').split(/<br \/>/))
 
 // 3 分钟：国内网络给足时间（core 侧 TTL 已同步提到 180s）
 const TTL_MS = 180000
@@ -131,8 +136,8 @@ async function beginClaim() {
     )
   } catch (e) {
     role.value = 'error'
-    msg.value = e instanceof Error ? e.message : '二维码没生成出来，请再试一次'
-    detail.value = '网络不稳时可以点下面的「输入身份码」手动添加。'
+    msg.value = e instanceof Error ? e.message : t('device.qr.genFail')
+    detail.value = t('device.qr.genFailHint')
   }
 }
 
@@ -141,20 +146,20 @@ function onOffer(offer: HandoffOffer): boolean {
   if (role.value === 'done') return false
   // 旧版载荷（v1/v2）没有 SAS 可对，攻击者最容易伪造 → 一律拒绝，绝不静默恢复。
   if (offer.legacy || offer.verified !== true) {
-    msg.value = '收到一份没有核验码的旧版载荷，已拒绝。请让对方更新到最新版后重新扫码。'
-    detail.value = '没有核验码就没法确认对面是本人的设备，这类载荷不能用来恢复身份。'
+    msg.value = t('device.offer.legacyReject')
+    detail.value = t('device.offer.legacyWhy')
     return false
   }
   if (!/^\d{6}$/.test(offer.sas) || !/^[0-9a-f]{6}$/.test(offer.fingerprint)) {
-    msg.value = '这份载荷的核验码或身份指纹格式不对，已拒绝。'
-    detail.value = '请让对方重新生成二维码再扫一次。'
+    msg.value = t('device.offer.formatReject')
+    detail.value = t('device.offer.regenHint')
     return false
   }
   const now = Date.now()
   // S-6.5-4：过期拒收；超长 exp 也拒收（防事后补投）
   if (!offer.exp || now > offer.exp || offer.exp > now + TTL_MS) {
-    msg.value = '这串核验码已经过期，已拒绝。'
-    detail.value = '请让对方重新生成二维码再扫一次。'
+    msg.value = t('device.offer.expiredReject')
+    detail.value = t('device.offer.regenHint')
     return false
   }
   // 同一个载荷可能被中继重复投递：别把用户已经勾好的状态冲掉
@@ -181,7 +186,7 @@ async function confirmMatch() {
   stopTick()
   busy.value = true
   role.value = 'done'
-  msg.value = '好了，正在同步…'
+  msg.value = t('device.claim.syncing')
   try {
     await restoreFromPhrase(offer.phrase)
     await store.init()
@@ -189,14 +194,14 @@ async function confirmMatch() {
     store.startListening()
     const backup = await store.restoreBackup()
     const n = backup?.contacts ?? (Array.isArray(offer.meta?.deviceList) ? offer.meta.deviceList.length : 0)
-    detail.value = n ? `通讯录已同步（${n} 位好友）` : '通讯录会在你打开下一台设备时自动补齐。'
+    detail.value = n ? t('device.claim.contactsSynced', { n }) : t('device.claim.autoFill')
     sessionStorage.setItem('nochat_pair_notice', detail.value)
     await new Promise(r => setTimeout(r, 800))
     router.replace('/messages')
   } catch (e) {
     role.value = 'error'
-    msg.value = e instanceof Error ? e.message : '没能把号带过来，请再试一次'
-    detail.value = '也可以改用手输身份码：点下面的「输入身份码」。'
+    msg.value = e instanceof Error ? e.message : t('device.claim.restoreFail')
+    detail.value = t('device.claim.manualHint')
   } finally {
     busy.value = false
   }
@@ -208,8 +213,8 @@ function rejectMatch() {
   stopTick()
   resetVerify()
   role.value = 'error'
-  msg.value = '已拒绝这次接入。'
-  detail.value = '如果确认对面是本人的设备，重新扫一次就好。对不上，就别继续——可能是有人在冒充。'
+  msg.value = t('device.reject.done')
+  detail.value = t('device.reject.hint')
 }
 
 // ── 老设备：先算核验码/指纹摆出来，用户确认后才批准 ───────────────────
@@ -224,8 +229,8 @@ async function beginApprove() {
     const prep = await prepareHandoff(sessionId.value, newX.value)
     if (!prep) {
       role.value = 'error'
-      msg.value = '没能算出这串核验码。'
-      detail.value = '本机还没设过身份，或者新设备的码已经不全。请让新设备刷新二维码再扫一次。'
+      msg.value = t('device.sas.computeFail')
+      detail.value = t('device.sas.computeFailNoId')
       return
     }
     approval.value = prep
@@ -237,8 +242,8 @@ async function beginApprove() {
     startCountdown(prep.exp)
   } catch {
     role.value = 'error'
-    msg.value = '没能算出这串核验码。'
-    detail.value = '确认本机能上网后，让新设备刷新二维码再扫一次。'
+    msg.value = t('device.sas.computeFail')
+    detail.value = t('device.sas.computeFailNet')
   } finally {
     busy.value = false
   }
@@ -258,13 +263,13 @@ async function confirmApprove() {
     if (!ok) throw new Error('relay offline')
     stopTick()
     role.value = 'done'
-    msg.value = '已添加，新设备正在进来…'
+    msg.value = t('device.approve.sending')
     // 3 秒自动关闭（方案 §1.2 B3）
     setTimeout(() => router.replace('/messages'), 3000)
   } catch {
     role.value = 'error'
-    msg.value = '没能送出去，网络没连上，稍后再试。'
-    detail.value = '确认这台设备能上网后，让新设备刷新二维码再扫一次。'
+    msg.value = t('device.approve.fail')
+    detail.value = t('device.approve.failHint')
   } finally {
     busy.value = false
   }
@@ -281,8 +286,8 @@ onMounted(async () => {
     const id = await getIdentity()
     if (!id) {
       role.value = 'error'
-      msg.value = '这台设备还没设置过 NoChat，没法把号给出去。'
-      detail.value = '请先用「输入身份码」把号找回来，再扫这个码。'
+      msg.value = t('device.noIdentity')
+      detail.value = t('device.noIdentityHint')
       return
     }
     await beginApprove()
@@ -303,8 +308,8 @@ watch(isApprove, async (yes) => {
     const id = await getIdentity()
     if (!id) {
       role.value = 'error'
-      msg.value = '这台设备还没设置过 NoChat，没法把号给出去。'
-      detail.value = '请先用「输入身份码」把号找回来，再扫这个码。'
+      msg.value = t('device.noIdentity')
+      detail.value = t('device.noIdentityHint')
       return
     }
     await beginApprove()
@@ -323,48 +328,48 @@ onUnmounted(() => { cancelWait?.(); stopTick() })
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">添加设备</span>
+      <span class="nc-header__title">{{ t('device.title') }}</span>
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
       <!-- ========== 发起页：新设备出码 ========== -->
       <template v-if="role === 'new' || role === 'init'">
         <div class="nc-card nc-u-center">
-          <h2 class="nc-dev-lead">用你已经在用的 NoChat，扫这个码</h2>
-          <p class="nc-hint nc-u-hint-flush nc-u-mb-4">手机上没有扫码的，可以点下面「输入身份码」。</p>
+          <h2 class="nc-dev-lead">{{ t('device.new.lead') }}</h2>
+          <p class="nc-hint nc-u-hint-flush nc-u-mb-4">{{ t('device.new.noScanHint') }}</p>
 
           <div class="nc-qr nc-u-mt-2">
             <img v-if="qr && !expired" :src="qr" alt="添加设备的二维码" />
             <div v-else-if="expired" class="nc-dev-expired">
-              <div class="nc-dev-expired__title">这个码过期了</div>
-              <p class="nc-dev-expired__desc">换一张继续，不影响你已经做的事。</p>
+              <div class="nc-dev-expired__title">{{ t('device.qr.expiredTitle') }}</div>
+              <p class="nc-dev-expired__desc">{{ t('device.qr.expiredDesc') }}</p>
             </div>
             <div v-else class="nc-dev-expired"><div class="nc-dev-expired__title nc-pair__spin">···</div></div>
           </div>
 
-          <p v-if="!expired && qr" class="nc-dev-count">还有 <strong>{{ countdown }}</strong> 过期</p>
+          <p v-if="!expired && qr" class="nc-dev-count">{{ countdownText[0] }}<strong>{{ countdownText[1] }}</strong>{{ countdownText[2] }}</p>
 
           <button v-if="expired" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="restart">
-            换一张二维码
+            {{ t('device.qr.refresh') }}
           </button>
           <button v-else class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" @click="goRecovery">
-            输入身份码
+            {{ t('identity.import.manual') }}
           </button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="back">返回</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="back">{{ t('common.back') }}</button>
         </div>
 
         <p class="nc-dev-foot">
-          这个码 3 分钟内有效，只用于这一次。<br />
-          只有你自己的设备才扫这个码。谁拿到它，谁就能用你的号。
+          {{ footParts[0] }}<br />
+          {{ footParts[1] }}
         </p>
       </template>
 
       <!-- ========== 新设备：收到载荷后，双确认（核验码 + 指纹） ========== -->
       <template v-else-if="role === 'verify'">
         <div class="nc-card">
-          <h2 class="nc-dev-lead">核对这 6 位核验码</h2>
+          <h2 class="nc-dev-lead">{{ t('device.verify.title') }}</h2>
           <p class="nc-hint nc-u-hint-flush nc-u-mb-4">
-            你刚才那台设备的屏幕上也会显示同一串数字，还有同一枚身份指纹。两边一模一样，才算接上。
+            {{ t('device.verify.lead') }}
           </p>
 
           <div class="nc-sas" :class="{ 'nc-sas--dead': expired }">
@@ -373,31 +378,31 @@ onUnmounted(() => { cancelWait?.(); stopTick() })
             <span class="nc-sas__part">{{ sasParts[1] }}</span>
           </div>
 
-          <p v-if="expired" class="nc-hint nc-warn">这串核验码已经过期，请让那台设备重新生成二维码。</p>
+          <p v-if="expired" class="nc-hint nc-warn">{{ t('device.verify.expired') }}</p>
 
           <div class="nc-cells">
             <div class="nc-cell">
-              <span class="nc-cell__label">身份指纹 · 公钥前 6 位</span>
+              <span class="nc-cell__label">{{ t('device.fingerprint.label') }}</span>
               <span class="nc-cell__value">{{ fingerprint || '—' }}</span>
             </div>
             <div class="nc-cell">
-              <span class="nc-cell__label">还有效</span>
+              <span class="nc-cell__label">{{ t('device.valid.label') }}</span>
               <span class="nc-cell__value" :class="{ 'nc-warn': expired }">{{ countdown }}</span>
             </div>
           </div>
 
           <label class="nc-check nc-check--strong">
             <input type="checkbox" v-model="agreeMatch" :disabled="expired" />
-            两边的 6 位核验码和身份指纹都一样
+            {{ t('device.agree.check') }}
           </label>
 
           <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="!canMatch" @click="confirmMatch">
-            {{ expired ? '已过期，重新扫码' : '一致，接入这台设备' }}
+            {{ expired ? t('device.sas.expiredAction') : t('device.verify.confirm') }}
           </button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="rejectMatch">不一致，取消</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="rejectMatch">{{ t('device.verify.cancel') }}</button>
 
           <p class="nc-dev-foot">
-            对不上就别点。接上以后，这个号上的通讯录会同步过来，聊天记录不会。
+            {{ t('device.verify.foot') }}
           </p>
         </div>
       </template>
@@ -405,9 +410,9 @@ onUnmounted(() => { cancelWait?.(); stopTick() })
       <!-- ========== 批准页：已登录的一端核对后授权 ========== -->
       <template v-else-if="role === 'approve'">
         <div class="nc-card">
-          <h2 class="nc-dev-lead">把 NoChat 添加到这台新设备？</h2>
+          <h2 class="nc-dev-lead">{{ t('device.approve.title') }}</h2>
           <p class="nc-hint nc-u-hint-flush nc-u-mb-4">
-            先核对：新设备屏幕上必须是同一串 6 位核验码、同一枚身份指纹。扫到不等于授权。
+            {{ t('device.approve.lead') }}
           </p>
 
           <div class="nc-sas" :class="{ 'nc-sas--dead': expired }">
@@ -416,45 +421,45 @@ onUnmounted(() => { cancelWait?.(); stopTick() })
             <span class="nc-sas__part">{{ sasParts[1] }}</span>
           </div>
 
-          <p v-if="expired" class="nc-hint nc-warn">这串核验码已经过期，请让新设备刷新二维码再扫一次。</p>
+          <p v-if="expired" class="nc-hint nc-warn">{{ t('device.approve.expired') }}</p>
 
           <div class="nc-cells">
             <div class="nc-cell">
-              <span class="nc-cell__label">正在给哪台设备授权</span>
-              <span class="nc-cell__value">新设备（扫这个码进来的）</span>
+              <span class="nc-cell__label">{{ t('device.approve.targetLabel') }}</span>
+              <span class="nc-cell__value">{{ t('device.approve.targetValue') }}</span>
             </div>
             <div class="nc-cell">
-              <span class="nc-cell__label">这个码生成时间</span>
+              <span class="nc-cell__label">{{ t('device.approve.timeLabel') }}</span>
               <span class="nc-cell__value">{{ openedAt || '—' }}</span>
             </div>
             <div class="nc-cell">
-              <span class="nc-cell__label">身份指纹 · 公钥前 6 位</span>
+              <span class="nc-cell__label">{{ t('device.fingerprint.label') }}</span>
               <span class="nc-cell__value">{{ fingerprint || '—' }}</span>
             </div>
             <div class="nc-cell">
-              <span class="nc-cell__label">还有效</span>
+              <span class="nc-cell__label">{{ t('device.valid.label') }}</span>
               <span class="nc-cell__value" :class="{ 'nc-warn': expired }">{{ countdown }}</span>
             </div>
           </div>
 
           <ul class="nc-dev-points">
-            <li>添加后，两边都能收发同一个号的消息</li>
-            <li>通讯录会自动同步过去</li>
-            <li>聊天记录不会同步</li>
+            <li>{{ t('device.approve.point1') }}</li>
+            <li>{{ t('device.approve.point2') }}</li>
+            <li>{{ t('device.approve.point3') }}</li>
           </ul>
 
           <label class="nc-check nc-check--strong">
             <input type="checkbox" v-model="agreeMatch" :disabled="expired" />
-            两边的 6 位核验码和身份指纹都一样
+            {{ t('device.agree.check') }}
           </label>
 
-          <p class="nc-dev-aside">只有你自己的设备才这么做。</p>
+          <p class="nc-dev-aside">{{ t('device.approve.aside') }}</p>
 
           <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="!canApprove" @click="confirmApprove">
-            {{ expired ? '已过期，重新扫码' : busy ? '正在添加…' : '一致，添加' }}
+            {{ expired ? t('device.sas.expiredAction') : busy ? t('device.approve.busy') : t('device.approve.confirm') }}
           </button>
           <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.replace('/messages')">
-            不是我的设备
+            {{ t('device.approve.notMine') }}
           </button>
         </div>
       </template>
@@ -473,11 +478,11 @@ onUnmounted(() => { cancelWait?.(); stopTick() })
       <template v-else-if="role === 'error'">
         <div class="nc-invite">
           <div class="nc-invite__ok nc-u-danger">×</div>
-          <div class="nc-invite__name">没能添加</div>
+          <div class="nc-invite__name">{{ t('device.error.title') }}</div>
           <p class="nc-hint nc-warn">{{ msg }}</p>
           <p v-if="detail" class="nc-hint">{{ detail }}</p>
-          <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-5" @click="restart">再来一次</button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="goRecovery">输入身份码</button>
+          <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-5" @click="restart">{{ t('device.error.retry') }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="goRecovery">{{ t('identity.import.manual') }}</button>
         </div>
       </template>
     </div>

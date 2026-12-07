@@ -16,9 +16,11 @@ import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
 import { inviteUrl } from '../core/config'
 import { makeQr } from '../core/qr'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const myName = ref('')
 const myAvatar = ref('')
@@ -28,7 +30,9 @@ const toast = ref('')
 const savedFlash = ref(false)
 
 const displayNC = computed(() => store.myNC || '')
-const shownName = computed(() => myName.value || '我')
+const shownName = computed(() => myName.value || t('me.title'))
+// 译文含 <br />：按标记切段插值，禁 v-html
+const tipParts = computed(() => t('qr.tip').split(/<br \/>/))
 
 function flash(msg: string) {
   toast.value = msg
@@ -48,24 +52,24 @@ async function build() {
     qr.value = await makeQr(inviteUrl(card), { width: 372, margin: 2 })
   } catch {
     qr.value = ''
-    flash('这张码没做好，请重试')
+    flash(t('qr.buildFail'))
   } finally {
     busy.value = false
   }
 }
 
 function saveImage() {
-  if (!qr.value) { flash('码还没生成好，稍等一下'); return }
+  if (!qr.value) { flash(t('qr.notReady')); return }
   const a = document.createElement('a')
   a.href = qr.value
-  a.download = `NoChat-${displayNC.value || '我的二维码'}.png`
+  a.download = `NoChat-${displayNC.value || t('me.myQr')}.png`
   document.body.appendChild(a)
   a.click()
   a.remove()
   // 画布：按下去先变「已保存」，2.2 秒后复原，同时浮一句提示
   savedFlash.value = true
   setTimeout(() => { savedFlash.value = false }, 2200)
-  flash('已保存到相册')
+  flash(t('qr.saved'))
 }
 
 onMounted(build)
@@ -77,7 +81,7 @@ onMounted(build)
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span class="nc-header__title">我的二维码</span>
+      <span class="nc-header__title">{{ t('me.myQr') }}</span>
       <button class="nc-icon-btn" aria-label="扫一扫" @click="router.push('/add-friend/scan')">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M4 12v7a1 1 0 0 0 1 1h7" /><path d="M20 12V5a1 1 0 0 0-1-1h-7" />
@@ -95,7 +99,7 @@ onMounted(build)
         </span>
         <div class="q-me__meta">
           <div class="q-me__nm">{{ shownName }}</div>
-          <div class="q-me__no">{{ displayNC ? `NC号：${displayNC}` : '还没设置NC号' }}</div>
+          <div class="q-me__no">{{ displayNC ? t('qr.ncLabel', { nc: displayNC }) : t('qr.noNcYet') }}</div>
         </div>
       </div>
 
@@ -110,12 +114,12 @@ onMounted(build)
         </div>
       </div>
 
-      <p class="q-tip">别人扫这张码，只会看到我的 NC号名片；<br />要加好友，必须我本人同意。</p>
+      <p class="q-tip">{{ tipParts[0] }}<br />{{ tipParts[1] }}</p>
 
       <div class="q-acts">
-        <button class="nc-btn q-act q-act--line" @click="router.push('/add-friend/scan')">扫一扫</button>
+        <button class="nc-btn q-act q-act--line" @click="router.push('/add-friend/scan')">{{ t('friend.scan.title') }}</button>
         <button class="nc-btn nc-btn--primary q-act" :disabled="busy || !qr" @click="saveImage">
-          {{ savedFlash ? '已保存' : '保存图片' }}
+          {{ savedFlash ? t('qr.savePressed') : t('me.qrSave') }}
         </button>
       </div>
     </div>

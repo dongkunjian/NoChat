@@ -5,8 +5,10 @@
 // 相机权限被拒 → 给「去设置开权限」+ 手动输入兜底；识别失败红条不遮取景框。
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
+const { t, locale } = useI18n()
 
 type ScanState = 'idle' | 'starting' | 'scanning' | 'denied' | 'unsupported' | 'failed'
 const state = ref<ScanState>('idle')
@@ -29,12 +31,12 @@ async function start() {
   const hasDetector = typeof (window as any).BarcodeDetector !== 'undefined'
   if (!navigator.mediaDevices?.getUserMedia) {
     state.value = 'unsupported'
-    message.value = '这台设备/浏览器不给用相机，请改用下面的「输入身份码」。'
+    message.value = t('identity.scan.noCamera')
     return
   }
   if (!hasDetector) {
     state.value = 'unsupported'
-    message.value = '这个浏览器不支持自动识别二维码，请改用下面的「输入身份码」。'
+    message.value = t('identity.scan.noDetector')
     return
   }
   try {
@@ -49,8 +51,8 @@ async function start() {
     const name = e instanceof Error ? e.name : ''
     state.value = name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'failed'
     message.value = state.value === 'denied'
-      ? '相机权限被拒了。去浏览器设置里允许这台站点用相机，或改用下面的「输入身份码」。'
-      : '相机打不开，可能被别的应用占着。重试一次，或改用下面的「输入身份码」。'
+      ? t('identity.scan.cameraDenied')
+      : t('identity.scan.cameraBusy')
   }
 }
 
@@ -85,8 +87,8 @@ onUnmounted(stop)
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
 
-      <h2 class="nc-subpage__h2">扫描身份码</h2>
-      <div class="nc-subpage__lead">把上个设备上显示的身份二维码，放进下面的框里。</div>
+      <h2 class="nc-subpage__h2">{{ t('identity.import.scan') }}</h2>
+      <div class="nc-subpage__lead">{{ t('identity.scan.lead') }}</div>
 
       <!-- 画布 .scan-frame：210 黑底、radius 12、四角白 26、扫描线品牌色 -->
       <div class="scan-frame">
@@ -98,13 +100,13 @@ onUnmounted(stop)
         <div class="scan-frame__line"></div>
       </div>
 
-      <div class="scan-tip">{{ state === 'starting' ? '正在打开相机…' : '对准二维码，自动识别' }}</div>
+      <div class="scan-tip">{{ state === 'starting' ? t('identity.scan.openingCamera') : t('identity.scan.alignHint') }}</div>
 
       <!-- 失败/被拒：红条在取景框下面，不遮框 -->
       <p v-if="message" class="nc-warning-box scan-warn">{{ message }}</p>
       <button v-if="state === 'denied' || state === 'failed'" class="scan-retry" @click="start">重试一次</button>
 
-      <button class="btn-main" @click="router.push('/identity/input')">没法扫码？输入身份码</button>
+      <button class="btn-main" @click="router.push('/identity/input')">{{ t('identity.scan.manualFallback') }}</button>
     </div>
   </section>
 </template>

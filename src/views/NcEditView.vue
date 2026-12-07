@@ -16,9 +16,11 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
+const { t, locale } = useI18n()
 
 const saved = ref(false)
 const savedNumber = ref('')
@@ -28,6 +30,8 @@ const error = ref('')
 const toast = ref('')
 
 const currentNumber = computed(() => store.myNC || '')
+// 译文含 <br />：按标记切段插值，禁 v-html
+const resultParts = computed(() => t('nc.result.sub', { nc: savedNumber.value }).split(/<br \/>/))
 
 function flash(msg: string) {
   toast.value = msg
@@ -37,11 +41,11 @@ function flash(msg: string) {
 /** 名字部分：只允许字母数字，2–16 位。返回错误文案，空串 = 通过。 */
 function validate(raw: string): string {
   const name = raw.trim()
-  if (!name) return '请输入新NC号'
-  if (/\s/.test(name)) return 'NC号里不能有空格'
-  if (!/^[A-Za-z0-9]+$/.test(name)) return '只能用字母和数字，别加符号或中文'
-  if (name.length < 2) return '至少要 2 位'
-  if (name.length > 16) return '最多 16 位'
+  if (!name) return t('nc.validate.empty')
+  if (/\s/.test(name)) return t('nc.validate.space')
+  if (!/^[A-Za-z0-9]+$/.test(name)) return t('nc.validate.chars')
+  if (name.length < 2) return t('nc.validate.tooShort')
+  if (name.length > 16) return t('nc.validate.tooLong')
   return ''
 }
 
@@ -54,7 +58,7 @@ async function save() {
   const name = input.value.trim()
   // 和当前号同名就不用再公布一次
   if (currentNumber.value && currentNumber.value.toUpperCase().startsWith(name.toUpperCase())) {
-    flash('这就是你现在的号')
+    flash(t('nc.sameAsCurrent'))
     return
   }
 
@@ -68,8 +72,8 @@ async function save() {
   } catch (e) {
     const msg = e instanceof Error ? e.message : ''
     error.value = msg.includes('转话站') || msg.includes('网络')
-      ? '网络没连上，号还没公布出去，请检查网络后再试'
-      : (msg || '保存没成功，请再试一次')
+      ? t('nc.saveOffline')
+      : (msg || t('nc.saveFail'))
   } finally { busy.value = false }
 }
 
@@ -87,7 +91,7 @@ onMounted(() => { saved.value = false })
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span class="nc-header__title">{{ saved ? '设置结果' : '设置我的NC号' }}</span>
+      <span class="nc-header__title">{{ saved ? t('nc.result.title') : t('nc.edit.title') }}</span>
       <span class="nc-header__spacer"></span>
     </header>
 
@@ -99,24 +103,24 @@ onMounted(() => { saved.value = false })
             <circle cx="12" cy="12" r="10" />
             <path d="M7 12l3.5 3.5L17 9" />
           </svg>
-          <div class="n-result__title">NC号已保存</div>
+          <div class="n-result__title">{{ t('nc.result.saved') }}</div>
           <div class="n-result__sub">
-            你的NC号已更新为 {{ savedNumber }}。<br />别人可以用这个号搜索到你。
+            {{ resultParts[0] }}<br />{{ resultParts[1] }}
           </div>
         </div>
-        <button class="nc-btn nc-btn--primary nc-btn--block" @click="done">完成</button>
+        <button class="nc-btn nc-btn--primary nc-btn--block" @click="done">{{ t('common.done') }}</button>
       </template>
 
       <!-- 编辑态（画布 #nc-edit） -->
       <template v-else>
         <div class="n-readonly" :class="{ 'n-readonly--empty': !currentNumber }">
-          {{ currentNumber ? `当前：${currentNumber}` : '当前：还没有设置NC号' }}
+          {{ currentNumber ? t('nc.edit.current', { nc: currentNumber }) : t('nc.edit.currentEmpty') }}
         </div>
-        <input v-model="input" class="nc-input n-input" placeholder="输入新NC号（字母/数字）"
+        <input v-model="input" class="nc-input n-input" :placeholder="t('nc.edit.placeholder')"
           maxlength="16" autocomplete="off" spellcheck="false" @keyup.enter="save" />
         <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
         <button class="nc-btn nc-btn--primary nc-btn--block n-save" :disabled="busy" @click="save">
-          {{ busy ? '正在保存…' : '保存' }}
+          {{ busy ? t('nc.busy.saving') : t('common.save') }}
         </button>
       </template>
     </div>

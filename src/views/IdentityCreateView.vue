@@ -13,7 +13,7 @@ import { useAppStore } from '../stores/app'
 
 const router = useRouter()
 const store = useAppStore()
-const { identityCode } = useI18n()
+const { t, locale, identityCode } = useI18n()
 
 const words = ref<string[]>([])
 const confirmed = ref(false)
@@ -23,6 +23,8 @@ const toast = ref('')
 
 const code = computed(() => identityCode(words.value))
 const canEnter = computed(() => confirmed.value && words.value.length === 12 && !busy.value)
+// 译文含 <b>：按标记切段插值，禁 v-html
+const leadParts = computed(() => t('identity.code.lead').split(/<\/?b>/))
 
 function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 2400) }
 
@@ -36,7 +38,7 @@ async function ensureIdentity() {
     }
     // 已经有身份就绝不再生成：再生成一次会顶掉本机身份（旧身份只剩纸上的身份码能找回）
     if (await hasIdentity()) {
-      error.value = '这台设备已经有身份了。要看身份码，去「我 → 我的身份码」。'
+      error.value = t('identity.create.existingError')
       return
     }
     const { phrase } = await createIdentity()
@@ -44,7 +46,7 @@ async function ensureIdentity() {
     words.value = phrase.trim().split(/\s+/).filter(Boolean)
     await store.init()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '没能生成身份，请重试'
+    error.value = e instanceof Error ? e.message : t('identity.create.generateFail')
   }
 }
 
@@ -52,9 +54,9 @@ async function copyCode() {
   if (!code.value) return
   try {
     await navigator.clipboard.writeText(code.value)
-    flash('身份码已复制')
+    flash(t('identity.code.copySuccess'))
   } catch {
-    flash('复制没成功，请手动抄写')
+    flash(t('identity.code.copyFail'))
   }
 }
 
@@ -69,7 +71,7 @@ async function enter() {
     sessionStorage.setItem('nochat_face_bypass', '1')
     router.replace('/messages')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '进不去，请重试'
+    error.value = e instanceof Error ? e.message : t('identity.code.enterFail')
   } finally { busy.value = false }
 }
 
@@ -83,9 +85,9 @@ onMounted(ensureIdentity)
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
 
-      <h2 class="nc-subpage__h2">抄好你的身份码</h2>
+      <h2 class="nc-subpage__h2">{{ t('identity.code.title') }}</h2>
       <div class="nc-subpage__lead">
-        这 12 个词是你找回身份的<b>唯一凭据</b>。只显示这一次，抄到纸上或截屏或复制保存。
+        {{ leadParts[0] }}<b>{{ leadParts[1] }}</b>{{ leadParts[2] }}
       </div>
 
       <!-- 3×4 词卡：画布 .phrase-grid，词序左上→右下；未生成时留 12 个空格保版面 -->
@@ -98,18 +100,18 @@ onMounted(ensureIdentity)
       <!-- 琥珀警告卡：图标 56 + 14-700 两行 -->
       <div class="warnbox">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
-        <span>请妥善保存，丢失身份码，<br />身份将永远找不回来！</span>
+        <span>{{ t('identity.code.warn') }}</span>
       </div>
 
       <label class="confirm-row">
         <input v-model="confirmed" type="checkbox" class="confirm-row__box" />
-        <span>我已经抄好了</span>
+        <span>{{ t('identity.code.checked') }}</span>
       </label>
 
       <div class="copy-feedback">{{ toast }}</div>
-      <button class="btn-main btn-main--copy" @click="copyCode">复制身份码</button>
+      <button class="btn-main btn-main--copy" @click="copyCode">{{ t('identity.code.copy') }}</button>
       <button class="btn-main" :class="{ 'btn-main--off': !canEnter }" :disabled="!canEnter" @click="enter">
-        {{ busy ? '正在进入…' : '进入 NoChat' }}
+        {{ busy ? t('identity.code.entering') : t('identity.code.enter') }}
       </button>
       <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
     </div>

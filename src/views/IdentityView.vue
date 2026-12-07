@@ -5,8 +5,10 @@
 // 画布 caption 硬口径：身份只在这台手机上生成；已有身份走「接入」，本机不出码。
 import { useRouter } from 'vue-router'
 import { VERSION } from '../core/update'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
+const { t, locale } = useI18n()
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-round-v5.png')
 
 function create() { router.push('/identity/create') }
@@ -17,21 +19,21 @@ function existing() { router.push('/identity/restore') }
 <template>
   <section class="nc-page nc-page--list identity">
     <img class="identity__logo" :src="logoSrc" alt="NoChat" />
-    <h2 class="identity__h2">创建/登录身份</h2>
+    <h2 class="identity__h2">{{ t('identity.create.title') }}</h2>
     <div class="identity__tag">
-      不依赖手机号、邮箱或任何第三方凭据，<br />你的全球惟一身份由本机独立生成
+      {{ t('identity.create.desc') }}
     </div>
 
     <button class="identity__main" @click="create">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg>
-      创建身份
+      {{ t('identity.create.cta') }}
     </button>
     <button class="identity__sub" @click="existing">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l2 2M14 9l2 2"/></svg>
-      我已有身份
+      {{ t('identity.create.have') }}
     </button>
 
-    <div class="identity__version">NoChat v{{ VERSION }}</div>
+    <div class="identity__version">{{ t('identity.version', { version: VERSION }) }}</div>
   </section>
 </template>
 
