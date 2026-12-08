@@ -10,7 +10,7 @@ const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
 const { t, locale } = useI18n()
-const gid = computed(() => String(route.params.id || ''))
+const gid = computed(() => String(route.params.gid || ''))
 
 const draft = ref('')
 const showEmoji = ref(false)
@@ -154,7 +154,13 @@ async function invite(pub: string) {
 const invitable = computed(() => store.contactList.filter(c => !group.value?.members.some(m => m.pubkey === c.pubkey)))
 
 watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
-onMounted(async () => { await store.refresh(); await store.loadMessages(gid.value); scrollBottom() })
+onMounted(async () => {
+  await store.refresh()
+  await store.loadMessages(gid.value)
+  scrollBottom()
+  // group-leave 兜底路由以 ?sub=leave 跳到本页，自动触发既有退群确认（走系统 confirm，与画布一致）
+  if (route.query.sub === 'leave' && gid.value) void leave()
+})
 onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state === 'recording') recorder.stop() })
 </script>
 
