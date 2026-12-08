@@ -394,6 +394,9 @@ export const zhCN = {
   'settings.notify.permissionError': '提醒权限申请失败，可在浏览器设置里手动打开',
   'settings.darkMode.on': '深色模式已开启',
   'settings.darkMode.off': '深色模式已关闭',
+  'settings.translate.on': '消息翻译已开启',
+  'settings.translate.off': '消息翻译已关闭',
+  'settings.translate.neverHint': '身份码 / NC号 / 系统通知始终不翻译。',
 
   // ── security（PC 锁屏 / 扫码唤醒 / 远程下线 / 门禁） ──────────────
   'security.viewGate': '验证本人后查看',

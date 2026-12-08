@@ -465,6 +465,9 @@ export const en = {
     'Permission request failed. Enable notifications manually in your browser settings.',
   'settings.darkMode.on': 'Dark mode on',
   'settings.darkMode.off': 'Dark mode off',
+  'settings.translate.on': 'Message translation on',
+  'settings.translate.off': 'Message translation off',
+  'settings.translate.neverHint': 'Identity codes, NC numbers and system notices are never translated.',
 
   // ── security ─────────────────────────────────────────────────
   'security.viewGate': "Verify it's you",

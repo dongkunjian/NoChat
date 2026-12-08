@@ -67,6 +67,8 @@ describe('翻译核心层 · 09 规格不变量', () => {
 describe('翻译 UI 接线 · ChatView 静态契约', () => {
   const root = resolve(__dirname, '../..')
   const chatView = readFileSync(resolve(root, 'src/views/ChatView.vue'), 'utf8')
+  const settingsView = readFileSync(resolve(root, 'src/views/SettingsView.vue'), 'utf8')
+  const prefs = readFileSync(resolve(root, 'src/composables/useTranslatePrefs.ts'), 'utf8')
   const theme = readFileSync(resolve(root, 'src/styles/theme.css'), 'utf8')
 
   it('ChatView 接入核心层 API', () => {
@@ -89,11 +91,23 @@ describe('翻译 UI 接线 · ChatView 静态契约', () => {
     expect(chatView).toContain('transRecords')
   })
 
-  it('右上角消息翻译开关 + 目标语言设置', () => {
-    expect(chatView).toContain('消息翻译')
-    expect(chatView).toContain('nc-sw--on')
-    expect(chatView).toContain('chat.trans.targetLang')  // 翻译目标语言（i18n key）
-    expect(chatView).toContain('changeTargetLang')
+  it('聊天页不再有全局翻译开关面板（老板裁决：设置类归设置）', () => {
+    expect(chatView).not.toContain('nc-trans-panel')
+    expect(chatView).not.toContain('showTransSettings')
+    expect(chatView).not.toContain('toggleAutoTranslate')
+  })
+
+  it('全局翻译开关 + 目标语言已迁到设置页（我 → 设置）', () => {
+    expect(settingsView).toContain('chat.trans.title')
+    expect(settingsView).toContain('chat.trans.autoDesc')
+    expect(settingsView).toContain('chat.trans.targetLang')
+    expect(settingsView).toContain('toggleTranslate')
+    expect(settingsView).toContain('CLOUD_CONSENT_KEY')
+    expect(settingsView).toContain('cloudConsentPrompt')
+    expect(settingsView).toContain('SUPPORTED_LANGUAGES')
+    // 偏好由共享单例提供，聊天页与设置页读写同一份
+    expect(prefs).toContain('useTranslatePrefs')
+    expect(chatView).toContain('useTranslatePrefs')
   })
 
   it('永不翻译命中只提示，云端需数据出境同意', () => {

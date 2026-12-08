@@ -397,6 +397,9 @@ export const zhTW = {
   'settings.notify.permissionError': '提醒權限申請失敗，可在瀏覽器設定裡手動開啟',
   'settings.darkMode.on': '深色模式已開啟',
   'settings.darkMode.off': '深色模式已關閉',
+  'settings.translate.on': '訊息翻譯已開啟',
+  'settings.translate.off': '訊息翻譯已關閉',
+  'settings.translate.neverHint': '身份碼 / NC號 / 系統通知始終不翻譯。',
 
   // ── security ───────────────────────────────────────────────────
   'security.viewGate': '驗證本人後查看',

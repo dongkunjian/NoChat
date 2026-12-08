@@ -8,11 +8,14 @@ import type { Message } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
 import {
   translateText, makeTranslationRecord, checkNeverTranslate,
-  SUPPORTED_LANGUAGES, DEFAULT_TARGET_LANG, CLOUD_CONSENT_KEY, cloudConsentPrompt,
+  SUPPORTED_LANGUAGES, CLOUD_CONSENT_KEY, cloudConsentPrompt,
   type Lang, type TranslationRecord,
 } from '../core/translate'
+import { useTranslatePrefs } from '../composables/useTranslatePrefs'
 
 const store = useAppStore()
+// 翻译偏好来自共享单例（设置在「我 → 设置」里改，这里只读取生效）
+const { autoTranslate, targetLang, setAutoTranslate } = useTranslatePrefs()
 
 // ===== 聊天内容翻译（1:1 复刻微信「翻译消息」，基于 09 规格核心层） =====
 // 译文只增不改：独立派生记录，不写回 store.messages、不进协议/中继。
@@ -21,23 +24,6 @@ const transRecords = ref<Map<string, TranslationRecord>>(new Map())
 const transViews = ref<Map<string, TransView>>(new Map())
 const transBusy = ref<Set<string>>(new Set())
 const transMenu = ref<{ id: string; x: number; y: number } | null>(null)
-const autoTranslate = ref(false)
-const targetLang = ref<Lang>(DEFAULT_TARGET_LANG)
-const showTransSettings = ref(false)
-
-function loadTransPrefs() {
-  try {
-    autoTranslate.value = localStorage.getItem('trans-auto') === '1'
-    const l = localStorage.getItem('trans-lang') as Lang | null
-    if (l && SUPPORTED_LANGUAGES.includes(l)) targetLang.value = l
-  } catch { /* 存储不可用时用默认值 */ }
-}
-function saveTransPrefs() {
-  try {
-    localStorage.setItem('trans-auto', autoTranslate.value ? '1' : '0')
-    localStorage.setItem('trans-lang', targetLang.value)
-  } catch { /* 忽略 */ }
-}
 
 /** 翻译一条消息（微信：长按→翻译）。永不翻译命中只提示，不产出译文。 */
 async function doTranslate(m: Message) {
@@ -91,21 +77,13 @@ async function copyMessage(msgId: string) {
   } catch { flash(t('chat.copy.fail')) }
 }
 
-/** 开启自动翻译：云端未同意时若用户开启，先做「数据出境」知情确认。 */
-function toggleAutoTranslate() {
-  if (!autoTranslate.value) {
-    const consented = localStorage.getItem(CLOUD_CONSENT_KEY) === '1'
-    if (!consented && !window.confirm(cloudConsentPrompt((k) => t(k)))) return
-  }
-  autoTranslate.value = !autoTranslate.value
-  saveTransPrefs()
-  if (autoTranslate.value) {
-    for (const m of store.messages) {
-      if (m.type === 'text' && m.from !== store.myPub && !transRecords.value.has(m.id)) void doTranslate(m)
-    }
+/** 自动翻译由设置页控制开关；这里在「开启」瞬间做一次批量翻译 + 数据出境确认。 */
+async function onAutoTranslateEnabled() {
+  if (!autoTranslate.value) return
+  for (const m of store.messages) {
+    if (m.type === 'text' && m.from !== store.myPub && !transRecords.value.has(m.id)) void doTranslate(m)
   }
 }
-function changeTargetLang(l: Lang) { targetLang.value = l; saveTransPrefs() }
 const route = useRoute()
 const router = useRouter()
 const { t, locale } = useI18n()
@@ -307,9 +285,11 @@ const chatTimeLabel = computed(() => {
 
 watch(() => store.messages.length, scrollBottom)
 watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
+// 设置页打开自动翻译后，本聊天页对已有消息补一次翻译
+watch(autoTranslate, (on) => { if (on) void onAutoTranslateEnabled() })
 
 onMounted(async () => {
-  loadTransPrefs()
+  if (autoTranslate.value) void onAutoTranslateEnabled()
   store.onDirectState((s) => { directState.value = s })
   if (isSelf.value) void store.refresh()
   try {
@@ -337,25 +317,7 @@ onUnmounted(() => {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg>
         {{ t('chat.direct.title') }}
       </button>
-      <button class="nc-icon-btn" aria-label="聊天设置" @click="showTransSettings = !showTransSettings">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
-      </button>
     </header>
-
-    <!-- 右上角「…」面板：消息翻译开关 + 目标语言（微信式） -->
-    <div v-if="showTransSettings" class="nc-trans-panel" @click.self="showTransSettings = false">
-      <div class="nc-trans-panel__row">
-        <span>{{ t('chat.trans.title') }}</span>
-        <button class="nc-sw" :class="{ 'nc-sw--on': autoTranslate }" role="switch" :aria-checked="autoTranslate" @click="toggleAutoTranslate"></button>
-      </div>
-      <div class="nc-trans-panel__note">{{ t('chat.trans.autoDesc') }}</div>
-      <div class="nc-trans-panel__label">{{ t('chat.trans.targetLang') }}</div>
-      <div class="nc-trans-panel__langs">
-        <button v-for="l in SUPPORTED_LANGUAGES" :key="l" class="nc-trans-lang"
-          :class="{ 'nc-trans-lang--on': targetLang === l }" @click="changeTargetLang(l)">{{ l }}</button>
-      </div>
-      <button class="nc-trans-panel__close" @click="showTransSettings = false">{{ t('common.close') }}</button>
-    </div>
 
     <div ref="listEl" class="nc-chat__messages">
       <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>

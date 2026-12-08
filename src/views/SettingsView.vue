@@ -18,10 +18,17 @@ import { useAppStore } from '../stores/app'
 import { getThemePref, setThemePref, watchSystemTheme } from '../core/theme'
 import { VERSION } from '../core/update'
 import { useI18n } from '../i18n/composables/useI18n'
+import {
+  SUPPORTED_LANGUAGES, CLOUD_CONSENT_KEY, cloudConsentPrompt,
+  type Lang,
+} from '../core/translate'
+import { useTranslatePrefs } from '../composables/useTranslatePrefs'
 
 const router = useRouter()
 const store = useAppStore()
 const { t, locale } = useI18n()
+const { autoTranslate, targetLang, setAutoTranslate, setTargetLang } = useTranslatePrefs()
+const showLangPicker = ref(false)
 
 const dark = ref(getThemePref() === 'dark')
 const notifyOn = ref(typeof Notification !== 'undefined' && Notification.permission === 'granted')
@@ -81,6 +88,20 @@ function toggleDark(e: Event) {
   flash(on ? t('settings.darkMode.on') : t('settings.darkMode.off'))
 }
 
+/** 消息翻译总开关：开启时若云端未同意，先做「数据出境」知情确认。 */
+function toggleTranslate(e: Event) {
+  const on = (e.target as HTMLInputElement).checked
+  if (on) {
+    const consented = localStorage.getItem(CLOUD_CONSENT_KEY) === '1'
+    if (!consented && !window.confirm(cloudConsentPrompt((k) => t(k)))) return
+  }
+  setAutoTranslate(on)
+  flash(on ? t('settings.translate.on') : t('settings.translate.off'))
+}
+
+function chooseLang(l: Lang) { setTargetLang(l); showLangPicker.value = false }
+const targetLangLabel = computed(() => targetLang.value)
+
 // 开关显示的是「实际是不是深色」，所以跟随系统时也要跟着系统变
 function syncDarkState() {
   const pref = getThemePref()
@@ -137,6 +158,28 @@ onUnmounted(() => {
         </div>
       </div>
 
+      <!-- 消息翻译：老板裁决——全局开关从聊天页迁到此处，聊天页只留长按单条翻译 -->
+      <div class="nc-cellgrp">
+        <div class="nc-cell nc-cell--switch">
+          <span class="nc-cell__label">{{ t('chat.trans.title') }}</span>
+          <label class="nc-switch" @click.stop>
+            <input type="checkbox" :checked="autoTranslate" @change="toggleTranslate" />
+            <span class="nc-switch__track"></span>
+          </label>
+        </div>
+        <div class="nc-cell__note">{{ t('chat.trans.autoDesc') }}</div>
+        <div class="nc-cell" role="button" tabindex="0" @click="showLangPicker = !showLangPicker">
+          <span class="nc-cell__label">{{ t('chat.trans.targetLang') }}</span>
+          <span class="nc-cell__value">{{ targetLangLabel }}</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+        <div v-if="showLangPicker" class="nc-lang-picker">
+          <button v-for="l in SUPPORTED_LANGUAGES" :key="l" class="nc-lang-picker__item"
+            :class="{ 'nc-lang-picker__item--on': targetLang === l }" @click="chooseLang(l)">{{ l }}</button>
+        </div>
+        <div class="nc-cell__note">{{ t('settings.translate.neverHint') }}</div>
+      </div>
+
       <div class="nc-cellgrp">
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/about')">
           <span class="nc-cell__label">{{ t('settings.about') }}</span>
@@ -157,4 +200,30 @@ onUnmounted(() => {
 <style scoped>
 /* 画布 .formpage：底 --form-bg、padding 16 */
 .s-body { padding: 16px; }
+.nc-cell__note {
+  padding: 6px 16px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.nc-lang-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 16px 12px;
+}
+.nc-lang-picker__item {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-radius: 16px;
+  padding: 5px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.nc-lang-picker__item--on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
 </style>

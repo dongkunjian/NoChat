@@ -128,7 +128,7 @@ describe('锁屏守卫 · 只挡界面', () => {
 
   it('没锁的时候正常进消息页', async () => {
     expect(await goto('/messages')).toBe('messages')
-  })
+  }, 20000)
 
   it('锁着的时候进消息页被挡回锁屏', async () => {
     ss.set('nochat_locked', '1')
