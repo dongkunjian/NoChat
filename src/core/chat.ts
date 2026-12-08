@@ -99,7 +99,7 @@ function selfSyncPacket(opts: {
   }
 }
 
-// ---------- 文件传输助手：发给自己（跨设备） ----------
+// ---------- 自我副本：发给自己（跨设备） ----------
 export const SELF_CONV = 'self'
 // 统一走 SELF_SYNC 的 op:'note'（方案 §3.1.4）：与消息副本同一条处理路径，老版本仍发 SELF_NOTE。
 export async function sendSelfNote(body: Omit<MessageBody, 'v' | 'clientId'>): Promise<Message> {
@@ -221,7 +221,7 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   const id = await getIdentity()
   if (!id) return null
 
-  // 多端同步（方案 §3.1.3）：消息副本 / 文件传输助手。
+  // 多端同步（方案 §3.1.3）：消息副本 / 自我副本。
   // 必须放在 `ev.pub === myPub → 丢弃` 之前——副本的签名者正是我自己。
   // 自己发的自己别吃：副本带 ['d', myDeviceId]，receiveSelfSync 内部按 deviceId 跳过。
   if (ev.kind === EVENT_KIND.SELF_SYNC) {
@@ -230,7 +230,7 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
     return receiveSelfSync(ev)
   }
 
-  // 文件传输助手（旧版 SELF_NOTE 1013）：委托给统一的副本处理路径，保持向后兼容。
+  // 自我副本（旧版 SELF_NOTE 1013）：委托给统一的副本处理路径，保持向后兼容。
   if (ev.kind === EVENT_KIND.SELF_NOTE) {
     const toTag = ev.tags.find(t => t[0] === 'p')?.[1]
     if (ev.pub !== id.edPubHex || toTag !== id.edPubHex) return null // 别人伪造的「我的笔记」丢弃
@@ -283,7 +283,7 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   return msg
 }
 
-// 旧版文件传输助手（SELF_NOTE 1013）：老版本发的笔记仍要能收。
+// 旧版自我副本（SELF_NOTE 1013）：老版本发的笔记仍要能收。
 // 去重口径与新路径一致（L1 id / L2 clientId / L3 markSeen），不覆盖老数据。
 async function receiveLegacySelfNote(ev: WireEvent, myPub: string, xSeedHex: string): Promise<Message | null> {
   let contentText: string

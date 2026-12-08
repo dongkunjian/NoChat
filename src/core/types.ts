@@ -50,13 +50,13 @@ export interface MediaPayload {
   mime: string
   dataUrl: string     // 本地明文 dataURL（仅本机存储展示）
   durationMs?: number // 语音时长
-  fileName?: string   // 文件名（文件传输助手）
+  fileName?: string   // 文件名（自我副本）
   cipher?: string     // 加密后的 dataURL（走中继传输）
 }
 
 export interface Message {
   id: string            // 事件 id
-  convId: string        // 会话 id：单聊=对方 pubkey；群聊=group id；文件传输助手='self'
+  convId: string        // 会话 id：单聊=对方 pubkey；群聊=group id；自我副本='self'
   kind: 'dm' | 'group'
   from: string          // 发送者 pubkey
   to?: string           // 单聊接收者
@@ -106,7 +106,7 @@ export const EVENT_KIND = Object.freeze({
   /** @deprecated 主副设备模型的遗留：不再有「控制权转移」。仅保留常量值。 */
   DEVICE_ROTATE: 1011,
   NC_CLAIM: 1012,                // NC号声明：签名公布「这个号 -> 我的名片」
-  SELF_NOTE: 1013,               // 文件传输助手（旧版）。兼容接收，新发送走 SELF_SYNC
+  SELF_NOTE: 1013,               // 自我副本（旧版）。兼容接收，新发送走 SELF_SYNC
   DIRECT_SIGNAL: 1014,           // 同一 WiFi 直连：交换 WebRTC 连接信息
   VERSION_BEACON: 1015,          // 版本信标：签名广播「我在用 vX」
   IDENTITY_HANDOFF: 1016,        // 身份交接：老设备用新设备临时公钥加密 12 词身份码
@@ -281,7 +281,7 @@ export interface SelfSyncMsg {
   ts: number
 }
 
-/** 文件传输助手副本：op:'note'，body 与 op:'msg' 一致（统一处理路径） */
+/** 自我副本副本：op:'note'，body 与 op:'msg' 一致（统一处理路径） */
 export interface SelfSyncNote {
   op: 'note'
   sid: string

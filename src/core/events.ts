@@ -54,7 +54,7 @@ export function dmTags(toPub: string): string[][] {
 export function groupTags(groupId: string): string[][] {
   return [[TAGS.group, groupId], versionTag()]
 }
-/** 发给我自己（备份/自我副本/文件传输助手）：p = 我的 pubkey */
+/** 发给我自己（备份/自我副本/自我副本）：p = 我的 pubkey */
 export function selfTags(myPub: string): string[][] {
   return [[TAGS.recipient, myPub], versionTag()]
 }

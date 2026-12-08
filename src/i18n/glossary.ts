@@ -111,7 +111,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     zh: '发给自己',
     en: 'Message yourself',
     kind: 'functional',
-    note: '与"文件传输助手"→ File Transfer 区分，不混用',
+    note: '与"自我副本"→ File Transfer 区分，不混用',
     forbiddenEn: ['File Transfer', 'Notes to self'],
   },
 ]

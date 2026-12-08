@@ -41,7 +41,7 @@ export async function myDeviceId(): Promise<string> {
 /** 测试/恢复流程里换了 deviceId 时调用，清掉缓存。 */
 export function resetDeviceIdCache() { cachedDeviceId = '' }
 
-/** 会话里我们自己的 conv（文件传输助手）。与 chat.SELF_CONV 同值，避免循环依赖不 import。 */
+/** 会话里我们自己的 conv（自我副本）。与 chat.SELF_CONV 同值，避免循环依赖不 import。 */
 const SELF_CONV = 'self'
 
 // 发送失败重试节奏：与 chat.ts 的 RETRY_DELAYS 一致（1s/2s/4s）

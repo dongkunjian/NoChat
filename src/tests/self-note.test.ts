@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { randomSeed } from '../core/mnemonic'
 import { deriveIdentity, encryptFor, decryptFrom } from '../core/crypto'
 
-// 文件传输助手：发给自己的消息/文件/图片，用「自己的加密公钥」加密。
+// 自我副本：发给自己的消息/文件/图片，用「自己的加密公钥」加密。
 // 中继只见密文；只有持同一身份的另一台设备能解开——别的设备/别人解不开。
-describe('文件传输助手加密', () => {
+describe('自我副本加密', () => {
   it('自己能解开发给自己的内容', async () => {
     const me = await deriveIdentity(randomSeed())
     const payload = JSON.stringify({ type: 'file', media: { mime: 'application/pdf', dataUrl: 'data:application/pdf;base64,...', fileName: '合同.pdf' } })
