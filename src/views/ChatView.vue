@@ -87,7 +87,7 @@ async function onAutoTranslateEnabled() {
 const route = useRoute()
 const router = useRouter()
 const { t, locale } = useI18n()
-const id = computed(() => String(route.params.id || ''))
+const id = computed(() => String(route.params.convId || ''))
 const isSelf = computed(() => id.value === store.SELF_CONV)
 const fileInput = ref<HTMLInputElement | null>(null)
 const directOpen = ref(false)
