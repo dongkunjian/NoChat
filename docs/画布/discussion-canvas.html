@@ -160,6 +160,24 @@
   [data-theme="dark"] .pcwide .anger { color:#c2c9d6; }
   [data-theme="dark"] .pcwide .feat { color:#c2c9d6; }
 
+  /* ===== PC/平板扫码登录页：微信式三端登录 ===== */
+  .pcwide.login-ui { min-height:610px; }
+  .pcwide .login-chip { display:inline-block; font-size:12px; color:var(--brand-deep); background:var(--brand-soft); border:1px solid var(--brand-line); border-radius:20px; padding:5px 12px; margin-bottom:16px; }
+  .pcwide .card .login-title { font-size:22px; line-height:1.35; margin:14px 0 8px; color:var(--text); }
+  .pcwide .card .login-sub { font-size:13.5px; color:var(--text-2); line-height:1.7; margin-bottom:18px; }
+  .pcwide .qrbox.login-qrbox { position:relative; padding:12px; box-shadow:0 8px 20px rgba(37,99,235,.12); }
+  .pcwide .qrbox.login-qrbox svg { width:132px; height:132px; }
+  .pcwide .qr-scan-icon { position:absolute; left:50%; top:50%; width:34px; height:34px; transform:translate(-50%,-50%); border-radius:9px; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; border:3px solid #fff; box-shadow:0 3px 10px rgba(29,78,216,.35); }
+  .pcwide .qrbox.login-qrbox .qr-scan-icon svg { width:19px; height:19px; }
+  .pcwide .login-guide { font-size:13px; color:var(--text-2); margin:12px 0 14px; line-height:1.6; }
+  .pcwide .install-desk { width:100%; max-width:280px; border:1px solid var(--brand-line); background:var(--brand-soft); color:var(--brand-deep); border-radius:11px; padding:11px 14px; font-size:14px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:8px; text-decoration:none; }
+  .pcwide .install-desk svg { width:17px; height:17px; }
+  .pcwide .login-steps { width:100%; max-width:280px; margin-top:16px; display:flex; flex-direction:column; gap:7px; text-align:left; }
+  .pcwide .login-step { display:flex; align-items:center; gap:9px; font-size:13px; color:var(--text-2); }
+  .pcwide .step-num { width:20px; height:20px; border-radius:50%; background:var(--brand-soft); color:var(--brand-deep); border:1px solid var(--brand-line); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex:0 0 20px; }
+  .pcwide .login-note { font-size:12px; color:var(--text-3); margin-top:14px; line-height:1.65; }
+  .caption a { color:var(--brand-deep); font-weight:700; }
+
   /* ===== 第0屏 身份：真实界面 ===== */
   .identity { flex:1; background:var(--list-bg); display:flex; flex-direction:column; align-items:center; padding:80px 30px 30px; }
   .identity .logo { width:70px; height:70px; border-radius:16px; }
@@ -652,6 +670,35 @@
 /* 整改D：可选行（单选/多选）的可点击反馈 */
   .cell[data-radio], .cell[data-check] { cursor:pointer; }
   .cell[data-radio]:hover, .cell[data-check]:hover { background:var(--soft-bg); }
+
+  /* ===== 聊天内容翻译（1:1复刻微信「翻译消息」）—— 融入现有 .msg/.bubble 体系 ===== */
+  /* 微信：长按菜单复制/转发/收藏/删除/翻译；译文在气泡内原文下方细线分隔+灰字 */
+  .msg .bubble .trans-block { margin-top:7px; padding-top:7px; border-top:1px solid rgba(0,0,0,.12); }
+  [data-theme="dark"] .msg .bubble .trans-block { border-top-color:rgba(255,255,255,.16); }
+  .msg .bubble .trans-block .trans-line { font-size:13px; color:var(--text-2); line-height:1.5; }
+  .msg.me .bubble .trans-line { color:#1f3d17; }
+  [data-theme="dark"] .msg.me .bubble .trans-line { color:#e6f4ec; }
+  .msg .bubble .trans-block .trans-toggle { font-size:11px; color:var(--link); margin-top:4px; display:flex; gap:14px; }
+  .msg .bubble .trans-block .trans-toggle b { font-weight:600; color:var(--brand-deep); }
+  [data-theme="dark"] .msg .bubble .trans-block .trans-toggle b { color:#9dbdff; }
+  /* 长按菜单里的「翻译」项高亮（微信菜单项） */
+  .msg-act .mi-trans { color:#9dbdff; }
+  /* 右上角「…」弹出面板：消息翻译开关（微信：聊天信息 → 消息翻译） */
+  .more-sheet { position:absolute; top:50px; right:8px; width:210px; background:var(--card-bg); border:1px solid var(--border); border-radius:10px; box-shadow:var(--shadow); z-index:6; padding:6px 0; }
+  .more-sheet .ms-row { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; font-size:14px; color:var(--text); }
+  .more-sheet .ms-row + .ms-row { border-top:1px solid var(--row-line); }
+  .more-sheet .ms-note { font-size:11px; color:var(--text-3); padding:0 14px 8px; line-height:1.5; }
+  /* 微信式开关 */
+  .sw { width:42px; height:24px; border-radius:12px; background:#c8c8c8; position:relative; flex:0 0 42px; transition:background .18s; }
+  .sw::after { content:''; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:left .18s; }
+  .sw.on { background:#07c160; }
+  .sw.on::after { left:20px; }
+  /* 凭据不翻译轻提示 */
+  .trans-deny { background:var(--amber-soft); border:1px solid var(--amber-line); color:var(--amber-text); border-radius:8px; padding:9px 12px; font-size:12px; line-height:1.5; margin:8px 12px; }
+  /* 语言选择行（微信：翻译目标语言） */
+  .lang-opt { display:flex; align-items:center; justify-content:space-between; padding:11px 16px; font-size:14px; color:var(--text); }
+  .lang-opt + .lang-opt { border-top:1px solid var(--row-line); }
+  .lang-opt .tick { color:var(--brand); font-weight:700; }
   </style>
 </head>
 <body data-theme="light">
@@ -659,7 +706,7 @@
   <div class="brand"><img src="nc-round-v5.png" alt="logo"> NoChat 讨论画布 · 真机模拟</div>
   <div class="links">
     <a href="#welcome">-1屏 手机</a>
-    <a href="#welcome-pc">-1屏 PC</a>
+    <a href="#welcome-pc">PC/平板·扫码登录</a>
     <a href="#welcome-logic">-1屏 说明</a>
     <a href="#identity">第0屏 身份</a>
     <a href="#identity-create">第0.1屏 创建身份</a>
@@ -748,7 +795,7 @@
   <!-- ===== 核心法则 ===== -->
   <div class="core-law" id="law">
     <h3>NOCHAT 圈子 · 核心法则</h3>
-    <div class="quote">只要有人在看任何人的朋友圈，这个人就变成了一个中转站——一个密文中转站。</div>
+    <div class="quote">只要有人在看任何人的圈子，这个人就变成了一个中转站——一个密文中转站。</div>
     <div class="qv">—— 老板定的规矩，整个分布式圈子的地基</div>
   </div>
 
@@ -795,9 +842,9 @@
 <span class="tagline">宣传语只在说明里，不进屏幕：「畅快聊天，自由一点」「去中心化聊天工具，永不封号」「轻量化设计，即开即用」。</span></div>
     </div>
 
-    <!-- 第-1屏 PC欢迎页：老的大厂风双栏（改造版） -->
+    <!-- 第-1屏 PC欢迎页：微信式三端登录（PC/平板共用） -->
     <div class="column" id="welcome-pc">
-      <div class="pcwide">
+      <div class="pcwide login-ui">
         <div class="aside">
           <span class="eyebrow">一种更安静的聊天方式</span>
           <div class="bigtitle">想聊就聊<br>去中心化 永不封号</div>
@@ -810,10 +857,11 @@
           </div>
         </div>
         <div class="card">
+          <span class="login-chip">微信式三端登录 · PC / 平板</span>
           <img class="logo" src="nc-round-v5.png" alt="NoChat">
-          <h2>NoChat</h2>
-          <div class="slogan">畅快聊天，自由一点</div>
-          <div class="qrbox"><svg viewBox="0 0 150 150" shape-rendering="crispEdges">
+          <div class="login-title">用手机扫一扫登录</div>
+          <div class="login-sub">手机是唯一能创建身份的设备，扫一扫即可登入</div>
+          <div class="qrbox login-qrbox"><svg viewBox="0 0 150 150" shape-rendering="crispEdges">
             <rect width="150" height="150" fill="#fff"/>
             <g fill="#1d4ed8">
               <path d="M12 12h30v6h-6v6h-6v-6h-6v6h-6v-6h-6z M12 30h6v12h-6z M24 30h6v12h-6z M12 48h30v6h-30z M108 12h30v6h-6v6h-6v-6h-6v6h-6v-6h-6z M108 30h6v12h-6z M120 30h6v12h-6z M108 48h30v6h-30z"/>
@@ -823,13 +871,21 @@
               <path d="M54 66h6v6h-6z M66 66h6v6h-6z M78 66h18v6h-18z M54 78h6v12h-6z M66 84h6v6h-6z M78 78h6v6h-6z M90 78h6v6h-6z M102 66h6v18h-6z M54 96h6v6h-6z M66 96h18v6h-18z M90 96h6v6h-6z M102 96h6v6h-6z M66 108h6v6h-6z M84 108h6v12h-6z M96 108h6v6h-6z"/>
             </g>
             <circle cx="75" cy="75" r="13" fill="#fff"/><circle cx="75" cy="75" r="9" fill="#2563eb"/>
-          </svg></div>
-          
+          </svg>
+            <span class="qr-scan-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 8h8v8H8z"/><path d="M11 12h2"/></svg></span>
+          </div>
+          <div class="login-guide">打开手机 NoChat → 扫一扫 → 在手机上确认授权</div>
+          <a class="install-desk" href="#welcome"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>安装到桌面</a>
+          <div class="login-steps">
+            <div class="login-step"><span class="step-num">1</span><span>手机创建身份</span></div>
+            <div class="login-step"><span class="step-num">2</span><span>用手机扫本页二维码</span></div>
+            <div class="login-step"><span class="step-num">3</span><span>登录成功</span></div>
+          </div>
+          <div class="login-note">本页没有「创建身份」按钮，也没有「输入身份码」入口；平板端同此登录方式。</div>
         </div>
       </div>
-      <div class="caption"><h3>第 -1 屏 · PC 打开（老欢迎页改造）</h3>沿用老的大厂风双栏：左边情怀文案，右边 logo + 二维码。<b>二维码把入口递给手机</b>，手机扫一下进<b>第 -1 页</b>。<br><span class="tagline">手机进第 -1 页后，系统判断是否已经安装过：<b>没装</b> → 提示安装；<b>装了</b> → 提示打开 NoChat。身份永远在手机上生成，电脑不生成。PC 端安装是以后阶段的事，这一屏先不放。</span></div>
+      <div class="caption"><h3>第 -1 屏 · PC / 平板微信式扫码登录</h3>PC / 平板无身份时只显示<b>登录二维码</b>与<b>安装到桌面</b>按钮；手机扫本页二维码并在手机上确认授权，PC / 平板才登录。<b>没有「创建身份」按钮，没有「输入身份码」入口。</b><br><span class="tagline">步骤：① 手机创建身份 → ② 用手机扫本页二维码 → ③ 登录成功。平板端同此登录方式。<a href="#welcome-logic">查看三端登录逻辑 →</a></span></div>
     </div>
-
     <!-- 第0屏 身份 -->
     <div class="column" id="identity">
       <div class="phone">
@@ -972,7 +1028,7 @@
           </div>
           <div class="result-toast" id="input-toast"></div>
         </div>
-        <div class="caption"><h3>第 0.2 屏 · 分支② 输入身份码</h3>屏幕里只留「粘贴身份码」主路径；下面 12 个空框是<b>逐个填</b>的备用路径，顺序必须和原身份码一致（左上→右下）。没人记得住 12 个词，所以<b>粘贴是主路径</b>：备忘录复制好→点「粘贴身份码」→框里显示内容。下方 12 个大框带灰色序号，是逐个填写的兜底方式。<b>识别成功→进第一屏·消息；身份码有错→红色提示。</b>
+        <div class="caption"><h3>第 0.2 屏 · 分支② 输入身份码</h3>屏幕里只留「粘贴身份码」主路径；下面 12 个空框是<b>逐个填</b>的备用路径，顺序必须和原身份码一致（左上→右下）。没人记得住 12 个词，所以<b>粘贴是主路径</b>：备忘录复制好→点「粘贴身份码」→框里显示内容。下方 12 个大框带灰色序号，是逐个填写的兜底方式。<b>识别成功→进第一屏·消息；身份码有错→红色提示。<b>这是手机端恢复自己身份的入口；PC / 平板端不提供「输入身份码」。</b>
           <div class="demo-ctrl"><button class="ok" onclick="demoInput(true)">演示：识别成功</button><button class="err" onclick="demoInput(false)">演示：识别失败</button></div>
         </div>
       </div>
@@ -1178,6 +1234,153 @@
       </div>
     </div>
 
+    <!-- ===== 聊天内容翻译（1:1复刻微信「翻译消息」，融入现有 .msg/.bubble 体系） ===== -->
+    <div class="sechead">手机 · 聊天内容翻译：1:1 复刻微信「翻译消息」</div>
+    <div class="row2">
+      <!-- 屏A：长按消息 → 菜单含「翻译」 -->
+      <div class="column" id="chat-translate-menu">
+        <div class="phone">
+          <div class="status"><span>9:41</span><span class="right">
+            <svg viewBox="0 0 20 14" width="17" height="12"><rect x="0" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="6" width="3" height="8" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="11" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="14" rx="1" fill="currentColor"/></svg>
+            <svg viewBox="0 0 18 14" width="18" height="13"><path d="M1 4.5C4.5 1 13.5 1 17 4.5M4 7.5C6.8 5 11.2 5 14 7.5M7 10.5C8.2 9.5 9.8 9.5 11 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="13" r="1" fill="currentColor"/></svg>
+            <svg viewBox="0 0 26 14" width="25" height="13"><rect x="0.5" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2.5" width="17" height="9" rx="1.5" fill="currentColor"/><path d="M23 5v4c1.2-.3 1.8-1 1.8-2S24.2 5.3 23 5z" fill="currentColor"/></svg>
+          </span></div>
+          <div class="chat-top">
+            <a class="chat-back" href="#messages" aria-label="返回上一页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></a>
+            <span class="ctitle">Anna</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+          </div>
+          <div class="chat-msgs">
+            <div class="chat-time">今天 09:18</div>
+            <div class="msg">
+              <div class="mav"><svg viewBox="0 0 48 48"><rect width="48" height="48" fill="#e5d4f5"/><circle cx="24" cy="19" r="10" fill="#f6d5b8"/><path d="M12 20 Q12 6 24 6 Q36 6 36 20 L36 15 Q30 9 24 11 Q18 9 12 15Z" fill="#7a5230"/><ellipse cx="24" cy="48" rx="15" ry="13" fill="#c0654a"/></svg></div>
+              <div class="mbody"><div class="mname">Anna</div><div class="bubble">Could we move the meeting to Friday afternoon?
+                <div class="msg-act show"><div>复制</div><div>转发</div><div>收藏</div><div class="mi-trans">翻译</div></div>
+              </div></div>
+            </div>
+            <div class="msg me">
+              <div class="mav"><img src="nc-round-v5.png" alt=""></div>
+              <div class="mbody"><div class="bubble">Sure, Friday works for me.</div></div>
+            </div>
+          </div>
+          <div class="chat-tools"><div class="tool-row">
+            <svg class="voice-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 10v4"/><path d="M11 9a4 4 0 0 1 0 6"/><path d="M14 7a7 7 0 0 1 0 10"/></svg>
+            <div class="inputbox">发消息…</div>
+            <svg class="emoji-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/></svg>
+            <svg class="plus-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+          </div></div>
+        </div>
+        <div class="caption"><h3>翻译 · ① 长按消息出菜单</h3>和微信一致：长按任意消息，菜单末尾多一项<b>「翻译」</b>（高亮）。这是翻译入口，<b>画布原 103 屏无此入口，为新增</b>。菜单其它项（复制/转发/收藏/删除）完全沿用现有 <code>.msg-act</code>，不新造交互。</div>
+      </div>
+
+      <!-- 屏B：点翻译 → 气泡内译文（微信样式：原文下方细线 + 译文 + 原文/译文切换） -->
+      <div class="column" id="chat-translated">
+        <div class="phone">
+          <div class="status"><span>9:41</span><span class="right">
+            <svg viewBox="0 0 20 14" width="17" height="12"><rect x="0" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="6" width="3" height="8" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="11" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="14" rx="1" fill="currentColor"/></svg>
+            <svg viewBox="0 0 18 14" width="18" height="13"><path d="M1 4.5C4.5 1 13.5 1 17 4.5M4 7.5C6.8 5 11.2 5 14 7.5M7 10.5C8.2 9.5 9.8 9.5 11 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="13" r="1" fill="currentColor"/></svg>
+            <svg viewBox="0 0 26 14" width="25" height="13"><rect x="0.5" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2.5" width="17" height="9" rx="1.5" fill="currentColor"/><path d="M23 5v4c1.2-.3 1.8-1 1.8-2S24.2 5.3 23 5z" fill="currentColor"/></svg>
+          </span></div>
+          <div class="chat-top">
+            <a class="chat-back" href="#messages" aria-label="返回上一页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></a>
+            <span class="ctitle">Anna</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+          </div>
+          <div class="chat-msgs">
+            <div class="chat-time">今天 09:18</div>
+            <div class="msg">
+              <div class="mav"><svg viewBox="0 0 48 48"><rect width="48" height="48" fill="#e5d4f5"/><circle cx="24" cy="19" r="10" fill="#f6d5b8"/><path d="M12 20 Q12 6 24 6 Q36 6 36 20 L36 15 Q30 9 24 11 Q18 9 12 15Z" fill="#7a5230"/><ellipse cx="24" cy="48" rx="15" ry="13" fill="#c0654a"/></svg></div>
+              <div class="mbody"><div class="mname">Anna</div><div class="bubble">Could we move the meeting to Friday afternoon?
+                <div class="trans-block">
+                  <div class="trans-line">我们能把会议改到周五下午吗？</div>
+                  <div class="trans-toggle"><b>译文</b><span>原文</span></div>
+                </div>
+              </div></div>
+            </div>
+            <div class="msg me">
+              <div class="mav"><img src="nc-round-v5.png" alt=""></div>
+              <div class="mbody"><div class="bubble">Sure, Friday works for me.</div></div>
+            </div>
+          </div>
+          <div class="chat-tools"><div class="tool-row">
+            <svg class="voice-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 10v4"/><path d="M11 9a4 4 0 0 1 0 6"/><path d="M14 7a7 7 0 0 1 0 10"/></svg>
+            <div class="inputbox">发消息…</div>
+            <svg class="emoji-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/></svg>
+            <svg class="plus-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+          </div></div>
+        </div>
+        <div class="caption"><h3>翻译 · ② 气泡内译文</h3>点「翻译」后，与微信一致：原文下方<b>细线分隔 + 译文灰字</b>，底部「译文 / 原文」可切换回看。译文<b>只增不改</b>——原消息正文、E2E 密文、中继都不动，只在本机派生译文。默认<b>本地翻译</b>，云端需先经「数据出境」知情同意。</div>
+      </div>
+
+      <!-- 屏C：右上角「…」→ 消息翻译开关（微信：聊天信息页的「消息翻译」） -->
+      <div class="column" id="chat-auto-translate">
+        <div class="phone">
+          <div class="status"><span>9:41</span><span class="right">
+            <svg viewBox="0 0 20 14" width="17" height="12"><rect x="0" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="6" width="3" height="8" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="11" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="14" rx="1" fill="currentColor"/></svg>
+            <svg viewBox="0 0 18 14" width="18" height="13"><path d="M1 4.5C4.5 1 13.5 1 17 4.5M4 7.5C6.8 5 11.2 5 14 7.5M7 10.5C8.2 9.5 9.8 9.5 11 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="13" r="1" fill="currentColor"/></svg>
+            <svg viewBox="0 0 26 14" width="25" height="13"><rect x="0.5" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2.5" width="17" height="9" rx="1.5" fill="currentColor"/><path d="M23 5v4c1.2-.3 1.8-1 1.8-2S24.2 5.3 23 5z" fill="currentColor"/></svg>
+          </span></div>
+          <div class="chat-top">
+            <a class="chat-back" href="#messages" aria-label="返回上一页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></a>
+            <span class="ctitle">Anna</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+          </div>
+          <div class="more-sheet">
+            <div class="ms-row"><span>消息翻译</span><span class="sw on"></span></div>
+            <div class="ms-note">开启后自动翻译外语消息 · 默认本地处理，不上传正文</div>
+            <div class="ms-row"><span>翻译目标语言</span><span style="color:var(--text-3);font-size:13px">简体中文 ›</span></div>
+          </div>
+          <div class="chat-msgs">
+            <div class="chat-time">今天 09:20</div>
+            <div class="msg">
+              <div class="mav"><svg viewBox="0 0 48 48"><rect width="48" height="48" fill="#e5d4f5"/><circle cx="24" cy="19" r="10" fill="#f6d5b8"/><path d="M12 20 Q12 6 24 6 Q36 6 36 20 L36 15 Q30 9 24 11 Q18 9 12 15Z" fill="#7a5230"/><ellipse cx="24" cy="48" rx="15" ry="13" fill="#c0654a"/></svg></div>
+              <div class="mbody"><div class="mname">Anna</div><div class="bubble">See you tomorrow!
+                <div class="trans-block"><div class="trans-line">明天见！</div><div class="trans-toggle"><b>译文</b><span>原文</span></div></div>
+              </div></div>
+            </div>
+          </div>
+          <div class="chat-tools"><div class="tool-row">
+            <svg class="voice-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 10v4"/><path d="M11 9a4 4 0 0 1 0 6"/><path d="M14 7a7 7 0 0 1 0 10"/></svg>
+            <div class="inputbox">发消息…</div>
+            <svg class="emoji-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/></svg>
+            <svg class="plus-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+          </div></div>
+        </div>
+        <div class="caption"><h3>翻译 · ③ 历史对照：会话「消息翻译」开关（已迁移）</h3>旧图保留作历史对照：聊天右上角「…」里曾有<b>「消息翻译」开关</b>与<b>目标语言</b>（10 语种：中/英/日/韩/法/德/西/俄/阿/葡）。<br><span class="tagline">老板裁决（2026-12-08 08:20）：<b>此开关已迁移至设置页，聊天页不再显示</b>；现行入口在「我 → 设置」里，本图不再是现行界面。</span></div>
+      </div>
+
+      <!-- 屏D：凭据（身份码/NC号）不翻译提示 -->
+      <div class="column" id="chat-translate-credential">
+        <div class="phone">
+          <div class="status"><span>9:41</span><span class="right">
+            <svg viewBox="0 0 20 14" width="17" height="12"><rect x="0" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="6" width="3" height="8" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="11" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="14" rx="1" fill="currentColor"/></svg>
+            <svg viewBox="0 0 18 14" width="18" height="13"><path d="M1 4.5C4.5 1 13.5 1 17 4.5M4 7.5C6.8 5 11.2 5 14 7.5M7 10.5C8.2 9.5 9.8 9.5 11 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="13" r="1" fill="currentColor"/></svg>
+            <svg viewBox="0 0 26 14" width="25" height="13"><rect x="0.5" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2.5" width="17" height="9" rx="1.5" fill="currentColor"/><path d="M23 5v4c1.2-.3 1.8-1 1.8-2S24.2 5.3 23 5z" fill="currentColor"/></svg>
+          </span></div>
+          <div class="chat-top">
+            <a class="chat-back" href="#messages" aria-label="返回上一页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></a>
+            <span class="ctitle">Anna</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+          </div>
+          <div class="chat-msgs">
+            <div class="chat-time">今天 09:22</div>
+            <div class="msg">
+              <div class="mav"><svg viewBox="0 0 48 48"><rect width="48" height="48" fill="#e5d4f5"/><circle cx="24" cy="19" r="10" fill="#f6d5b8"/><path d="M12 20 Q12 6 24 6 Q36 6 36 20 L36 15 Q30 9 24 11 Q18 9 12 15Z" fill="#7a5230"/><ellipse cx="24" cy="48" rx="15" ry="13" fill="#c0654a"/></svg></div>
+              <div class="mbody"><div class="mname">Anna</div><div class="bubble">我的身份码：苹果 山河 路灯 MKSE 飞鸟 冬天 海岸 清晨 松果 BOAT 星河 归途</div></div>
+            </div>
+          </div>
+          <div class="trans-deny">身份码 / NC号是凭据，不参与翻译（翻译会破坏词表双射，导致恢复成另一个身份）。点「翻译」仅提示此项，不产生译文。</div>
+          <div class="chat-tools"><div class="tool-row">
+            <svg class="voice-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 10v4"/><path d="M11 9a4 4 0 0 1 0 6"/><path d="M14 7a7 7 0 0 1 0 10"/></svg>
+            <div class="inputbox">发消息…</div>
+            <svg class="emoji-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/></svg>
+            <svg class="plus-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+          </div></div>
+        </div>
+        <div class="caption"><h3>翻译 · ④ 凭据永不翻译</h3>12 词身份码、NC号、系统通知属<b>永不翻译清单</b>：点翻译只提示、不生成译文。这是密码学硬约束（翻译破坏 index↔词双射 → 恢复成空号/冒充），不是产品可选项。凭据统一称「身份码」，旧称一律禁用。</div>
+      </div>
+    </div>
+
 <div class="sechead">手机 · 加好友：输入NC号全流程</div>
 <div class="row2">
 <div class="column" id="add-friend-no"><div class="phone"><div class="status"><span>9:41</span><span class="right">
@@ -1230,7 +1433,7 @@
 <svg viewBox="0 0 20 14" width="17" height="12"><rect x="0" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="6" width="3" height="8" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="11" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="14" rx="1" fill="currentColor"/></svg>
 <svg viewBox="0 0 18 14" width="18" height="13"><path d="M1 4.5C4.5 1 13.5 1 17 4.5M4 7.5C6.8 5 11.2 5 14 7.5M7 10.5C8.2 9.5 9.8 9.5 11 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="13" r="1" fill="currentColor"/></svg>
 <svg viewBox="0 0 26 14" width="25" height="13"><rect x="0.5" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2.5" width="17" height="9" rx="1.5" fill="currentColor"/><path d="M23 5v4c1.2-.3 1.8-1 1.8-2S24.2 5.3 23 5z" fill="currentColor"/></svg>
-</span></div><div class="navbar"><a class="nav-back" href="#contacts" style="display:inline-flex;align-items:center;color:inherit;text-decoration:none"><svg class="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></a><span class="ttl">好友资料</span><span class="act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></span></div><div class="formpage"><div class="profile-hero"><div class="bigav"><svg viewBox="0 0 48 48"><rect width="48" height="48" fill="#d8e6f5"/><circle cx="24" cy="19" r="10" fill="#f3c9a2"/><path d="M13 18 Q13 7 24 7 Q35 7 35 18 Q31 12 24 12 Q17 12 13 18Z" fill="#33312f"/><ellipse cx="24" cy="48" rx="15" ry="13" fill="#4f6f96"/></svg></div><div><div class="pn" id="pf-name">李舟</div><div class="pid" id="pf-nc">NC号：lizhou.nchat</div></div></div><div class="cellgrp"><div class="cell"><span class="cl">备注名</span><span class="cr">李舟</span></div><a class="cell" href="#circle"><span class="cl">朋友圈</span><span class="cr">›</span></a></div><a class="btn-solid" href="#chat-friend">发消息</a></div></div></div><div class="caption"><h3>好友资料</h3>看好友NC号、备注、朋友圈入口，可直接发消息。</div>
+</span></div><div class="navbar"><a class="nav-back" href="#contacts" style="display:inline-flex;align-items:center;color:inherit;text-decoration:none"><svg class="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></a><span class="ttl">好友资料</span><span class="act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></span></div><div class="formpage"><div class="profile-hero"><div class="bigav"><svg viewBox="0 0 48 48"><rect width="48" height="48" fill="#d8e6f5"/><circle cx="24" cy="19" r="10" fill="#f3c9a2"/><path d="M13 18 Q13 7 24 7 Q35 7 35 18 Q31 12 24 12 Q17 12 13 18Z" fill="#33312f"/><ellipse cx="24" cy="48" rx="15" ry="13" fill="#4f6f96"/></svg></div><div><div class="pn" id="pf-name">李舟</div><div class="pid" id="pf-nc">NC号：lizhou.nchat</div></div></div><div class="cellgrp"><div class="cell"><span class="cl">备注名</span><span class="cr">李舟</span></div><a class="cell" href="#circle"><span class="cl">圈子</span><span class="cr">›</span></a></div><a class="btn-solid" href="#chat-friend">发消息</a></div></div></div><div class="caption"><h3>好友资料</h3>看好友NC号、备注、圈子入口，可直接发消息。</div>
 <div class="column" id="my-profile"><div class="phone"><div class="status"><span>9:41</span><span class="right">
 <svg viewBox="0 0 20 14" width="17" height="12"><rect x="0" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="6" width="3" height="8" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="11" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="14" rx="1" fill="currentColor"/></svg>
 <svg viewBox="0 0 18 14" width="18" height="13"><path d="M1 4.5C4.5 1 13.5 1 17 4.5M4 7.5C6.8 5 11.2 5 14 7.5M7 10.5C8.2 9.5 9.8 9.5 11 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="13" r="1" fill="currentColor"/></svg>
@@ -1265,7 +1468,7 @@
       </div>
       <div class="qr-card"><svg viewBox="0 0 25 25" shape-rendering="crispEdges" fill="#111418" xmlns="http://www.w3.org/2000/svg"><rect width="25" height="25" fill="#ffffff"/><rect x="0" y="0" width="7" height="1"/><rect x="9" y="0" width="2" height="1"/><rect x="14" y="0" width="1" height="1"/><rect x="16" y="0" width="1" height="1"/><rect x="18" y="0" width="7" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="6" y="1" width="1" height="1"/><rect x="9" y="1" width="1" height="1"/><rect x="13" y="1" width="1" height="1"/><rect x="15" y="1" width="2" height="1"/><rect x="18" y="1" width="1" height="1"/><rect x="24" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="3" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="9" y="2" width="2" height="1"/><rect x="12" y="2" width="2" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="18" y="2" width="1" height="1"/><rect x="20" y="2" width="3" height="1"/><rect x="24" y="2" width="1" height="1"/><rect x="0" y="3" width="1" height="1"/><rect x="2" y="3" width="3" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="11" y="3" width="2" height="1"/><rect x="14" y="3" width="2" height="1"/><rect x="18" y="3" width="1" height="1"/><rect x="20" y="3" width="3" height="1"/><rect x="24" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="2" y="4" width="3" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="9" y="4" width="4" height="1"/><rect x="14" y="4" width="2" height="1"/><rect x="18" y="4" width="1" height="1"/><rect x="20" y="4" width="3" height="1"/><rect x="24" y="4" width="1" height="1"/><rect x="0" y="5" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="9" y="5" width="2" height="1"/><rect x="13" y="5" width="1" height="1"/><rect x="16" y="5" width="1" height="1"/><rect x="18" y="5" width="1" height="1"/><rect x="24" y="5" width="1" height="1"/><rect x="0" y="6" width="7" height="1"/><rect x="8" y="6" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/><rect x="12" y="6" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="16" y="6" width="1" height="1"/><rect x="18" y="6" width="7" height="1"/><rect x="8" y="7" width="2" height="1"/><rect x="14" y="7" width="1" height="1"/><rect x="16" y="7" width="1" height="1"/><rect x="3" y="8" width="1" height="1"/><rect x="6" y="8" width="4" height="1"/><rect x="13" y="8" width="6" height="1"/><rect x="20" y="8" width="1" height="1"/><rect x="22" y="8" width="1" height="1"/><rect x="1" y="9" width="1" height="1"/><rect x="3" y="9" width="1" height="1"/><rect x="5" y="9" width="1" height="1"/><rect x="7" y="9" width="3" height="1"/><rect x="11" y="9" width="3" height="1"/><rect x="15" y="9" width="2" height="1"/><rect x="18" y="9" width="2" height="1"/><rect x="21" y="9" width="1" height="1"/><rect x="24" y="9" width="1" height="1"/><rect x="0" y="10" width="1" height="1"/><rect x="2" y="10" width="1" height="1"/><rect x="4" y="10" width="1" height="1"/><rect x="6" y="10" width="3" height="1"/><rect x="11" y="10" width="2" height="1"/><rect x="14" y="10" width="1" height="1"/><rect x="17" y="10" width="2" height="1"/><rect x="20" y="10" width="1" height="1"/><rect x="24" y="10" width="1" height="1"/><rect x="0" y="11" width="1" height="1"/><rect x="3" y="11" width="3" height="1"/><rect x="7" y="11" width="1" height="1"/><rect x="10" y="11" width="1" height="1"/><rect x="12" y="11" width="2" height="1"/><rect x="15" y="11" width="5" height="1"/><rect x="24" y="11" width="1" height="1"/><rect x="1" y="12" width="7" height="1"/><rect x="9" y="12" width="2" height="1"/><rect x="12" y="12" width="1" height="1"/><rect x="14" y="12" width="3" height="1"/><rect x="18" y="12" width="1" height="1"/><rect x="22" y="12" width="3" height="1"/><rect x="1" y="13" width="3" height="1"/><rect x="8" y="13" width="4" height="1"/><rect x="15" y="13" width="2" height="1"/><rect x="19" y="13" width="4" height="1"/><rect x="0" y="14" width="1" height="1"/><rect x="5" y="14" width="5" height="1"/><rect x="11" y="14" width="2" height="1"/><rect x="14" y="14" width="5" height="1"/><rect x="20" y="14" width="4" height="1"/><rect x="0" y="15" width="2" height="1"/><rect x="3" y="15" width="1" height="1"/><rect x="7" y="15" width="3" height="1"/><rect x="11" y="15" width="6" height="1"/><rect x="18" y="15" width="1" height="1"/><rect x="20" y="15" width="1" height="1"/><rect x="22" y="15" width="1" height="1"/><rect x="24" y="15" width="1" height="1"/><rect x="0" y="16" width="4" height="1"/><rect x="5" y="16" width="4" height="1"/><rect x="10" y="16" width="1" height="1"/><rect x="12" y="16" width="1" height="1"/><rect x="16" y="16" width="6" height="1"/><rect x="23" y="16" width="1" height="1"/><rect x="8" y="17" width="1" height="1"/><rect x="10" y="17" width="2" height="1"/><rect x="13" y="17" width="1" height="1"/><rect x="15" y="17" width="9" height="1"/><rect x="0" y="18" width="7" height="1"/><rect x="8" y="18" width="1" height="1"/><rect x="10" y="18" width="2" height="1"/><rect x="14" y="18" width="1" height="1"/><rect x="16" y="18" width="7" height="1"/><rect x="24" y="18" width="1" height="1"/><rect x="0" y="19" width="1" height="1"/><rect x="6" y="19" width="1" height="1"/><rect x="9" y="19" width="1" height="1"/><rect x="13" y="19" width="1" height="1"/><rect x="16" y="19" width="9" height="1"/><rect x="0" y="20" width="1" height="1"/><rect x="2" y="20" width="3" height="1"/><rect x="6" y="20" width="1" height="1"/><rect x="8" y="20" width="1" height="1"/><rect x="10" y="20" width="3" height="1"/><rect x="14" y="20" width="9" height="1"/><rect x="24" y="20" width="1" height="1"/><rect x="0" y="21" width="1" height="1"/><rect x="2" y="21" width="3" height="1"/><rect x="6" y="21" width="1" height="1"/><rect x="9" y="21" width="1" height="1"/><rect x="11" y="21" width="1" height="1"/><rect x="14" y="21" width="1" height="1"/><rect x="21" y="21" width="3" height="1"/><rect x="0" y="22" width="1" height="1"/><rect x="2" y="22" width="3" height="1"/><rect x="6" y="22" width="1" height="1"/><rect x="8" y="22" width="1" height="1"/><rect x="12" y="22" width="3" height="1"/><rect x="16" y="22" width="1" height="1"/><rect x="20" y="22" width="1" height="1"/><rect x="24" y="22" width="1" height="1"/><rect x="0" y="23" width="1" height="1"/><rect x="6" y="23" width="1" height="1"/><rect x="9" y="23" width="1" height="1"/><rect x="11" y="23" width="2" height="1"/><rect x="15" y="23" width="5" height="1"/><rect x="22" y="23" width="3" height="1"/><rect x="0" y="24" width="7" height="1"/><rect x="8" y="24" width="1" height="1"/><rect x="11" y="24" width="1" height="1"/><rect x="14" y="24" width="1" height="1"/><rect x="16" y="24" width="3" height="1"/><rect x="20" y="24" width="2" height="1"/><rect x="24" y="24" width="1" height="1"/></svg></div>
       
-      <div class="qr-tip">别人扫这张码，只会看到我的 NC 号名片；<br>要加好友，必须我本人同意。</div>
+      <div class="qr-tip">别人扫这张码，只会看到我的 NC号名片；<br>要加好友，必须我本人同意。</div>
       <div class="qr-acts">
         <a class="btn-line" href="#friend-scan">扫一扫</a>
         <button class="btn-solid" id="save-qr-btn" onclick="saveQr()" style="border:none;cursor:pointer;font-family:inherit">保存图片</button>
@@ -1534,20 +1737,20 @@
           <a class="tab" href="#me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>我</span></a>
         </div>
       </div>
-      <div class="caption"><h3>圈子 · 类似朋友圈</h3>只显示你通讯录里的人发的动态。没有中心能审查、删帖、限流。</div>
+      <div class="caption"><h3>圈子 · 只显示通讯录好友动态</h3>只显示你通讯录里的人发的动态。没有中心能审查、删帖、限流。</div>
     </div>
   </div>
 
-  <!-- -1页两条路判断逻辑（屏幕外说明） -->
+  <!-- -1页判断逻辑：手机建身份，PC/平板扫码登录 -->
   <div class="explain" id="welcome-logic">
-    <h3>第 -1 页：先进来，再判断</h3>
-    <div class="sub">无论手机直接打开、还是 PC 扫码进来，落地都是第 -1 页。这一页只做三件事：<b>①你从哪来 ②装没装过 ③有没有身份</b>——全在后台自动完成，用户不用管。</div>
+    <h3>第 -1 页：手机建身份，PC / 平板扫码登录</h3>
+    <div class="sub">手机直接打开走第 -1 页：判断你从哪来、装没装过、有没有身份；PC / 平板无身份时停在<b>登录二维码页</b>，手机扫码授权后才登录。身份始终只在手机上创建。</div>
     <div class="distflow">
-      <div class="dstep"><div class="dstep-h">入口</div><div class="dstep-b">手机浏览器打开<br>或 PC 扫码进来</div></div>
+      <div class="dstep"><div class="dstep-h">入口</div><div class="dstep-b">手机浏览器打开<br>或 PC / 平板打开登录页</div></div>
       <div class="arr">→</div>
       <div class="dstep"><div class="dstep-h">判断① 装没装</div><div class="dstep-b"><b>没装</b> → 提示安装<br><b>装了</b> → 提示打开 NoChat</div></div>
       <div class="arr">→</div>
-      <div class="dstep"><div class="dstep-h">判断② 有没有身份</div><div class="dstep-b"><b>有</b> → 直接进消息列表<br><b>没有</b> → 第 0 页建身份</div></div>
+      <div class="dstep"><div class="dstep-h">判断② 有没有身份</div><div class="dstep-b">手机：<b>有</b> → 消息列表<br><b>没有</b> → 第 0 页建身份</div></div>
     </div>
     <div class="pathgrid">
       <div class="pathcard">
@@ -1561,19 +1764,19 @@
         </div>
       </div>
       <div class="pathcard">
-        <div class="ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg>情况 B · PC 打开</div>
+        <div class="ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg>情况 B · PC / 平板打开</div>
         <div class="pl">
-          ① 电脑浏览器打开 Fork 者的<b>分布式中继页</b><br>
-          ② 页面显示<b>二维码</b>（相机/浏览器都能扫）<br>
-          ③ 手机扫一下 → 进<b>第 -1 页</b>（同情况 A）<br>
-          ④ 装好/打开 → 有身份进消息，没有去第 0 页<br>
-          <b>✓ 二维码只用于"把入口递给手机"</b>
+          ① 电脑 / 平板打开 NoChat，无身份时显示<b>登录二维码</b><br>
+          ② 相机 / 浏览器都能扫，手机扫本页二维码<br>
+          ③ 手机上确认授权（手机无身份则先创建身份）<br>
+          ④ 授权成功 → PC / 平板登录<br>
+          <b>✓ 手机是身份唯一源头，PC / 平板只扫码登录</b><br>
+          <span class="no">✗ 没有「创建身份」按钮</span><span class="no">✗ 没有「输入身份码」入口</span>
         </div>
       </div>
     </div>
-    <div class="advice"><b>一句话：</b>PC 的分布式中继页只负责"把人带到 -1 页"，身份的出生地永远是手机。进来后先判断装没装、再看有没有身份——<b>老用户直达消息列表，新用户才建身份</b>。二维码只在 PC 上出现。</div>
+    <div class="advice"><b>一句话：</b>PC / 平板的登录页照抄微信三端逻辑——只给一个登录二维码，手机扫了授权才登录；身份出生地永远是手机，平板与 PC 完全同款。</div>
   </div>
-
   <!-- ===== 分布式存储原理 ===== -->
   <div class="explain" id="dist">
     <h3>能，这就是「人人都是服务器」最纯粹的样子</h3>
@@ -2716,7 +2919,7 @@
     <div class="column" id="friend-requests-empty"><div class="phone"><div class="status"><span>9:41</span><span class="right"><svg viewBox="0 0 20 14" width="17" height="12"><rect x="0" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="6" width="3" height="8" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="11" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="14" rx="1" fill="currentColor"/></svg><svg viewBox="0 0 18 14" width="18" height="13"><path d="M1 4.5C4.5 1 13.5 1 17 4.5M4 7.5C6.8 5 11.2 5 14 7.5M7 10.5C8.2 9.5 9.8 9.5 11 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="13" r="1" fill="currentColor"/></svg><svg viewBox="0 0 26 14" width="25" height="13"><rect x="0.5" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2.5" width="17" height="9" rx="1.5" fill="currentColor"/><path d="M23 5v4c1.2-.3 1.8-1 1.8-2S24.2 5.3 23 5z" fill="currentColor"/></svg></span></div><div class="navbar"><a class="nav-back" href="#contacts" style="display:inline-flex;align-items:center;color:inherit;text-decoration:none"><svg class="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></a><span class="ttl">新的朋友</span><span class="act"></span></div><div class="formpage"><div class="empty-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M19 8v6M16 11h6"/></svg><div class="eh-title">暂无好友申请</div><div class="eh-sub">新的朋友请求会显示在这里</div></div></div></div><div class="caption"><h3>新的朋友 · 空态</h3>原来只画了有申请列表，没有空态。没有申请时给明确引导，而不是一片空白。</div>
     </div>
 
-    <!-- 朋友圈空态 -->
+    <!-- 圈子空态 -->
     <div class="column" id="circle-empty"><div class="phone"><div class="status"><span>9:41</span><span class="right"><svg viewBox="0 0 20 14" width="17" height="12"><rect x="0" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="6" width="3" height="8" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="11" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="14" rx="1" fill="currentColor"/></svg><svg viewBox="0 0 18 14" width="18" height="13"><path d="M1 4.5C4.5 1 13.5 1 17 4.5M4 7.5C6.8 5 11.2 5 14 7.5M7 10.5C8.2 9.5 9.8 9.5 11 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="13" r="1" fill="currentColor"/></svg><svg viewBox="0 0 26 14" width="25" height="13"><rect x="0.5" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2.5" width="17" height="9" rx="1.5" fill="currentColor"/><path d="M23 5v4c1.2-.3 1.8-1 1.8-2S24.2 5.3 23 5z" fill="currentColor"/></svg></span></div><div class="feedtop"><a class="back" href="#circle" aria-label="返回圈子"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></a><span class="title">圈子</span><span class="cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7l1.5-2h5L16 7"/></svg></span></div><div class="feedscroll"><div class="cover"><svg class="art" viewBox="0 0 390 210" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="cvSun2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8dd"/><stop offset="1" stop-color="#ffcf72"/></linearGradient>
