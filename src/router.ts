@@ -1,9 +1,16 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw, type RouteLocation, type RouteLocationRaw } from 'vue-router'
 import { useAppStore } from './stores/app'
 
-/** 无身份时 '/' 与通配不得裸落 /messages 空壳（首启统一回欢迎页）。 */
+/** 无身份时 '/' 与通配不得裸落 /messages 空壳（首启统一回欢迎页）。
+ *  有身份时按设备分家（微信式三端）：手机进两栏消息壳，桌面/平板进 PC 三栏整页。
+ *  只按 UA 判定，node 测试环境无 navigator → 落回 /messages，不影响既有测试。 */
 function landingRoute(): string {
-  try { return useAppStore().myPub ? '/messages' : '/welcome' } catch { return '/welcome' }
+  let hasIdentity = false
+  try { hasIdentity = !!useAppStore().myPub } catch { /* 冷启动 store 未就绪 */ }
+  if (!hasIdentity) return '/welcome'
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+  const isPhone = /Android|iPhone|iPod|Mobile/i.test(ua)
+  return isPhone ? '/messages' : '/pc'
 }
 
 // 路由总表：与 docs/dev-spec/02-前端架构规格.md §3.2（59 条）逐条对齐。
@@ -235,7 +242,26 @@ const compat: RouteRecordRaw[] = [
   { path: '/:pathMatch(.*)*', redirect: landingRoute }
 ]
 
-export const routes: RouteRecordRaw[] = [...ROUTE_SPECS.map(toRecord), ...compat]
+/**
+ * PC / 平板专用整页路由（不属于 59 条手机路由契约，故独立注册）。
+ * 画布桌面三栏（#pc-main/#pc-window/#tablet-landscape）由这 5 个 view 实现，
+ * 它们自带 rail+列表+聊天+资料栏，shell='B' 裸壳整页渲染，不再套 App.vue 两栏壳。
+ * 放在通配之前注册，避免被兜底吞掉。
+ */
+const desktopRoutes: RouteRecordRaw[] = [
+  { path: '/pc', name: 'pc-main', component: () => import('./views/PCMainView.vue'),
+    meta: { shell: 'B', name: 'pc-main', titleKey: 'route.pc-main', title: '消息 · NoChat' } },
+  { path: '/pc/contacts', name: 'pc-contacts', component: () => import('./views/PCContactsView.vue'),
+    meta: { shell: 'B', name: 'pc-contacts', titleKey: 'route.pc-contacts', title: '通讯录 · NoChat' } },
+  { path: '/pc/circle', name: 'pc-circle', component: () => import('./views/PCCircleView.vue'),
+    meta: { shell: 'B', name: 'pc-circle', titleKey: 'route.pc-circle', title: '圈子 · NoChat' } },
+  { path: '/pc/settings', name: 'pc-settings', component: () => import('./views/PCSettingsView.vue'),
+    meta: { shell: 'B', name: 'pc-settings', titleKey: 'route.pc-settings', title: '设置 · NoChat' } },
+  { path: '/tablet', name: 'tablet-chat', component: () => import('./views/TabletChatView.vue'),
+    meta: { shell: 'B', name: 'tablet-chat', titleKey: 'route.tablet-chat', title: '消息 · NoChat' } },
+]
+
+export const routes: RouteRecordRaw[] = [...ROUTE_SPECS.map(toRecord), ...desktopRoutes, ...compat]
 
 const router = createRouter({
   history: createWebHashHistory(),

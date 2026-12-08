@@ -74,9 +74,18 @@ describe('路由总表 · 关键路由口径', () => {
 
 describe('实际注册的路由表', () => {
   it('兼容重定向不占 59 条，但确实注册了兜底', () => {
-    // 59 条 + 兼容重定向（/、/claim、/pair、/grant、通配）
+    // 59 条 + 5 条 PC/平板整页路由 + 兼容重定向（/、/claim、/pair、/grant、通配）
     expect(routes.length).toBeGreaterThanOrEqual(59)
-    expect(routes.length).toBeLessThanOrEqual(59 + 8)
+    expect(routes.length).toBeLessThanOrEqual(59 + 8 + 5)
+  })
+
+  it('PC/平板 5 条专用整页路由已接入（画布桌面三栏孤儿 view 不再零引用）', () => {
+    const pcRoutes = routes.filter(r => ['/pc', '/pc/contacts', '/pc/circle', '/pc/settings', '/tablet'].includes(String(r.path)))
+    expect(pcRoutes).toHaveLength(5)
+    for (const r of pcRoutes) {
+      expect((r.meta as Record<string, unknown>).shell).toBe('B')  // 裸壳整页，不套两栏壳
+      expect(!!(r as { component?: unknown }).component).toBe(true)
+    }
   })
 
   it('每条 spec 都落到了注册表里（按 name 对齐）', () => {

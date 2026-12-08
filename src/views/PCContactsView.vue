@@ -115,16 +115,16 @@ onMounted(() => { void store.refresh() })
     <div class="pc__body">
       <nav class="pc-rail" aria-label="主导航">
         <img class="pc-rail__logo" :src="logoSrc" alt="NoChat" />
-        <button class="pc-rail__item" title="消息" @click="router.push('/messages')">
+        <button class="pc-rail__item" title="消息" @click="router.push('/pc')">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-4.3A8.5 8.5 0 1 1 21 11.5z" /></svg>
         </button>
         <button class="pc-rail__item pc-rail__item--on" title="通讯录" aria-current="page">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9" /></svg>
         </button>
-        <button class="pc-rail__item" title="圈子" @click="router.push('/circle')">
+        <button class="pc-rail__item" title="圈子" @click="router.push('/pc/circle')">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></svg>
         </button>
-        <button class="pc-rail__item" title="设置" @click="router.push('/settings')">
+        <button class="pc-rail__item" title="设置" @click="router.push('/pc/settings')">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 2h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 22h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" /></svg>
         </button>
       </nav>
