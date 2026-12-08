@@ -15,6 +15,7 @@ import { useI18n } from './i18n/composables/useI18n'
 import AddDeviceView from './views/AddDeviceView.vue'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
+import CircleView from './views/CircleView.vue'
 
 const store = useAppStore()
 const router = useRouter()
@@ -103,6 +104,7 @@ const tutorial = [
 const tabs = [
   { path: '/messages', label: '消息', icon: 'chat' },
   { path: '/contacts', label: '通讯录', icon: 'contacts' },
+  { path: '/circle', label: '圈子', icon: 'circle' },
   { path: '/me', label: '我', icon: 'me' }
 ] as const
 
@@ -110,17 +112,18 @@ const tabs = [
 const section = computed(() => {
   const p = route.path
   if (p.startsWith('/contacts') || p === '/requests') return 'contacts'
+  if (p.startsWith('/circle')) return 'circles'
   if (p === '/me' || p.startsWith('/profile') || p === '/add-friend' || p === '/invite' || p === '/devices' || p === '/add-device') return 'me'
   return 'messages'
 })
-const isListRoute = computed(() => route.path === '/messages' || (route.path === '/contacts' && !route.query.c))
+const isListRoute = computed(() => route.path === '/messages' || (route.path === '/contacts' && !route.query.c) || route.path === '/circle')
 const detailProps = computed<Record<string, unknown>>(() =>
   route.path === '/contacts' && route.query.c ? { pane: 'detail' } : {}
 )
 const detailCentered = computed(() => section.value === 'me'
   || route.path === '/add-friend' || route.path === '/invite' || route.path === '/requests')
 function tabActive(path: string) {
-  return section.value === (path === '/contacts' ? 'contacts' : path === '/me' ? 'me' : 'messages')
+  return section.value === (path === '/contacts' ? 'contacts' : path === '/circle' ? 'circles' : path === '/me' ? 'me' : 'messages')
 }
 
 // 恢复/添加设备这些页面在没有身份时也要能独立渲染，不能被欢迎页盖住
@@ -503,6 +506,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
           :class="{ 'nc-tab--active': tabActive(t.path) }" @click="goTab(t.path)">
           <svg v-if="t.icon === 'chat'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
           <svg v-else-if="t.icon === 'contacts'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14c1.8.9 3 2.7 3 4.8"/></svg>
+          <svg v-else-if="t.icon === 'circle'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
           <svg v-else class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c0-4 3.4-7 7.5-7s7.5 3 7.5 7"/></svg>
           <span>{{ t.label }}</span>
         </button>
@@ -514,6 +518,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
     <div class="nc-shell__list">
       <MessagesView v-if="section === 'messages'" />
       <ContactsView v-else-if="section === 'contacts'" />
+      <CircleView v-else-if="section === 'circles'" />
       <div v-else class="nc-page nc-page--list nc-pane-settings">
         <header class="nc-header"><span class="nc-header__title">我</span></header>
         <div class="nc-page__body">

@@ -66,9 +66,9 @@ describe('路由总表 · 关键路由口径', () => {
     expect(byName('clear-data').path).toBe('/settings/clear-data')
   })
 
-  it('主壳路由带 tab 的只有 messages / contacts / me', () => {
+  it('主壳路由带 tab 的只有 messages / contacts / circle / me', () => {
     const tabs = ROUTE_SPECS.filter(s => s.meta?.tab).map(s => s.name).sort()
-    expect(tabs).toEqual(['contacts', 'me', 'messages'])
+    expect(tabs).toEqual(['circle', 'contacts', 'me', 'messages'])
   })
 })
 

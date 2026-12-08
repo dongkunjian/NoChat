@@ -67,7 +67,7 @@ export const ROUTE_SPECS: RouteSpec[] = [
   // ---- 12–18 主壳：消息 / 搜索 / 圈子 / 通讯录 ----
   { name: 'messages', path: '/messages', shell: 'M', component: () => import('./views/MessagesView.vue'), meta: { tab: 'messages', pane: 'list' } },
   { name: 'search', path: '/search', shell: 'M', component: () => import('./views/SearchView.vue') },
-  { name: 'circle', path: '/circle', shell: 'M', component: () => import('./views/CircleView.vue') },
+  { name: 'circle', path: '/circle', shell: 'M', component: () => import('./views/CircleView.vue'), meta: { tab: 'circle' } },
   { name: 'circle-post', path: '/circle/post', shell: 'M', component: () => import('./views/CirclePostView.vue') },
   { name: 'circle-detail', path: '/circle/:postId', shell: 'M', component: () => import('./views/CircleDetailView.vue') },
   { name: 'contacts', path: '/contacts', shell: 'M', component: () => import('./views/ContactsView.vue'), meta: { tab: 'contacts' } },
