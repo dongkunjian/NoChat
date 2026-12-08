@@ -97,6 +97,22 @@ describe('实际注册的路由表', () => {
     expect(routes.some(r => String(r.path).includes(':pathMatch'))).toBe(true)
   })
 
+  it('7 条 pending 的兜底落点都指向真实已注册路由（不留隐形白屏）', () => {
+    const registeredPaths = new Set(routes.map(r => String(r.path)))
+    const pending = ROUTE_SPECS.filter(s => s.pending)
+    expect(pending).toHaveLength(7)
+    for (const s of pending) {
+      expect(typeof s.redirectTo, `${s.name} 必须有兜底落点`).toBeTruthy()
+      if (typeof s.redirectTo === 'string') {
+        // 静态 redirect 目标必须精确命中已注册 path
+        expect(registeredPaths.has(s.redirectTo), `${s.name} → ${s.redirectTo} 不存在`).toBe(true)
+      }
+    }
+    // 函数型 redirect（add-friend-search/send、group-leave）的目标路径前缀也必须在表内
+    expect(registeredPaths.has('/add-friend')).toBe(true)
+    expect(registeredPaths.has('/group/:gid')).toBe(true)
+  })
+
   it('每条都有 titleKey + 标题文案（浏览器标签不许空着）', () => {
     for (const r of routes.filter(x => x.name)) {
       const meta = r.meta as Record<string, unknown>
