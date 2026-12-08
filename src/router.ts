@@ -1,4 +1,10 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw, type RouteLocation, type RouteLocationRaw } from 'vue-router'
+import { useAppStore } from './stores/app'
+
+/** 无身份时 '/' 与通配不得裸落 /messages 空壳（首启统一回欢迎页）。 */
+function landingRoute(): string {
+  try { return useAppStore().myPub ? '/messages' : '/welcome' } catch { return '/welcome' }
+}
 
 // 路由总表：与 docs/dev-spec/02-前端架构规格.md §3.2（59 条）逐条对齐。
 //
@@ -221,11 +227,12 @@ function toRecord(spec: RouteSpec): RouteRecordRaw {
 
 // 老链接兜底：旧的扫码/交接/上线码链接落到唯一入口，不让用户看到空白页。
 const compat: RouteRecordRaw[] = [
-  { path: '/', redirect: '/messages' },
+  // 无身份时不能裸落 /messages 空壳：首启一律回欢迎页（App.vue 覆盖层同口径）。
+  { path: '/', redirect: landingRoute },
   { path: '/claim', redirect: (to: RouteLocation) => ({ path: '/add-device', query: to.query }) },
   { path: '/pair', redirect: '/devices' },
   { path: '/grant', redirect: '/devices' },
-  { path: '/:pathMatch(.*)*', redirect: '/messages' }
+  { path: '/:pathMatch(.*)*', redirect: landingRoute }
 ]
 
 export const routes: RouteRecordRaw[] = [...ROUTE_SPECS.map(toRecord), ...compat]

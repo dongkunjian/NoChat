@@ -60,6 +60,12 @@ export const zhCN = {
   'welcome.sellingPoint.noServer': '密文传输不设服务器',
   'welcome.sellingPoint.noCensor': '好友聊天不受监管',
   'welcome.sellingPoint.noBan': '惟一账号永不被封',
+  // 微信式多端：手机=身份唯一源头；PC/平板只显示登录二维码 + 安装按钮
+  'welcome.login.title': '扫码登录',
+  'welcome.login.tip': '用手机扫下面的登录二维码，在手机上确认授权后即可使用。',
+  'welcome.create.cta': '创建我的身份',
+  'welcome.create.busy': '正在为你准备…',
+  'welcome.create.have': '我已经有身份，添加这台设备',
 
   // ── identity（0 屏 / 0.1 屏 / 0.2 屏 / 身份码门禁） ──────────────
   'identity.create.title': '创建/登录身份',

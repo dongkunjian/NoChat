@@ -63,6 +63,12 @@ export const zhTW = {
   'welcome.sellingPoint.noServer': '密文傳輸不設伺服器',
   'welcome.sellingPoint.noCensor': '好友聊天不受監管',
   'welcome.sellingPoint.noBan': '唯一帳號永不被封',
+  // 微信式多端：手機=身份唯一源頭；PC/平板只顯示登入二維碼 + 安裝按鈕
+  'welcome.login.title': '掃碼登入',
+  'welcome.login.tip': '用手機掃描下方的登入二維碼，在手機上確認授權後即可使用。',
+  'welcome.create.cta': '建立我的身份',
+  'welcome.create.busy': '正在為你準備…',
+  'welcome.create.have': '我已經有身份，加入這台裝置',
 
   // ── identity ───────────────────────────────────────────────────
   'identity.create.title': '建立/登入身份',

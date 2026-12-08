@@ -10,12 +10,18 @@ import { shareSeed, canShareSeed } from './core/share-seed'
 import { startVersionBeaconLoop } from './core/version-beacon'
 import { applyTheme, watchSystemTheme } from './core/theme'
 import { makeQr } from './core/qr'
+import { deviceType } from './core/device'
+import { useI18n } from './i18n/composables/useI18n'
+import AddDeviceView from './views/AddDeviceView.vue'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
 
 const store = useAppStore()
 const router = useRouter()
 const route = useRoute()
+const { t } = useI18n()
+// 手机 = 身份唯一源头；tablet/desktop = 消费者（微信式扫码登录）
+const isPhone = deviceType() === 'phone'
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-round-v5.png')
 const myAvatar = ref('')
 
@@ -377,12 +383,23 @@ function onRoleButtonKey(e: KeyboardEvent) {
           <span><strong>把 NoChat 传给朋友</strong><small>{{ shareSeedAvailable ? '面对面也能传，不用上网、不用 GitHub' : '下载离线种子，发给朋友用浏览器打开' }}</small></span>
         </button>
 
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="creating" @click="start">
-          {{ creating ? '正在为你准备…' : '创建我的身份' }}
-        </button>
-        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="router.push('/add-device')">
-          我已经有身份，添加这台设备
-        </button>
+        <!-- 非手机端（微信式登录）：只有「登录二维码」+ 安装到桌面按钮。
+             复用 AddDeviceView 的新设备出码 + 手机扫码批准链路；无创建身份、无手输身份码入口。 -->
+        <section v-if="!isPhone" class="nc-onboard__login" :aria-label="t('welcome.login.title')">
+          <div class="nc-onboard__login-title">{{ t('welcome.login.title') }}</div>
+          <p class="nc-onboard__login-tip">{{ t('welcome.login.tip') }}</p>
+          <AddDeviceView />
+        </section>
+
+        <!-- 手机端：身份唯一源头，保留本地创建/恢复身份流程 -->
+        <template v-else>
+          <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="creating" @click="start">
+            {{ creating ? t('welcome.create.busy') : t('welcome.create.cta') }}
+          </button>
+          <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="router.push('/add-device')">
+            {{ t('welcome.create.have') }}
+          </button>
+        </template>
         <p class="nc-onboard__footline">不用手机号，不用邮箱。装到桌面，下次一点就开。</p>
         <p v-if="store.identityError" class="nc-warning-line nc-warn">{{ store.identityError }}</p>
         <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
@@ -558,3 +575,16 @@ function onRoleButtonKey(e: KeyboardEvent) {
 
   <div v-if="globalToast" class="nc-toast">{{ globalToast }}</div>
 </template>
+
+<style scoped>
+/* PC/平板无身份首屏 = 微信式登录二维码 + 安装到桌面按钮。
+   内嵌 AddDeviceView 复用完整「新设备出码 → 手机扫码批准」链路，
+   但首屏不暴露手输身份码、返回和冗长说明（方案：PC/平板不能自建/手输身份）。 */
+.nc-onboard__login :deep(.nc-btn--secondary),
+.nc-onboard__login :deep(.nc-btn--ghost),
+.nc-onboard__login :deep(.nc-header),
+.nc-onboard__login :deep(.nc-dev-foot) { display: none; }
+.nc-onboard__login { width: 100%; }
+.nc-onboard__login-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+.nc-onboard__login-tip { font-size: 13px; opacity: .72; margin: 0 0 8px; }
+</style>
