@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ROUTE_SPECS, ROUTE_TITLES, routes } from '../router'
+import { ROUTE_SPECS, ROUTE_TITLES, routes, resolveLanding } from '../router'
 import router from '../router'
 
 // 路由契约测试（02 篇 §3.2 / §3.1）。
@@ -156,5 +156,31 @@ describe('锁屏守卫 · 只挡界面', () => {
     expect(await goto('/messages')).toBe('lock')
     ss.delete('nochat_locked')
     expect(await goto('/messages')).toBe('messages')
+  })
+})
+
+describe('首启落地分家 · 微信式三端', () => {
+  it('无身份一律回欢迎页（不裸落空壳）', () => {
+    expect(resolveLanding(false, '')).toBe('/welcome')
+    expect(resolveLanding(false, 'Mozilla/5.0 (iPhone)')).toBe('/welcome')
+    expect(resolveLanding(false, 'Mozilla/5.0 (Windows NT 10.0)')).toBe('/welcome')
+  })
+
+  it('有身份手机 → 两栏消息壳 /messages', () => {
+    expect(resolveLanding(true, 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Mobile/15E148')).toBe('/messages')
+    expect(resolveLanding(true, 'Mozilla/5.0 (Linux; Android 13) AppleWebKit Mobile Safari')).toBe('/messages')
+  })
+
+  it('有身份平板 → 平板整页 /tablet（iPad 与 Android 平板）', () => {
+    expect(resolveLanding(true, 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)')).toBe('/tablet')
+    expect(resolveLanding(true, 'Mozilla/5.0 (Linux; Android 13; SM-T500) Tablet')).toBe('/tablet')
+    // iPadOS 13+ 伪装成 Macintosh + 多点触控
+    expect(resolveLanding(true, 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', true)).toBe('/tablet')
+  })
+
+  it('有身份桌面 → PC 三栏 /pc（触屏笔记本不误判成平板）', () => {
+    expect(resolveLanding(true, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('/pc')
+    expect(resolveLanding(true, 'Mozilla/5.0 (Macintosh; Intel Mac OS X)')).toBe('/pc')
+    expect(resolveLanding(true, '')).toBe('/pc')
   })
 })

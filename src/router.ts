@@ -1,16 +1,26 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw, type RouteLocation, type RouteLocationRaw } from 'vue-router'
 import { useAppStore } from './stores/app'
 
-/** 无身份时 '/' 与通配不得裸落 /messages 空壳（首启统一回欢迎页）。
- *  有身份时按设备分家（微信式三端）：手机进两栏消息壳，桌面/平板进 PC 三栏整页。
- *  只按 UA 判定，node 测试环境无 navigator → 落回 /messages，不影响既有测试。 */
+/**
+ * 首启落地分家（纯函数，便于确定性单测）：无身份→欢迎页；有身份按微信式三端分流——
+ * 手机进两栏消息壳 /messages，平板进平板整页 /tablet，桌面进 PC 三栏 /pc。
+ * UA 判定与 core/device.ts::deviceType 保持一致（iPad/Tablet 优先于 Mobile）。
+ */
+export function resolveLanding(hasIdentity: boolean, ua: string, touchTablet = false): string {
+  if (!hasIdentity) return '/welcome'
+  if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || touchTablet) return '/tablet'
+  if (/Android|iPhone|iPod|Mobile/i.test(ua)) return '/messages'
+  return '/pc'
+}
+
+/** 无身份时 '/' 与通配不得裸落 /messages 空壳（首启统一回欢迎页）。 */
 function landingRoute(): string {
   let hasIdentity = false
   try { hasIdentity = !!useAppStore().myPub } catch { /* 冷启动 store 未就绪 */ }
-  if (!hasIdentity) return '/welcome'
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
-  const isPhone = /Android|iPhone|iPod|Mobile/i.test(ua)
-  return isPhone ? '/messages' : '/pc'
+  const touchTablet = typeof navigator !== 'undefined' && /Macintosh/i.test(ua)
+    && (navigator as Navigator & { maxTouchPoints?: number }).maxTouchPoints > 1
+  return resolveLanding(hasIdentity, ua, touchTablet)
 }
 
 // 路由总表：与 docs/dev-spec/02-前端架构规格.md §3.2（59 条）逐条对齐。
