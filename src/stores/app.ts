@@ -101,13 +101,13 @@ export const useAppStore = defineStore('app', () => {
   // 视图不许 import core，所以这几项由 store 出。
   /** 默认转话站池（境内优先，已启用项 ≥3）。 */
   function relayPool() { return defaultRelays() }
-  /** 默认池里是否已有「境内 + 已备案」节点；false 时 UI 提示「境内线路待上线」。 */
+  /** 默认池里是否已有可用的境内/近场路由；分布式可达，与 ICP 无关。 */
   function domesticRelayReady() { return hasDomesticRelay() }
   /** 当前节点挂了换下一个（不重复、不返回自己）。 */
   function failoverRelay(currentUrl: string, tried: string[] = []) { return nextRelay(currentUrl, tried) }
   /** 全部预置条目（含未上线的境内占位，UI 灰显用）。 */
   function relayPresets() { return RELAY_PRESETS }
-  /** 发版体检：默认池还差什么（空数组 = 达标）。境内备案未填时会明确写出来，不静默通过。 */
+  /** 发版体检：默认池还差什么（空数组 = 达标）。分布式口径只查路由冗余，不设 ICP 门槛。 */
   function relayGaps() { return relayPoolGap() }
   /** 镜像侧体检：≥3 入口、≥2 境内可达。 */
   function mirrorGaps() { return mirrorPoolGap() }

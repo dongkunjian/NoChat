@@ -3,8 +3,8 @@
 //
 // 这一屏要回答三件事，且都不能糊：
 //   1. 现在连上了没有 —— 三色状态点 + 「x/y 条在线」，2 秒刷新一次；
-//   2. 境内到底通不通 —— 境内节点有没有备案号（DOMESTIC_RELAY.icp 由运维填真实值），
-//      没填就明说「境内线路暂未启用」，不许假装已备案（core/config.ts 的口径）；
+//   2. 境内/近场路由是否可用 —— 分布式可达：靠用户自助添加中继 + 公共种子中继 + P2P 直连，
+//      没有任何主体办 ICP 的义务；ICP 只是个别节点的可选展示信息，不作为启用门槛；
 //   3. 这条挂了怎么办 —— 列出每个节点 + 失败时给「换一个」。
 //
 // 视图不许 import core，所有默认池/体检结果都由 store 出（relayPool / relayPresets /
@@ -133,7 +133,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
             <span class="w-node__meta">
               {{ r.preset.region === 'cn' ? t('network.region.cn') : t('network.region.overseas') }}
               <template v-if="r.preset.region === 'cn'">
-                · {{ r.preset.icp ? t('network.node.filing', { icp: r.preset.icp }) : t('network.node.unfiled') }}
+                · {{ r.preset.icp ? t('network.node.filing', { icp: r.preset.icp }) : t('network.node.selfBuilt') }}
               </template>
               · {{ stateText(r.state) }}
             </span>
@@ -144,7 +144,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
       <button class="nc-btn nc-btn--secondary nc-btn--block" @click="retry">{{ t('network.reconnect') }}</button>
 
-      <!-- 体检缺口：境内备案没填时如实说出来 -->
+      <!-- 体检缺口：路由冗余不足时如实说出来（分布式口径，不查 ICP） -->
       <div v-if="gaps.length" class="w-gap">
         <p v-for="g in gaps" :key="g" class="w-gap__line">{{ g }}</p>
         <p class="w-gap__line">{{ t('network.gap.notice') }}</p>

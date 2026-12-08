@@ -6,17 +6,13 @@ import {
   DOMESTIC_RELAY, relayPoolGap, mirrorPoolGap
 } from '../core/config'
 
-// 国内可达与抗封（02 篇 §8 / 05 篇 §7.9 / 06 篇 §3.5）：
-//   · 镜像 ≥3 个，其中 ≥2 条国内可达；
-//   · 默认中继池 ≥3 条，其中 ≥1 条「境内 + ICP 已备案」；
-//   · 任何入口失败都能 failover，并能从镜像自查版本自助升级。
-//
-// 关于备案号：本仓库**不预置任何假备案号**（DOMESTIC_RELAY.icp 必须由运维填真实值）。
-// 所以"≥1 条境内已备案中继"这条在代码里表现为：
-//   icp 为空 → 该条 enabled=false（绝不假装已备案），池子仍 ≥3 条可用；
-//   icp 填入真实值 → 该条自动启用，hasDomesticRelay() 变 true。
-// 下面两条测试分别锁住"没填时不假装"和"填了就生效"。
-describe('镜像清单 · 国内可达 ≥2', () => {
+// 国内可达 = 分布式自主解决（老板铁律 2026-12-08：项目无主人、不属于任何个人）：
+//   · 没有官方中继、没有 ICP 门槛、没有任何主体办备案的义务；
+//   · 人人都是分发点：每个 fork 用户有自己的镜像入口，另有离线种子、P2P/WebRTC 直连、
+//     用户自助添加的中继 / 公共种子中继共同构成可达网；
+//   · ICP 只是个别节点的可选展示信息，绝不是启用开关——这是本测试要锁住的核心口径，
+//     防止以后有人把「没填 ICP 就禁用」的中心化错误逻辑改回来。
+describe('镜像清单 · 人人都是分发点', () => {
   it('镜像 ≥3 个入口', () => {
     expect(MIRROR_LIST.length).toBeGreaterThanOrEqual(3)
     expect(MIRRORS.length).toBe(MIRROR_LIST.length)
@@ -31,7 +27,7 @@ describe('镜像清单 · 国内可达 ≥2', () => {
     expect(MIRROR_LIST.length - 1).toBeGreaterThanOrEqual(2)
   })
 
-  it('suggestedMirrors 把 verified 的排前面，但未上线的也保留', () => {
+  it('suggestedMirrors 把 verified 的排前面，但未验证的也保留', () => {
     const list = suggestedMirrors()
     expect(list).toHaveLength(MIRROR_LIST.length)
     const firstUnverified = list.findIndex(m => !m.verified)
@@ -39,10 +35,9 @@ describe('镜像清单 · 国内可达 ≥2', () => {
     if (firstUnverified !== -1 && lastVerified !== -1) expect(lastVerified).toBeLessThan(firstUnverified)
   })
 
-  it('境内镜像的域名是 IANA 保留域占位，不编真域名骗用户', () => {
+  it('境内镜像是分布式占位模板（.example），不是官方节点、不编真域名骗用户', () => {
     for (const m of MIRROR_LIST.filter(x => x.region === 'cn')) {
       expect(m.url).toMatch(/\.example\/?$/)
-      expect(m.verified).toBe(false)
     }
   })
 })
@@ -68,7 +63,6 @@ describe('镜像 failover · 换入口不断链', () => {
     const urls = seedUpgradeUrls()
     expect(urls.length).toBeGreaterThanOrEqual(MIRROR_LIST.length)
     for (const u of urls) expect(u.endsWith('/version.json')).toBe(true)
-    // 去重且不带双斜杠
     expect(new Set(urls).size).toBe(urls.length)
     for (const u of urls) expect(u).not.toContain('//version.json')
   })
@@ -86,41 +80,37 @@ describe('镜像 failover · 换入口不断链', () => {
   })
 })
 
-describe('中继默认池 · 国内优先 ≥3', () => {
+describe('中继默认池 · 分布式多路由冗余 ≥3（无 ICP 门槛）', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('默认池 ≥3 条（用户默认在国内，不能只有境外节点）', () => {
+  it('默认池 ≥3 条（多路由冗余，不设 ICP 门槛）', () => {
     expect(defaultRelays().length).toBeGreaterThanOrEqual(MIN_RELAY_POOL)
     expect(MIN_RELAY_POOL).toBe(3)
   })
 
-  it('池子里有境内节点占位（region=cn），不是纯境外', () => {
+  it('池子里有境内/近场节点占位（region=cn），不是纯境外', () => {
     expect(RELAY_PRESETS.some(r => r.region === 'cn')).toBe(true)
   })
 
-  it('备案号没填时不假装已备案：该条 enabled=false，其余仍够用', () => {
-    // 本仓库口径：DOMESTIC_RELAY.icp 必须由运维填真实值，仓库里保持空串
+  it('铁律锁死：ICP 为空也照常启用，绝不因为没备案就禁用节点', () => {
+    // 这是老板点名纠正的中心化错误逻辑：以前 enabled = icp.length>0，没备案就禁用。
+    // 现在所有预置节点默认启用，ICP 与启用无关。
     expect(DOMESTIC_RELAY.icp).toBe('')
     const cn = RELAY_PRESETS.filter(r => r.region === 'cn')
+    expect(cn.length).toBeGreaterThanOrEqual(MIN_DOMESTIC_RELAYS)
     for (const r of cn) {
-      expect(r.enabled).toBe(r.icp.length > 0)
-      expect(r.enabled).toBe(false)
+      expect(r.icp).toBe('')
+      expect(r.enabled).toBe(true)
+      expect(defaultRelays()).toContain(r)
     }
-    // 未启用的条目不进默认池，池子仍 ≥3
-    expect(defaultRelays()).not.toContain(cn[0])
-    expect(defaultRelays().length).toBeGreaterThanOrEqual(MIN_RELAY_POOL)
-    expect(hasDomesticRelay()).toBe(false)
+    expect(hasDomesticRelay()).toBe(true)
   })
 
-  it('填了真实备案号后境内节点自动启用（≥1 条境内+已备案）', async () => {
-    // 用真实值模拟"运维已填"的状态：重载模块，把 icp 换成非空
-    vi.resetModules()
-    const mod = await import('../core/config')
-    // 直接在副本上验证启用逻辑，不改仓库里的常量
-    const enabledCn = { ...mod.RELAY_PRESETS[0], icp: '浙ICP备00000000号', enabled: true }
-    const pool = [enabledCn, ...mod.RELAY_PRESETS.slice(1)].filter(r => r.enabled)
-    expect(pool.some(r => r.region === 'cn' && r.icp.length > 0)).toBe(true)
-    expect(pool.length).toBeGreaterThanOrEqual(MIN_DOMESTIC_RELAYS + 2)
+  it('hasDomesticRelay 只看 region + enabled，不再查 ICP', () => {
+    expect(hasDomesticRelay()).toBe(true) // ICP 全空也应为 true
+    for (const r of defaultRelays()) {
+      expect(r.region === 'cn' || r.region === 'global').toBe(true)
+    }
   })
 
   it('池内 failover：当前节点挂了挑下一个，不重复不返回自己', () => {
@@ -141,37 +131,15 @@ describe('中继默认池 · 国内优先 ≥3', () => {
   })
 })
 
-// 发版体检：缺口必须是"看得见的缺口"，不能靠编个假备案号让检查变绿。
-describe('发版体检 · 缺口显式暴露', () => {
+describe('发版体检 · 分布式口径不查 ICP', () => {
   it('镜像侧体检通过（≥3 入口、≥2 境内、GitHub 不是唯一）', () => {
     expect(mirrorPoolGap()).toEqual([])
   })
 
-  it('中继池 ≥3 条这一项通过；境内备案号未填时缺口被明确写出来', () => {
+  it('中继池体检通过：只查路由冗余，绝不报「备案号未填」伪缺口', () => {
     const gaps = relayPoolGap()
-    // 池子够大这条不该报
-    expect(gaps.some(g => g.includes('至少要 3 条'))).toBe(false)
-    // 但境内备案未填必须被指出来（不是静默通过）
-    expect(gaps.some(g => g.includes('备案号'))).toBe(true)
-  })
-
-  it('运维填了真实备案号后，中继侧缺口归零', async () => {
-    vi.resetModules()
-    vi.doMock('../core/config', async () => {
-      const real = await vi.importActual<typeof import('../core/config')>('../core/config')
-      const presets = real.RELAY_PRESETS.map(r =>
-        r.region === 'cn' ? { ...r, icp: '浙ICP备00000000号', enabled: true } : r
-      )
-      return {
-        ...real,
-        RELAY_PRESETS: presets,
-        defaultRelays: () => presets.filter(r => r.enabled),
-        hasDomesticRelay: () => presets.some(r => r.enabled && r.region === 'cn' && r.icp.length > 0)
-      }
-    })
-    const mod = await import('../core/config')
-    expect(mod.hasDomesticRelay()).toBe(true)
-    expect(mod.defaultRelays().length).toBeGreaterThanOrEqual(3)
-    vi.doUnmock('../core/config')
+    expect(gaps).toEqual([])
+    // 核心回归断言：任何"备案"字样的缺口都不该再出现
+    expect(gaps.some(g => g.includes('备案'))).toBe(false)
   })
 })

@@ -9,12 +9,12 @@
 //    找不到也不影响已有用户继续聊天。
 // 3) 地址为 relative（./）时以当前页面为基准，兼容离线种子 file:// 打开。
 //
-// 国内可达硬要求（02 篇 §8 / 05 篇 §7.9 / 06 篇 §3.5）：
-//   · 镜像 ≥3 个入口，其中 ≥2 条国内可达（境外只作兜底，github.io 不得唯一）；
-//   · 默认中继池 ≥3 条，其中 ≥1 条为「境内 + ICP 已备案」节点；
-//     备案号必须由运维填真实值（DOMESTIC_RELAY.icp）——**本仓库不预置任何假备案号**，
-//     未填时该条目 enabled=false，池子仍有 ≥3 条可用，用户不会因此连不上。
-//   · 任何入口失败都要能 failover 到下一个（见 failoverMirror / nextRelay），
+// 国内可达 = 分布式自主解决（老板铁律 2026-12-08：项目无主人、不属于任何个人）：
+//   · 没有官方中继、没有 ICP 门槛、没有"必须办备案"的中心化依赖——谁也不代表项目去办 ICP。
+//   · 人人都是分发点：每个 fork 用户都有自己的 https://<用户名>.github.io/NoChat，
+//     离线种子 nochat-seed.html、P2P/WebRTC 直连、用户自助添加的中继/公共种子中继共同构成可达网。
+//   · ICP 只是某些境内节点"可选展示"的信息（有就显示、没有照样能用），**绝不是启用开关**。
+//   · 任一入口/中继失败都能 failover 到下一个（见 failoverMirror / nextRelay），
 //     并能从镜像取 version.json 自助升级离线种子（见 seedUpgradeUrls）。
 
 /** 当前站点的绝对基址（去掉 hash 与 query，保留到目录结尾的 /）。 */
@@ -30,7 +30,7 @@ export const DEFAULT_ORIGIN = 'https://dongkunjian.github.io/NoChat/'
 
 /**
  * 镜像/入口清单（02 篇 §8.3 合并形态）。
- * region='cn' 表示「境内可达」，其中需要域名的（境内主机/CDN/对象存储）**必须 ICP 备案**；
+ * region='cn' 表示「境内可达」的候选节点（每个用户都可自建，无官方节点、无 ICP 门槛）；
  * verified 表示最近一次人工/自动实测是否通过，UI 只把 verified 的排前面，但都保留。
  */
 export type MirrorRegion = 'cn' | 'global'
@@ -43,15 +43,16 @@ export interface MirrorInfo {
   region: MirrorRegion
   /** 越小越先；0 是「跟随当前站点」保留位 */
   priority: number
-  /** 是否实测可达（false = 待运维上线/待备案，UI 标注但不主动推荐） */
+  /** 是否实测可达（false = 尚未验证，UI 标注但不主动推荐；不影响其作为候选入口） */
   verified: boolean
-  /** 境内节点的备案号（境外留空）；上线前由运维填写真实值 */
+  /** 某些境内节点的可选展示信息（有则显示，没有也能用）——不是启用开关 */
   icp?: string
 }
 
 /**
- * 境内镜像的占位域名：**上线前必须替换为运维提供的真实已备案域名**。
- * 保留 .example（IANA 文档保留域）而不是随便编一个真域名，避免误导用户以为是活的。
+ * 境内镜像占位示例：**只是模板，不是官方节点**。
+ * 任何用户 fork 后都能把这里换成自己的入口（如 https://<用户名>.github.io/NoChat/），
+ * 人人都是分发点。保留 .example（IANA 保留域）而不是编一个真域名，避免误导用户以为是官方活节点。
  */
 export const CN_MIRROR_PLACEHOLDER_1 = 'https://cn1.nochat.example/'
 export const CN_MIRROR_PLACEHOLDER_2 = 'https://cn2.nochat.example/'
@@ -132,11 +133,11 @@ export const APP_ORIGIN = DEFAULT_ORIGIN
 // 中继默认池（国内优先，≥3 条；境外只作兜底）
 // ---------------------------------------------------------------------------
 
-/** 境内节点的域名与备案号：**运维必须填真实值**，本仓库不预置假备案号。 */
+/** 境内节点的示例地址与可选展示信息（ICP 有则显示，没有照常用，绝不作为启用门槛）。 */
 export const DOMESTIC_RELAY = {
-  /** 例：wss://relay-cn1.<你的已备案域名> */
+  /** 示例：wss://relay.<你的域名>；人人可自建，无官方节点 */
   url: 'wss://relay-cn1.nochat.example',
-  /** 备案号必须可查（05 篇 §7.9：「关于 / 转话站」页须注明"备案号可查"） */
+  /** 可选展示信息：某些境内节点可填备案号供查看，空串完全不影响启用与连接 */
   icp: ''
 }
 
@@ -145,37 +146,38 @@ export type RelayRegion = 'cn' | 'global'
 export interface RelayPreset {
   url: string
   region: RelayRegion
-  /** 境内节点必填；境外为空串 */
+  /** 可选展示信息（境内节点可填，境外为空串）；与是否启用无关 */
   icp: string
-  /** 实测国内可达 */
+  /** 实测可达 */
   verified: boolean
   enabled: boolean
   priority: number
 }
 
-/** 池子门槛：02 篇 §8.4 / 05 篇 §7.9。 */
+/** 池子门槛：多路由冗余 ≥3 条（分布式可达，不设 ICP 门槛）。 */
 export const MIN_RELAY_POOL = 3
 export const MIN_DOMESTIC_RELAYS = 1
 
 /**
  * 默认中继清单（顺序即优先序）。
- * 境内条目在 icp 未填时自动 enabled=false —— 宁可少一条，也不让用户连一个"假装已备案"的节点。
+ * 国内可达靠"多路由 + 用户自助添加 + 公共种子中继"实现，不靠任何主体备案。
+ * 所有预置条目默认 enabled=true；ICP 只是可选展示，绝不参与启用判断。
  */
 export const RELAY_PRESETS: RelayPreset[] = [
-  { url: DOMESTIC_RELAY.url, region: 'cn', icp: DOMESTIC_RELAY.icp, verified: false, enabled: DOMESTIC_RELAY.icp.length > 0, priority: 1 },
+  { url: DOMESTIC_RELAY.url, region: 'cn', icp: DOMESTIC_RELAY.icp, verified: false, enabled: true, priority: 1 },
   { url: 'wss://relay.nostr.info', region: 'global', icp: '', verified: true, enabled: true, priority: 10 },
   { url: 'wss://relay.damus.io', region: 'global', icp: '', verified: true, enabled: true, priority: 20 },
   { url: 'wss://nos.lol', region: 'global', icp: '', verified: true, enabled: true, priority: 30 }
 ]
 
-/** 实际启用的默认池（≥MIN_RELAY_POOL 条）。 */
+/** 实际启用的默认池（≥MIN_RELAY_POOL 条）。用户添加的中继由 store 另行并入。 */
 export function defaultRelays(): RelayPreset[] {
   return RELAY_PRESETS.filter(r => r.enabled)
 }
 
-/** 默认池里是否已有「境内 + 已备案」节点。没填备案号时 false，UI 据此提示「境内线路待上线」。 */
+/** 是否有可用的境内/近场路由（region=cn 且已启用）。与 ICP 无关。 */
 export function hasDomesticRelay(): boolean {
-  return defaultRelays().some(r => r.region === 'cn' && r.icp.length > 0)
+  return defaultRelays().some(r => r.region === 'cn')
 }
 
 /** 池内 failover：当前节点挂了挑下一个（不重复、不返回自己）。 */
@@ -186,23 +188,14 @@ export function nextRelay(currentUrl: string, tried: string[] = []): RelayPreset
 
 /**
  * 发版体检：默认池还差什么（空数组 = 达标）。
- *
- * 「≥1 条境内 + ICP 已备案」这条**只能由运维填真实备案号来满足**，代码里不允许编一个假号
- * 蒙混过关。所以这里把它变成一个显式的、可被 CI / 「设置 → 网络」页读到的缺口，
- * 而不是悄悄降级成"看起来达标"。
+ * 分布式口径：不检查 ICP（没有任何主体办备案的义务），只检查可用的路由冗余是否足够。
+ * 真实的境内/近场可达由"用户自助添加中继 + 公共种子中继 + P2P/WebRTC 直连"补齐，
+ * 这些是运行时能力，不在静态默认池里查缺口。
  */
 export function relayPoolGap(): string[] {
   const gaps: string[] = []
   const pool = defaultRelays()
   if (pool.length < MIN_RELAY_POOL) gaps.push(`默认转话站只有 ${pool.length} 条，至少要 ${MIN_RELAY_POOL} 条`)
-  const domestic = pool.filter(r => r.region === 'cn' && r.icp.length > 0)
-  if (domestic.length < MIN_DOMESTIC_RELAYS) {
-    gaps.push(
-      DOMESTIC_RELAY.icp
-        ? `境内已备案转话站只有 ${domestic.length} 条，至少要 ${MIN_DOMESTIC_RELAYS} 条`
-        : '境内转话站还没填备案号（DOMESTIC_RELAY.icp 由运维填真实值），境内线路暂未启用'
-    )
-  }
   return gaps
 }
 
