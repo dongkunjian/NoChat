@@ -7,9 +7,9 @@
  * - 只增不改：译文存独立派生记录，绝不回写原消息、不进协议/中继/同步包（T-P4）。
  * - 与 UI i18n（07 篇）解耦：这里只管消息正文，目标语言独立存储（T-P6）。
  *
- * 设计说明：本模块不实际联网，也不内置大模型；翻译能力通过可注入的
- * TranslationProvider 提供。默认 provider 是"本地桩"（原样返回 + 未实现标记），
- * 接入真实本地模型/云端 API 时只需注入新 provider，不改业务代码（09 §1.1.4）。
+ * 设计说明：翻译能力通过可注入的 TranslationProvider 提供。默认走真实翻译——
+ * 浏览器原生 Translator API（本地，不上传）优先，不可用时回退公共翻译端点（云端，需显式同意）。
+ * 本地桩 localStubProvider 仅作显式降级/测试用，不再是默认实现（09 §1.1.4）。
  */
 import { WORDLIST as MNEMONIC_WORDS } from './mnemonic'
 
@@ -74,13 +74,92 @@ export interface TranslateResult {
   detectedFrom?: Lang
 }
 
-/** 本地桩 provider：不联网、不真正翻译，返回带标记的原文本，供 UI/测试识别未接入。 */
+/** 本地桩 provider：不联网、不真正翻译，原样返回。仅作显式降级/测试用。 */
 export const localStubProvider: TranslationProvider = {
   name: 'local-stub',
   sendsDataOffDevice: false,
   async translate(text: string): Promise<string> {
     return text
   },
+}
+
+/**
+ * 公共翻译端点（云端）。默认 MyMemory 开放 GET 接口（无需 key），
+ * 任何人可自建代理替换端点——这是分布式口径：不绑定本项目官方服务。
+ * langpair 用 `from|to`，MyMemory 把 zh-CN / pt-BR 这类带地区的码直接接受。
+ */
+export const DEFAULT_CLOUD_ENDPOINT = 'https://api.mymemory.translated.net/get'
+let cloudEndpoint = DEFAULT_CLOUD_ENDPOINT
+/** 允许 UI/用户覆盖云端翻译端点（自建代理 / 其它无需 key 的服务）。 */
+export function setCloudEndpoint(url: string) { cloudEndpoint = url }
+
+export function langPair(from: Lang, to: Lang): string {
+  return `${from}|${to}`
+}
+
+/**
+ * 浏览器原生翻译 provider（Chrome 内建 Translator API，真·本地，不上传正文）。
+ * 不可用时 translate 抛错，由 resolveProvider 回退到云端。
+ * 语言码映射：内部用 zh-CN/pt-BR，原生 API 用 zh / pt。
+ */
+const NATIVE_LANG: Partial<Record<Lang, string>> = {
+  'zh-CN': 'zh', 'pt-BR': 'pt',
+}
+interface NativeTranslator { translate(text: string): Promise<string> }
+interface NativeTranslatorCtor {
+  availability(opts: { sourceLanguage: string; targetLanguage: string }): Promise<string>
+  create(opts: { sourceLanguage: string; targetLanguage: string }): Promise<NativeTranslator>
+}
+export function nativeTranslatorAvailable(): boolean {
+  return typeof globalThis !== 'undefined'
+    && typeof (globalThis as { Translator?: unknown }).Translator === 'object'
+}
+
+export const browserNativeProvider: TranslationProvider = {
+  name: 'browser-native',
+  sendsDataOffDevice: false,
+  async translate(text: string, from: Lang, to: Lang): Promise<string> {
+    const Ctor = (globalThis as unknown as { Translator?: NativeTranslatorCtor }).Translator
+    if (!Ctor) throw new Error('native translator unavailable')
+    const src = NATIVE_LANG[from] ?? from
+    const dst = NATIVE_LANG[to] ?? to
+    const avail = await Ctor.availability({ sourceLanguage: src, targetLanguage: dst })
+    if (avail === 'unavailable') throw new Error('language pair unavailable')
+    const translator = await Ctor.create({ sourceLanguage: src, targetLanguage: dst })
+    return translator.translate(text)
+  },
+}
+
+/**
+ * 云端翻译 provider（公共端点，需显式同意才会被调用）。
+ * 解析 MyMemory 响应 { responseData: { translatedText }, responseStatus }；
+ * 非 200 或译文缺失都抛错，让上层回退并如实提示，绝不返回假译文。
+ */
+export const publicCloudProvider: TranslationProvider = {
+  name: 'public-cloud',
+  sendsDataOffDevice: true,
+  async translate(text: string, from: Lang, to: Lang): Promise<string> {
+    if (from === to) return text
+    const url = `${cloudEndpoint}?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(langPair(from, to))}`
+    const res = await fetch(url, { signal: AbortSignal.timeout?.(15000) })
+    if (!res.ok) throw new Error(`cloud translate HTTP ${res.status}`)
+    const data = await res.json() as { responseStatus?: number; responseData?: { translatedText?: string } }
+    if (data.responseStatus && data.responseStatus !== 200) throw new Error('cloud translate refused')
+    const out = data.responseData?.translatedText
+    if (!out) throw new Error('cloud translate empty')
+    return out
+  },
+}
+
+/**
+ * 默认 provider 选择：本地原生优先（不上传），不可用时返回云端 provider
+ * （translateText 的 allowCloud 硬门槛会拦住未同意的外传）。
+ * 两者都不可用由 translateText 顶层处理为 translated=false。
+ */
+export function resolveProvider(allowCloud: boolean): TranslationProvider | null {
+  if (nativeTranslatorAvailable()) return browserNativeProvider
+  if (allowCloud) return publicCloudProvider
+  return null
 }
 
 const mnemonicSet = new Set<string>(MNEMONIC_WORDS.map(w => String(w)))
@@ -166,18 +245,41 @@ export async function translateText(
   }
 
   const from = opts.from ?? detectLanguage(text)
-  const provider = opts.provider ?? localStubProvider
-  // 云端硬门槛：未显式同意，绝不用会外传的 provider（09 T-P3）
-  const useProvider = provider.sendsDataOffDevice && !opts.allowCloud
-    ? localStubProvider
-    : provider
+  if (from === to) {
+    return { text, translated: false, engine: 'local', detectedFrom: from }
+  }
 
-  const translated = await useProvider.translate(text, from, to)
-  return {
-    text: translated,
-    translated: true,
-    engine: useProvider.sendsDataOffDevice ? 'cloud' : 'local',
-    detectedFrom: from,
+  // 显式注入 provider 的路径：保留硬门槛（未同意绝不用会外传的 provider）。
+  if (opts.provider) {
+    const provider = opts.provider
+    const useProvider = provider.sendsDataOffDevice && !opts.allowCloud
+      ? localStubProvider
+      : provider
+    const translated = await useProvider.translate(text, from, to)
+    return {
+      text: translated,
+      translated: true,
+      engine: useProvider.sendsDataOffDevice ? 'cloud' : 'local',
+      detectedFrom: from,
+    }
+  }
+
+  // 默认路径：本地原生优先 → （同意后）云端公共端点 → 都不行如实返回未翻译。
+  const provider = resolveProvider(opts.allowCloud ?? false)
+  if (!provider) {
+    return { text, translated: false, detectedFrom: from }
+  }
+  try {
+    const translated = await provider.translate(text, from, to)
+    return {
+      text: translated,
+      translated: true,
+      engine: provider.sendsDataOffDevice ? 'cloud' : 'local',
+      detectedFrom: from,
+    }
+  } catch {
+    // 真实 provider 失败：绝不返回假译文，让 UI 如实提示"翻译失败/暂不可用"。
+    return { text, translated: false, detectedFrom: from }
   }
 }
 

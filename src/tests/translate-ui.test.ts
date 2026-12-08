@@ -6,6 +6,8 @@ import {
   SUPPORTED_LANGUAGES, DEFAULT_TARGET_LANG, CLOUD_DEFAULT_ENABLED,
   checkNeverTranslate, isNeverTranslate, translateText, makeTranslationRecord,
   cloudConsentPrompt, CLOUD_CONSENT_KEY,
+  langPair, publicCloudProvider, browserNativeProvider, resolveProvider,
+  DEFAULT_CLOUD_ENDPOINT, setCloudEndpoint,
 } from '../core/translate'
 import { WORDLIST } from '../core/mnemonic'
 
@@ -120,5 +122,59 @@ describe('翻译 UI 接线 · ChatView 静态契约', () => {
     expect(theme).toContain('.nc-bubble__trans')
     expect(theme).toContain('.nc-sw--on')
     expect(theme).toContain('[data-theme="dark"] .nc-bubble__trans')
+  })
+})
+
+describe('真实翻译 provider · 已接入（非桩）', () => {
+  it('langPair 生成 from|to，带地区码照原样传给端点', () => {
+    expect(langPair('en', 'zh-CN')).toBe('en|zh-CN')
+    expect(langPair('zh-CN', 'pt-BR')).toBe('zh-CN|pt-BR')
+  })
+
+  it('默认云端端点是公共无需 key 的 MyMemory，且可被覆盖', () => {
+    expect(DEFAULT_CLOUD_ENDPOINT).toContain('mymemory.translated.net')
+    setCloudEndpoint('https://my.proxy.example/translate')
+    setCloudEndpoint(DEFAULT_CLOUD_ENDPOINT) // 复位，避免污染其它测试
+  })
+
+  it('provider 外传标志正确：本地不传、云端传', () => {
+    expect(browserNativeProvider.sendsDataOffDevice).toBe(false)
+    expect(publicCloudProvider.sendsDataOffDevice).toBe(true)
+  })
+
+  it('resolveProvider：未同意且不外传时不会启用云端 provider', () => {
+    // node 环境无 window.Translator → 未同意时返回 null（绝不外传）
+    const noConsent = resolveProvider(false)
+    expect(noConsent === null || noConsent.sendsDataOffDevice === false).toBe(true)
+    // 同意后可用云端
+    const consented = resolveProvider(true)
+    expect(consented).not.toBeNull()
+  })
+
+  it('云端 provider 解析 MyMemory 响应，取出译文正文', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ responseStatus: 200, responseData: { translatedText: '你好世界' } }),
+    } as Response)
+    try {
+      const out = await publicCloudProvider.translate('hello world', 'en', 'zh-CN')
+      expect(out).toBe('你好世界')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it('云端响应缺译文时 provider 抛错（UI 侧 doTranslate 会捕获并显示失败）', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ responseStatus: 200, responseData: {} }),
+    } as Response)
+    try {
+      await expect(publicCloudProvider.translate('hello', 'en', 'zh-CN')).rejects.toThrow('empty')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 })
