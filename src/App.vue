@@ -583,7 +583,9 @@ function onRoleButtonKey(e: KeyboardEvent) {
 .nc-onboard__login :deep(.nc-btn--secondary),
 .nc-onboard__login :deep(.nc-btn--ghost),
 .nc-onboard__login :deep(.nc-header),
-.nc-onboard__login :deep(.nc-dev-foot) { display: none; }
+.nc-onboard__login :deep(.nc-dev-foot),
+/* 「没有扫码就点下面输入身份码」提示：PC/平板登录只有扫码一种，必须一并隐藏 */
+.nc-onboard__login :deep(.nc-u-hint-flush) { display: none; }
 .nc-onboard__login { width: 100%; }
 .nc-onboard__login-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
 .nc-onboard__login-tip { font-size: 13px; opacity: .72; margin: 0 0 8px; }
