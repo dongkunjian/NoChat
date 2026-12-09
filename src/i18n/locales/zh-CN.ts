@@ -22,6 +22,7 @@ export const zhCN = {
   'common.save': '保存',
   'common.delete': '删除',
   'common.copy': '复制',
+  'common.copyFail': '复制失败',
   'common.copied': '已复制',
   'common.back': '返回',
   'common.close': '关闭',
@@ -285,6 +286,7 @@ export const zhCN = {
   'contacts.title': '通讯录',
   'contacts.newFriends': '新的朋友',
   'contacts.groups': '群聊',
+  'contacts.noGroups': '还没有群聊',
   'contacts.myFriends': '我的好友',
   'contacts.empty': '通讯录还是空的，先去加个好友吧',
 
@@ -360,8 +362,10 @@ export const zhCN = {
 
   // ── me（个人中心） ────────────────────────────────────────────
   'me.title': '我',
+  'me.profile.title': '我的资料',
   'me.identityCode': '我的身份码',
   'me.myQr': '我的二维码',
+  'me.nc.label': 'NC号',
   'me.account': '账号与安全',
   'me.privacy': '隐私',
   'me.onlyFriends': '只收好友消息',

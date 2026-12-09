@@ -241,6 +241,14 @@ onActivated(() => { loadMyProfile() })
         </div>
       </div>
 
+      <!-- 画布 #my-profile：我的资料展示入口（NC号/身份码/二维码） -->
+      <div class="nc-cellgrp nc-u-mt-3">
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/me/profile')">
+          <span class="nc-cell__label">{{ t('me.profile.title') }}</span>
+          <span class="nc-cell__chev">›</span>
+        </div>
+      </div>
+
       <!-- 我的NC号：画布 .cellgrp 口径（白卡 radius 10、无描边） -->
       <div class="nc-card">
         <h2 class="nc-add__section-title">{{ t('me.myNC') }}</h2>

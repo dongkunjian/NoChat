@@ -97,10 +97,18 @@ describe('实际注册的路由表', () => {
     expect(routes.some(r => String(r.path).includes(':pathMatch'))).toBe(true)
   })
 
-  it('7 条 pending 的兜底落点都指向真实已注册路由（不留隐形白屏）', () => {
+  it('5 条剩余 pending 的兜底落点都指向真实已注册路由（不留隐形白屏）', () => {
+    // contacts-groups / my-profile 两条已在第二波补齐为真实组件，不再计入 pending
     const registeredPaths = new Set(routes.map(r => String(r.path)))
     const pending = ROUTE_SPECS.filter(s => s.pending)
-    expect(pending).toHaveLength(7)
+    expect(pending).toHaveLength(5)
+    expect(pending.map(s => s.name)).toEqual([
+      'identity-restore',
+      'add-friend-search',
+      'add-friend-send',
+      'add-friend-pending',
+      'group-leave'
+    ])
     for (const s of pending) {
       expect(typeof s.redirectTo, `${s.name} 必须有兜底落点`).toBeTruthy()
       if (typeof s.redirectTo === 'string') {
@@ -111,6 +119,19 @@ describe('实际注册的路由表', () => {
     // 函数型 redirect（add-friend-search/send、group-leave）的目标路径前缀也必须在表内
     expect(registeredPaths.has('/add-friend')).toBe(true)
     expect(registeredPaths.has('/group/:gid')).toBe(true)
+  })
+
+  it('contacts-groups / my-profile 已从兜底升级为真实组件（画布独立屏，不许回退）', () => {
+    for (const n of ['contacts-groups', 'my-profile']) {
+      const s = ROUTE_SPECS.find(x => x.name === n)!
+      expect(!!s, `${n} 必须在 ROUTE_SPECS`).toBe(true)
+      expect(!!s.component, `${n} 必须有真实组件`).toBe(true)
+      expect(s.pending, `${n} 不应再是 pending`).toBeFalsy()
+      expect(s.redirectTo, `${n} 不应再 redirect`).toBeFalsy()
+      // 实际注册的路由也必须是组件而非 redirect
+      const r = routes.find(x => x.name === n)!
+      expect(!!(r as { component?: unknown }).component, `${n} 注册项必须有 component`).toBe(true)
+    }
   })
 
   it('每条都有 titleKey + 标题文案（浏览器标签不许空着）', () => {

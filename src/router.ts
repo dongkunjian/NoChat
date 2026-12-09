@@ -81,16 +81,16 @@ export const ROUTE_SPECS: RouteSpec[] = [
   { name: 'circle-post', path: '/circle/post', shell: 'M', component: () => import('./views/CirclePostView.vue') },
   { name: 'circle-detail', path: '/circle/:postId', shell: 'M', component: () => import('./views/CircleDetailView.vue') },
   { name: 'contacts', path: '/contacts', shell: 'M', component: () => import('./views/ContactsView.vue'), meta: { tab: 'contacts' } },
-  // 第二波没有产出 ContactsGroupsView：群聊列表暂落回通讯录
-  { name: 'contacts-groups', path: '/contacts/groups', shell: 'M', redirectTo: '/contacts', pending: 'ContactsGroupsView' },
+  // 画布 #contacts-groups（L2910）：群聊列表独立屏，第二波补齐
+  { name: 'contacts-groups', path: '/contacts/groups', shell: 'M', component: () => import('./views/ContactsGroupsView.vue') },
 
   // ---- 19–25 我 / 资料 / 身份码门禁 ----
   { name: 'me', path: '/me', shell: 'M', component: () => import('./views/MeView.vue'), meta: { tab: 'me' } },
   { name: 'me-qr', path: '/me/qr', shell: 'M', component: () => import('./views/MyQrView.vue') },
   { name: 'me-phrase', path: '/me/phrase', shell: 'M', component: () => import('./views/MyPhraseView.vue') },
   { name: 'me-phrase-reveal', path: '/me/phrase/reveal', shell: 'M', component: () => import('./views/MyPhraseShowView.vue') },
-  // 第二波没有产出 MyProfileView：我的资料仍由 /me + /profile/edit 承担
-  { name: 'my-profile', path: '/me/profile', shell: 'M', redirectTo: '/me', pending: 'MyProfileView' },
+  // 画布 #my-profile（L1437）：我的资料展示屏，与 #me 个人中心是两张不同屏；第二波补齐
+  { name: 'my-profile', path: '/me/profile', shell: 'M', component: () => import('./views/MyProfileView.vue') },
   { name: 'profile-edit', path: '/profile/edit', shell: 'M', component: () => import('./views/ProfileEditView.vue') },
   { name: 'friend-profile', path: '/contacts/:pub', shell: 'M', component: () => import('./views/FriendProfileView.vue') },
 

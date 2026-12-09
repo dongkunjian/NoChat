@@ -25,6 +25,7 @@ export const zhTW = {
   'common.save': '儲存',
   'common.delete': '刪除',
   'common.copy': '複製',
+  'common.copyFail': '複製失敗',
   'common.copied': '已複製',
   'common.back': '返回',
   'common.close': '關閉',
@@ -288,6 +289,7 @@ export const zhTW = {
   'contacts.title': '通訊錄',
   'contacts.newFriends': '新的朋友',
   'contacts.groups': '群組聊天',
+  'contacts.noGroups': '還沒有群聊',
   'contacts.myFriends': '我的好友',
   'contacts.empty': '通訊錄還是空的，先去加個好友吧',
 
@@ -363,8 +365,10 @@ export const zhTW = {
 
   // ── me ─────────────────────────────────────────────────────────
   'me.title': '我',
+  'me.profile.title': '我的資料',
   'me.identityCode': '我的身份碼',
   'me.myQr': '我的二維碼',
+  'me.nc.label': 'NC號',
   'me.account': '帳號與安全',
   'me.privacy': '隱私',
   'me.onlyFriends': '只收好友訊息',

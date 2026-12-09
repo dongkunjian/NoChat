@@ -25,6 +25,7 @@ export const en = {
   'common.save': 'Save',
   'common.delete': 'Delete',
   'common.copy': 'Copy',
+  'common.copyFail': 'Copy failed',
   'common.copied': 'Copied',
   'common.back': 'Back',
   'common.close': 'Close',
@@ -348,6 +349,7 @@ export const en = {
   'contacts.title': 'Contacts',
   'contacts.newFriends': 'New Friends',
   'contacts.groups': 'Group Chats',
+  'contacts.noGroups': 'No group chats yet',
   'contacts.myFriends': 'My Contacts',
   'contacts.empty': 'Your contacts are empty. Add someone first.',
 
@@ -425,8 +427,10 @@ export const en = {
 
   // ── me ───────────────────────────────────────────────────────
   'me.title': 'Me',
+  'me.profile.title': 'My Profile',
   'me.identityCode': 'My Identity Code',
   'me.myQr': 'My QR Code',
+  'me.nc.label': 'NC ID',
   'me.account': 'Account & Security',
   'me.privacy': 'Privacy',
   'me.onlyFriends': 'Friends only',

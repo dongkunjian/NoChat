@@ -120,6 +120,13 @@ onMounted(() => store.refresh())
             <span class="nc-cell__label">{{ t('contacts.newFriends') }}</span>
             <span v-if="store.requests.length" class="nc-badge nc-badge--alert">{{ store.requests.length }}</span>
           </div>
+          <div class="nc-cell" @click="router.push('/contacts/groups')" role="button" tabindex="0">
+            <span class="nc-avatar nc-avatar--cell nc-avatar--tint">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="10" r="2.4"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/></svg>
+            </span>
+            <span class="nc-cell__label">{{ t('contacts.groups') }}</span>
+            <span class="nc-cell__chev">›</span>
+          </div>
         </div>
 
         <div v-if="!store.contactList.length" class="nc-empty nc-empty--guide">
