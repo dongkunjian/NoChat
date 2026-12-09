@@ -79,7 +79,8 @@ function back() { router.push(`/chat/${convId.value}`) }
 function openPeer() {
   if (isSelf.value) { flash(t('chatDetail.selfNoPeer')); return }
   if (isGroup.value) { router.push(`/group/${convId.value}`); return }
-  if (peer.value) { router.push(`/friend/${convId.value}`); return }
+  // 好友资料真实路由是 /contacts/:pub（friend-profile）；旧的 /friend/:pub 不存在会掉通配重定向回首页。
+  if (peer.value) { router.push(`/contacts/${peer.value.pubkey}`); return }
   flash(t('chatDetail.notInContacts'))
 }
 function openSearch() { router.push('/search') }

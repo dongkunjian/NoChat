@@ -157,7 +157,7 @@ function groupRedirect(from: string) {
  * i18n 模块接管后，把这里换成 t(titleKey) 即可，59 行结构一行都不用动。
  */
 export const ROUTE_TITLES: Record<string, string> = {
-  welcome: '欢迎来到 NoChat',
+  welcome: 'NoChat', // 欢迎页标签纯 NoChat（拼接处对等于 DEFAULT_TITLE 的标题不再加后缀）
   identity: '你的身份',
   'identity-create': '创建身份',
   'identity-restore': '找回身份',
@@ -293,7 +293,8 @@ router.beforeEach((to) => {
 router.afterEach((to) => {
   if (typeof document === 'undefined') return
   const title = (to.meta as Record<string, unknown>).title
-  document.title = typeof title === 'string' && title ? `${title} · NoChat` : DEFAULT_TITLE
+  // 标题等于 DEFAULT_TITLE（如欢迎页）时不再拼接，避免「NoChat · NoChat」双标题
+  document.title = typeof title === 'string' && title && title !== DEFAULT_TITLE ? `${title} · NoChat` : DEFAULT_TITLE
 })
 
 export default router

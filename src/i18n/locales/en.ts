@@ -68,9 +68,6 @@ export const en = {
   'welcome.sellingPoint.noServer': 'No server ever holds your messages',
   'welcome.sellingPoint.noCensor': 'Friends talk without a censor',
   'welcome.sellingPoint.noBan': 'One account, never banned',
-  // WeChat-style multi-device: phone is the only identity source; PC/tablet scan to log in
-  'welcome.login.title': 'Scan to log in',
-  'welcome.login.tip': 'Scan the login QR below with your phone and approve it there to continue.',
   'welcome.create.cta': 'Create my identity',
   'welcome.create.busy': 'Getting things ready…',
   'welcome.create.have': 'I already have an identity — add this device',

@@ -24,3 +24,8 @@ coverage
 
 # ── 备选 worktree 目录（实际放在仓库外部同级 NoChat.worktrees/，此行兜底防误放进来）
 .worktrees/
+
+# ── 本地 HTTPS 开发/预览证书与配置（含私钥，绝不入库；换机器需重新生成并导入信任）
+/certs/
+/vite.config.local.ts
+/vite.config.preview.ts
