@@ -5,7 +5,7 @@ import { useAppStore } from './stores/app'
 import { createIdentity } from './core/identity'
 import { setRecoveryConfirmed, getProfile } from './core/db'
 import { startInstallWatch, getInstallState, subscribeInstall, doInstall } from './core/install'
-import { installUrl } from './core/config'
+import { installUrl, isInstallScan } from './core/config'
 import { shareSeed, canShareSeed } from './core/share-seed'
 import { startVersionBeaconLoop } from './core/version-beacon'
 import { applyTheme, watchSystemTheme } from './core/theme'
@@ -58,13 +58,20 @@ const isInstalled = ref(getInstallState().installed)
 const installBusy = ref(false)
 const showInstallHelp = ref(false)
 const installQr = ref('')
+// 手机扫 PC 欢迎页的「安装二维码」进来（URL 带 install=1）：
+// 无论本机是否残留上次测试的身份，都强制先看到「安装引导」，
+// 而不是被旧身份带进刷脸页/消息页——老板 2026-12-10 判例：
+// 「手机扫码打开，应该是安装的引导」。
+// setup 同步读取初始 URL（router 的 redirect 是异步的，读得到标记）。
+const forceInstallGuide = ref(isInstallScan(window.location.href))
+function clearInstallGuide() { forceInstallGuide.value = false }
 let unsubInstall: (() => void) | null = null
 let stopBeacon: (() => void) | null = null
 let stopThemeWatch: (() => void) | null = null
 
 // 欢迎页「扫码装到手机/平板」二维码：跟随当前站点，扫开即同一欢迎页。
 // 颜色统一走 core/qr.ts（暗色下也保持深色前景 + 白底）。
-makeQr(installUrl(), { width: 220, margin: 1 })
+makeQr(installUrl() + '?install=1', { width: 220, margin: 1 })
   .then(u => { installQr.value = u }).catch(() => { /* 生成失败就不显示 */ })
 
 // 老用户即种子：把整个 NoChat 当文件分享给身边的人，面对面可传、不依赖公网
@@ -133,7 +140,7 @@ const showGrant = computed(() => route.path.startsWith('/add-device') && !!route
 // 全屏独立壳（02 篇 §3.2 形态 B）：锁屏 / 唤醒 / 退出 / 通话，不套主壳、不带侧栏与 TabBar。
 // 锁屏路由必须能在没有身份的冷启动下直接渲染，否则守卫跳过来会撞成白屏。
 const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true)
-const showFaceGate = computed(() => !bareShell.value && !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
+const showFaceGate = computed(() => !forceInstallGuide.value && !bareShell.value && !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
 // 主界面需要：有身份 + 已确认身份码（或恢复流程已走完）
 const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showRecovery.value))
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
@@ -299,16 +306,16 @@ function onRoleButtonKey(e: KeyboardEvent) {
   </router-view>
 
   <!-- 首次启动引导：欢迎页六分支（未安装×手机/PC/平板 + 已安装×三端） -->
-  <div v-else-if="!store.myPub && !showRecovery && !showGrant" class="nc-onboard">
+  <!-- 手机扫安装码(install=1)：无视本机残留旧身份，强制落到安装引导 -->
+  <div v-else-if="(!store.myPub || forceInstallGuide) && !showRecovery && !showGrant" class="nc-onboard">
     <div class="nc-onboard__grid"></div>
 
-    <!-- 端判定：手机是身份唯一源头；PC/平板只能由手机扫码 -->
     <div class="nc-welcome" :class="isPhone ? 'nc-welcome--phone' : 'nc-welcome--wide'">
       <span class="nc-welcome__chip">手机/PC/平板 · 三端均可使用</span>
       <img class="nc-onboard__logo" :src="logoSrc" alt="NoChat" />
 
-      <!-- 已安装：三端一律只有「打开 NoChat」，点击直接运行（无二维码、无安装入口） -->
-      <template v-if="isInstalled">
+      <!-- 已安装：三端一律只有「打开 NoChat」（扫码进来的强制引导场景除外） -->
+      <template v-if="isInstalled && !forceInstallGuide">
         <h1 class="nc-welcome__brand">NoChat</h1>
         <button class="nc-welcome__open" @click="start">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
@@ -318,6 +325,14 @@ function onRoleButtonKey(e: KeyboardEvent) {
 
       <!-- 未安装 · 手机：只有安装引导，无二维码、无创建身份入口 -->
       <template v-else-if="isPhone">
+        <template v-if="isInstalled">
+          <h1 class="nc-welcome__brand">NoChat</h1>
+          <button class="nc-welcome__open" @click="clearInstallGuide(); start()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            打开 NoChat
+          </button>
+        </template>
+        <template v-else>
         <div class="nc-welcome__title">把 NoChat 装到手机桌面</div>
         <div class="nc-welcome__sub">手机是唯一能创建身份的设备</div>
         <button class="nc-welcome__install" :disabled="installBusy" @click="installApp">
@@ -332,6 +347,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
           <li>③ 保存/输入身份码</li>
           <li>④ 畅快聊天</li>
         </ol>
+        </template>
       </template>
 
       <!-- 未安装 · PC / 平板：二维码 + 安装引导，强调只能用手机扫 -->
@@ -361,7 +377,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
   </div>
 
   <!-- 强制展示 12 词身份码（生成这一刻唯一一次） -->
-  <div v-else-if="!showRecovery && !showGrant && (showPhrase || needConfirm)" class="nc-onboard">
+  <div v-else-if="!forceInstallGuide && !showRecovery && !showGrant && (showPhrase || needConfirm)" class="nc-onboard">
     <div class="nc-onboard__grid"></div>
 
     <aside class="nc-onboard__aside">

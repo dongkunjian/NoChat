@@ -153,6 +153,18 @@ export function installUrl(base?: string): string {
   return origin.replace(/\/$/, '') + '/'
 }
 
+/**
+ * 手机扫「安装二维码」进来的标记判定。
+ * 安装二维码指向 installUrl() + '?install=1'；命中时 App 强制先展示安装引导，
+ * 不被本机残留的旧身份带进刷脸页/消息页（老板 2026-12-10 判例：
+ * 「手机扫码打开，应该是安装的引导」）。
+ * 只识别显式 install=1，正常打开应用（无此参数）不受影响。
+ */
+export function isInstallScan(href: string): boolean {
+  const re = /(?:^|[?&])install=1(?:[&#]|$)/
+  try { return re.test(decodeURIComponent(href)) } catch { return re.test(href) }
+}
+
 // 兼容旧引用：APP_ORIGIN 指向历史入口，但新代码应优先用 currentOrigin()。
 export const APP_ORIGIN = DEFAULT_ORIGIN
 

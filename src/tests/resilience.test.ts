@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { inviteUrl, currentOrigin, installUrl, DEFAULT_ORIGIN, scannableBase } from '../core/config'
+import { inviteUrl, currentOrigin, installUrl, DEFAULT_ORIGIN, scannableBase, isInstallScan } from '../core/config'
 import { createClaim } from '../core/handoff'
 import { checkUpdate, VERSION } from '../core/update'
 
@@ -96,5 +96,22 @@ describe('抗封分发 · 升级自查多源且静默', () => {
     expect(info!.hasUpdate).toBe(true)
     expect(info!.current).toBe(VERSION)
     vi.unstubAllGlobals()
+  })
+})
+
+// 老板 2026-12-10 判例：手机扫安装码必须先看「安装引导」，不能被残留旧身份带进刷脸/消息页。
+// 安装二维码 = installUrl() + '?install=1'；只有显式 install=1 才强制，正常打开不受影响。
+describe('扫码安装引导 · isInstallScan', () => {
+  it('安装二维码地址命中强制引导', () => {
+    expect(isInstallScan(installUrl() + '?install=1')).toBe(true)
+  })
+  it('hash 路由下的 install=1 也命中（?install=1 位于 # 之后）', () => {
+    expect(isInstallScan('https://dongkunjian.github.io/NoChat/#/?install=1')).toBe(true)
+    expect(isInstallScan('https://x.io/NoChat/#/welcome?install=1&x=2')).toBe(true)
+  })
+  it('正常打开应用（无 install=1）不命中', () => {
+    expect(isInstallScan('https://dongkunjian.github.io/NoChat/')).toBe(false)
+    expect(isInstallScan('https://dongkunjian.github.io/NoChat/#/messages')).toBe(false)
+    expect(isInstallScan('https://x.io/NoChat/#/welcome?install=2')).toBe(false)
   })
 })
