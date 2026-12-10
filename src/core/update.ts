@@ -3,7 +3,8 @@
 // 抗封：不依赖单一 GitHub API。任何镜像/种子都能提供版本清单，任一活着即可。
 // 主源挂了（账号被封/下架）就静默试下一个，全挂则当「无更新」，绝不影响使用。
 
-export const VERSION = '0.1.0'
+// 与画布 about-nc 屏「NoChat v0.4.0」对齐（画布是唯一视觉验收源）
+export const VERSION = '0.4.0'
 
 // 历史仓库地址：仅作为候选之一，不再是唯一命脉。
 export const REPO = 'dongkunjian/NoChat'

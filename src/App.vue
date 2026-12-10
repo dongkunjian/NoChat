@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
@@ -10,12 +10,19 @@ import { shareSeed, canShareSeed } from './core/share-seed'
 import { startVersionBeaconLoop } from './core/version-beacon'
 import { applyTheme, watchSystemTheme } from './core/theme'
 import { makeQr } from './core/qr'
+import { deviceType } from './core/device'
+import { useI18n } from './i18n/composables/useI18n'
+import AddDeviceView from './views/AddDeviceView.vue'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
+import CircleView from './views/CircleView.vue'
 
 const store = useAppStore()
 const router = useRouter()
 const route = useRoute()
+const { t } = useI18n()
+// 手机 = 身份唯一源头；tablet/desktop = 消费者（手机扫码添加设备）
+const isPhone = deviceType() === 'phone'
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-round-v5.png')
 const myAvatar = ref('')
 
@@ -26,7 +33,7 @@ const confirmed = ref(false)
 const showPhrase = ref(false)
 const copied = ref(false)
 const error = ref('')
-// 恢复码页的教程默认折叠：12 词教程不再整屏铺开（方案 §1.2 A2）
+// 身份码页的教程默认折叠：12 词教程不再整屏铺开（方案 §1.2 A2）
 const tutorialOpen = ref(false)
 
 // 本机开了刷脸时的冷启动门禁；授权回来后直接放行，不再重复问脸
@@ -90,13 +97,14 @@ const tutorial = [
   { title: '它是什么', body: '这 12 个词就是你的 NoChat 身份。换设备、重装应用，全靠它把你带回来。' },
   { title: '怎么抄、怎么存', body: '抄在纸上，或拍下来离线存在本机相册。别只靠脑子记，也别复制完就关掉页面。' },
   { title: '丢了会怎样', body: '这个身份的通讯录将永久消失，身份也无法找回，没有人能帮你——包括我们。' },
-  { title: '换手机怎么用', body: '在新设备上点「我已经有身份，添加这台设备」→ 扫老设备出的码；老设备不在手边就点「输入恢复码」，输入这 12 个词。身份和通讯录自动带回；聊天记录不带回。' },
+  { title: '换手机怎么用', body: '在新设备上点「我已经有身份，添加这台设备」→ 扫老设备出的码；老设备不在手边就点「输入身份码」，输入这 12 个词。身份和通讯录自动带回；聊天记录不带回。' },
   { title: '三不要', body: '不要发给任何人；不要发到任何群聊；不要截图存网盘。' }
 ]
 
 const tabs = [
   { path: '/messages', label: '消息', icon: 'chat' },
   { path: '/contacts', label: '通讯录', icon: 'contacts' },
+  { path: '/circle', label: '圈子', icon: 'circle' },
   { path: '/me', label: '我', icon: 'me' }
 ] as const
 
@@ -104,29 +112,40 @@ const tabs = [
 const section = computed(() => {
   const p = route.path
   if (p.startsWith('/contacts') || p === '/requests') return 'contacts'
+  if (p.startsWith('/circle')) return 'circles'
   if (p === '/me' || p.startsWith('/profile') || p === '/add-friend' || p === '/invite' || p === '/devices' || p === '/add-device') return 'me'
   return 'messages'
 })
-const isListRoute = computed(() => route.path === '/messages' || (route.path === '/contacts' && !route.query.c))
+const isListRoute = computed(() => route.path === '/messages' || (route.path === '/contacts' && !route.query.c) || route.path === '/circle')
 const detailProps = computed<Record<string, unknown>>(() =>
   route.path === '/contacts' && route.query.c ? { pane: 'detail' } : {}
 )
 const detailCentered = computed(() => section.value === 'me'
   || route.path === '/add-friend' || route.path === '/invite' || route.path === '/requests')
 function tabActive(path: string) {
-  return section.value === (path === '/contacts' ? 'contacts' : path === '/me' ? 'me' : 'messages')
+  return section.value === (path === '/contacts' ? 'contacts' : path === '/circle' ? 'circles' : path === '/me' ? 'me' : 'messages')
 }
 
 // 恢复/添加设备这些页面在没有身份时也要能独立渲染，不能被欢迎页盖住
 const showRecovery = computed(() => route.path.startsWith('/recovery') || route.path.startsWith('/add-device'))
 // 手机扫「添加设备」码进来的批准页，即使本机还没身份也要能显示提示
 const showGrant = computed(() => route.path.startsWith('/add-device') && !!route.query.s)
-const showFaceGate = computed(() => !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
-// 主界面需要：有身份 + 已确认恢复码（或恢复流程已走完）
+// 全屏独立壳（02 篇 §3.2 形态 B）：锁屏 / 唤醒 / 退出 / 通话，不套主壳、不带侧栏与 TabBar。
+// 锁屏路由必须能在没有身份的冷启动下直接渲染，否则守卫跳过来会撞成白屏。
+const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true)
+const showFaceGate = computed(() => !bareShell.value && !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
+// 主界面需要：有身份 + 已确认身份码（或恢复流程已走完）
 const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showRecovery.value))
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
 
 async function start() {
+  // 铁律：手机是身份唯一源头。PC/平板无身份时绝不能创建身份，
+  // 必须进「手机扫码连接」页（新设备出码 → 手机扫码批准），否则就会出现
+  // "PC 装完 PWA 一打开就让其抄 12 个词"的错误逻辑（老板 2026-12-10 判例）。
+  if (!isPhone) {
+    router.push('/add-device')
+    return
+  }
   if (creating.value) return
   creating.value = true
   error.value = ''
@@ -149,7 +168,7 @@ async function copyPhrase() {
     copied.value = true
     setTimeout(() => (copied.value = false), 3000)
   } catch {
-    error.value = '复制失败，请手动抄写上面的恢复码'
+    error.value = '复制失败，请手动抄写上面的身份码'
   }
 }
 
@@ -173,7 +192,7 @@ async function doUnlock() {
   // 本机没有平台验证器就直接说清楚，别去调 WebAuthn——
   // 否则浏览器会弹「用手机摄像头刷脸」，而手机上没有这个凭证，必然卡死。
   if (!store.faceAvailable) {
-    faceError.value = '这台设备没有可用的刷脸，请用下面的「恢复码进入」。'
+    faceError.value = '这台设备没有可用的刷脸，请用下面的「身份码进入」。'
     return
   }
   faceBusy.value = true
@@ -181,9 +200,9 @@ async function doUnlock() {
   try {
     const ok = await store.unlockFace()
     if (ok) unlocked.value = true
-    else faceError.value = '没认出来，再试一次；实在不行用下面的「恢复码进入」。'
+    else faceError.value = '没认出来，再试一次；实在不行用下面的「身份码进入」。'
   } catch {
-    faceError.value = '没认出来，再试一次；实在不行用下面的「恢复码进入」。'
+    faceError.value = '没认出来，再试一次；实在不行用下面的「身份码进入」。'
   } finally {
     faceBusy.value = false
   }
@@ -192,6 +211,13 @@ async function doUnlock() {
 watch(() => store.deviceRemoved, (removed) => {
   // 被移出不再锁全屏，只在顶部给一条提示条（方案 §3.4.4 / U2-8）
   if (!removed) unlocked.value = true
+})
+
+// 锁上就立刻离开当前页：视图里调 store.lockNow() / logout() 时不一定自己带跳转。
+watch(() => store.locked, (v) => {
+  if (!v) return
+  if (route.name === 'lock' || route.name === 'unlock' || route.name === 'logout') return
+  router.replace('/lock')
 })
 
 onMounted(async () => {
@@ -248,7 +274,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
 <template>
   <div v-if="booting" class="nc-loading">正在打开…</div>
 
-  <!-- 已确认身份的设备：刷脸门禁（刷脸失败可用恢复码兜底，避免死锁） -->
+  <!-- 已确认身份的设备：刷脸门禁（刷脸失败可用身份码兜底，避免死锁） -->
   <div v-else-if="showFaceGate" class="nc-lock">
     <img class="nc-lock__logo" :src="logoSrc" alt="NoChat" />
     <div class="nc-lock__card">
@@ -262,120 +288,79 @@ function onRoleButtonKey(e: KeyboardEvent) {
         {{ faceBusy ? '正在识别…' : '刷脸进入' }}
       </button>
       <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
-        刷不出来？用恢复码进入
+        刷不出来？用身份码进入
       </button>
     </div>
   </div>
 
-  <!-- 首次启动引导（恢复流程页面本身独立渲染） -->
+  <!-- 全屏独立壳（形态 B）：锁屏 / 唤醒 / 退出 / 通话。不套主壳，没有侧栏和 TabBar -->
+  <router-view v-else-if="bareShell" v-slot="{ Component }">
+    <component :is="Component" />
+  </router-view>
+
+  <!-- 首次启动引导：欢迎页六分支（未安装×手机/PC/平板 + 已安装×三端） -->
   <div v-else-if="!store.myPub && !showRecovery && !showGrant" class="nc-onboard">
     <div class="nc-onboard__grid"></div>
 
-    <aside class="nc-onboard__aside">
-      <div class="nc-onboard__eyebrow">畅快聊天 · NoChat</div>
-      <h1 class="nc-onboard__aside-title">想聊就聊，<br/><em>去中心化 永不封号</em></h1>
-      <p class="nc-onboard__aside-anger">
-        某些平台，动不动就封号、禁言。<br/>
-        这不能说，那不能做。<br/>
-        这不能发，那不能转。<br/>
-        <strong>聊个天——凭什么要看别人的脸色？</strong>
-      </p>
-      <p class="nc-onboard__aside-origin">
-        我们受够了！<br/>
-        <strong>NoChat！</strong><br/>
-        我们的聊天自己做主！
-      </p>
-      <p class="nc-onboard__aside-desc">
-        NoChat，把它装在你自己的设备里，<br/>
-        你的身份、通讯录以及所有聊天信息，谁也拿不走、谁也看不到。<br/>
-        这里没有裁判、没有管理、没有平台、没有服务器。<br/>
-        没有人能封你、禁你、审查你。
-      </p>
-      <div class="nc-onboard__bigslogan">畅快聊天<br/><span>NoChat</span></div>
-      <p class="nc-onboard__aside-note">代码摆在明处欢迎审查——github.com/dongkunjian/NoChat</p>
-    </aside>
-
-    <div class="nc-onboard__stage">
-      <div v-if="hasInvite" class="nc-onboard__invite-note">
-        <template v-if="!isInstalled">你的朋友邀请你加入 NoChat。<strong>先装到桌面</strong>，下次一点就开，再把好友加上。</template>
-        <template v-else>你的朋友邀请你加入 NoChat，创建身份后就能加他。</template>
-      </div>
+    <!-- 端判定：手机是身份唯一源头；PC/平板只能由手机扫码 -->
+    <div class="nc-welcome" :class="isPhone ? 'nc-welcome--phone' : 'nc-welcome--wide'">
+      <span class="nc-welcome__chip">手机/PC/平板 · 三端均可使用</span>
       <img class="nc-onboard__logo" :src="logoSrc" alt="NoChat" />
-      <div class="nc-onboard__brand">NoChat</div>
-      <div class="nc-onboard__slogan">畅快聊天，自由一点</div>
-      <div class="nc-onboard__card">
-        <!-- 手机端：愤怒心声 + 初心（PC 左栏已有完整版，这里只在窄屏显示） -->
-        <div class="nc-card-anger">
-          <div class="nc-card-anger__eyebrow">畅快聊天 · NoChat</div>
-          <div class="nc-card-anger__title">想聊就聊，<br/><em>去中心化 永不封号</em></div>
-          <ul class="nc-card-anger__list">
-            <li v-for="g in grievances" :key="g">{{ g }}</li>
-          </ul>
-          <p class="nc-card-anger__origin">我们受够了！<strong>NoChat！</strong>我们的聊天自己做主！</p>
-          <p class="nc-card-anger__desc">
-            NoChat，把它装在你自己的设备里，你的身份、通讯录以及所有聊天信息，谁也拿不走、谁也看不到。<br/>
-            这里没有裁判、没有管理、没有平台、没有服务器。没有人能封你、禁你、审查你。
-          </p>
-          <div class="nc-card-anger__bigslogan">畅快聊天 <span>NoChat</span></div>
-          <p class="nc-card-anger__note">代码摆在明处欢迎审查——github.com/dongkunjian/NoChat</p>
+
+      <!-- 已安装：三端一律只有「打开 NoChat」，点击直接运行（无二维码、无安装入口） -->
+      <template v-if="isInstalled">
+        <h1 class="nc-welcome__brand">NoChat</h1>
+        <button class="nc-welcome__open" @click="start">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          打开 NoChat
+        </button>
+      </template>
+
+      <!-- 未安装 · 手机：只有安装引导，无二维码、无创建身份入口 -->
+      <template v-else-if="isPhone">
+        <div class="nc-welcome__title">把 NoChat 装到手机桌面</div>
+        <div class="nc-welcome__sub">手机是唯一能创建身份的设备</div>
+        <button class="nc-welcome__install" :disabled="installBusy" @click="installApp">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+          {{ installBusy ? '正在安装…' : '安装到桌面' }}
+        </button>
+        <p class="nc-welcome__guide">手机相机或浏览器 → 扫一扫 → 打开链接 → 添加到桌面（添加到主屏幕）</p>
+        <p v-if="showInstallHelp" class="nc-welcome__tip">用浏览器菜单里的「添加到主屏幕」即可安装；iPhone 请用 Safari 的点分享 → 添加到主屏幕。</p>
+        <ol class="nc-welcome__steps">
+          <li>① 安装NoChat到手机桌面</li>
+          <li>② 打开NoChat创建身份</li>
+          <li>③ 保存/输入身份码</li>
+          <li>④ 畅快聊天</li>
+        </ol>
+      </template>
+
+      <!-- 未安装 · PC / 平板：二维码 + 安装引导，强调只能用手机扫 -->
+      <template v-else>
+        <div class="nc-welcome__title">手机扫一扫</div>
+        <div class="nc-welcome__sub">手机是唯一能创建身份的设备</div>
+        <div class="nc-welcome__scan">
+          <img v-if="installQr" :src="installQr" alt="安装二维码" />
+          <div class="nc-welcome__scan-tip"><strong>只能用手机扫</strong><span>PC / 平板不能创建身份，请用手机扫码安装</span></div>
         </div>
-        <div class="nc-onboard__title">欢迎来到 NoChat</div>
-        <p class="nc-onboard__intro">
-          你的全球惟一身份只在本机生成，不用手机号、邮箱及其他一切第三方。<br/>
-          聊天内容全程本地加密，不上云端，不备份，不干涉。<br/>
-          轻点一下就能安装到桌面——下次一点就开。
-        </p>
-
-        <!-- 明显的安装按钮 -->
-        <button v-if="!isInstalled" class="nc-install-hero" @click="installApp">
-          <span class="nc-install-hero__ic">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>
-          </span>
-          <span class="nc-install-hero__body">
-            <strong>{{ installBusy ? '正在安装…' : (hasInvite ? '先装 NoChat，再加上好友' : '安装 NoChat 到桌面') }}</strong>
-            <span>{{ hasInvite ? '装好后一点就开，收下朋友的邀请' : '轻点一下就能安装到桌面。' }}</span>
-          </span>
-          <span class="nc-install-hero__go">{{ installBusy ? '…' : '安装' }}</span>
+        <button class="nc-welcome__install" :disabled="installBusy" @click="installApp">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+          {{ installBusy ? '正在安装…' : '安装到桌面' }}
         </button>
-        <div v-else class="nc-install-hero nc-install-hero--done">
-          <span class="nc-install-hero__ic">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-          </span>
-          <span class="nc-install-hero__body"><strong>已装到桌面</strong><span>从桌面图标打开，和 App 一样顺手</span></span>
-        </div>
-        <p v-if="showInstallHelp" class="nc-install-help">
-          用浏览器菜单里的「添加到主屏幕」即可安装；iPhone 请用 Safari 的点分享 → 添加到主屏幕。
-        </p>
+        <p class="nc-welcome__guide">手机相机或浏览器 → 扫一扫 → 打开链接 → 添加到桌面（添加到主屏幕）</p>
+        <ol class="nc-welcome__steps">
+          <li>① 安装NoChat到手机桌面</li>
+          <li>② 打开NoChat创建身份</li>
+          <li>③ 保存/输入身份码</li>
+          <li>④ 畅快聊天</li>
+        </ol>
+      </template>
 
-        <!-- 扫一扫，把 NoChat 装到手机/平板：跟随当前站点，扫开即可一键安装 -->
-        <div v-if="installQr" class="nc-install-scan">
-          <img :src="installQr" alt="扫码装到手机或平板" />
-          <div class="nc-install-scan__text">
-            <strong>用手机或平板扫一扫</strong>
-            <span>扫开就能装到桌面。请用<strong>浏览器扫码</strong>，聊天工具或系统相机可能打不开。</span>
-          </div>
-        </div>
-
-        <!-- 老用户即种子：把整个 App 当文件分享给身边的人，面对面可传、不依赖公网 -->
-        <button class="nc-seed-share" @click="shareNoChat">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M8.6 10.5l6.8-4"/></svg>
-          <span><strong>把 NoChat 传给朋友</strong><small>{{ shareSeedAvailable ? '面对面也能传，不用上网、不用 GitHub' : '下载离线种子，发给朋友用浏览器打开' }}</small></span>
-        </button>
-
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="creating" @click="start">
-          {{ creating ? '正在为你准备…' : '创建我的身份' }}
-        </button>
-        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="router.push('/add-device')">
-          我已经有身份，添加这台设备
-        </button>
-        <p class="nc-onboard__footline">不用手机号，不用邮箱。装到桌面，下次一点就开。</p>
-        <p v-if="store.identityError" class="nc-warning-line nc-warn">{{ store.identityError }}</p>
-        <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
-      </div>
+      <p v-if="store.identityError" class="nc-warning-line nc-warn">{{ store.identityError }}</p>
+      <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
     </div>
   </div>
 
-  <!-- 强制展示 12 词恢复码（生成这一刻唯一一次） -->
+  <!-- 强制展示 12 词身份码（生成这一刻唯一一次） -->
   <div v-else-if="!showRecovery && !showGrant && (showPhrase || needConfirm)" class="nc-onboard">
     <div class="nc-onboard__grid"></div>
 
@@ -403,7 +388,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
           </div>
         </div>
         <button class="nc-btn nc-btn--secondary nc-btn--block" @click="copyPhrase">
-          {{ copied ? '已复制！现在就抄到纸上' : '复制恢复码' }}
+          {{ copied ? '已复制！现在就抄到纸上' : '复制身份码' }}
         </button>
         <p class="nc-warning-copy">光复制不算收好：抄到纸上或离线存好，别只留在剪贴板里。</p>
         <label class="nc-check nc-check--strong">
@@ -416,7 +401,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
         <!-- 教程默认收起，不再整屏铺（方案 §1.2 A2） -->
         <div class="nc-fold">
           <button class="nc-fold__head" :class="{ 'nc-fold__head--open': tutorialOpen }" @click="tutorialOpen = !tutorialOpen">
-            <span>恢复码使用教程</span>
+            <span>身份码使用教程</span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div v-if="tutorialOpen" class="nc-fold__body">
@@ -427,7 +412,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
           </div>
         </div>
 
-        <!-- §6.3 逐字：恢复码页底部 -->
+        <!-- §6.3 逐字：身份码页底部 -->
         <p class="nc-dev-foot nc-u-mt-4">
           这 12 个词只出现这一次。丢了它，这个号上的通讯录就再也找不回来，没有人能帮你——包括我们。
         </p>
@@ -471,6 +456,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
           :class="{ 'nc-tab--active': tabActive(t.path) }" @click="goTab(t.path)">
           <svg v-if="t.icon === 'chat'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
           <svg v-else-if="t.icon === 'contacts'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14c1.8.9 3 2.7 3 4.8"/></svg>
+          <svg v-else-if="t.icon === 'circle'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
           <svg v-else class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c0-4 3.4-7 7.5-7s7.5 3 7.5 7"/></svg>
           <span>{{ t.label }}</span>
         </button>
@@ -482,6 +468,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
     <div class="nc-shell__list">
       <MessagesView v-if="section === 'messages'" />
       <ContactsView v-else-if="section === 'contacts'" />
+      <CircleView v-else-if="section === 'circles'" />
       <div v-else class="nc-page nc-page--list nc-pane-settings">
         <header class="nc-header"><span class="nc-header__title">我</span></header>
         <div class="nc-page__body">
@@ -543,3 +530,64 @@ function onRoleButtonKey(e: KeyboardEvent) {
 
   <div v-if="globalToast" class="nc-toast">{{ globalToast }}</div>
 </template>
+
+<style scoped>
+/* PC/平板无身份首屏（旧版遗留样式，当前欢迎页已改为六分支，见 .nc-welcome）。 */
+.nc-onboard__login :deep(.nc-btn--secondary),
+.nc-onboard__login :deep(.nc-btn--ghost),
+.nc-onboard__login :deep(.nc-header),
+.nc-onboard__login :deep(.nc-dev-foot),
+/* 「没有扫码就点下面输入身份码」提示：PC/平板登录只有扫码一种，必须一并隐藏 */
+.nc-onboard__login :deep(.nc-u-hint-flush) { display: none; }
+.nc-onboard__login { width: 100%; }
+.nc-onboard__login-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+.nc-onboard__login-tip { font-size: 13px; opacity: .72; margin: 0 0 8px; }
+
+/* ===== 欢迎页六分支（未安装/已安装 × 手机/PC/平板）===== */
+.nc-welcome {
+  width: 100%; max-width: 520px; margin: 0 auto;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+}
+.nc-welcome__chip {
+  display: inline-block; padding: 6px 14px; margin-bottom: 26px;
+  border: 1px solid var(--brand-line); border-radius: 999px;
+  background: var(--primary-soft); color: var(--primary-deep); font-size: var(--font-sm);
+}
+.nc-welcome .nc-onboard__logo { width: 92px; height: 92px; border-radius: 21px; }
+.nc-welcome__brand { margin: 18px 0 30px; font-size: 30px; font-weight: 700; color: var(--text); }
+.nc-welcome__title { margin-top: 20px; font-size: 24px; font-weight: 700; color: var(--text); }
+.nc-welcome__sub { margin-top: 8px; font-size: var(--font-sm); color: var(--text-secondary); }
+.nc-welcome__install {
+  width: 100%; margin-top: 26px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 15px; border: none; border-radius: var(--radius-md);
+  background: var(--primary); color: var(--on-primary); font-size: var(--font-md);
+  font-weight: 600; cursor: pointer; font-family: inherit;
+}
+.nc-welcome__install svg { width: 19px; height: 19px; }
+.nc-welcome__install:disabled { opacity: .6; cursor: default; }
+.nc-welcome__main {
+  width: 100%; margin-top: 26px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 15px; border: none; border-radius: var(--radius-md);
+  background: var(--primary); color: var(--on-primary); font-size: var(--font-md);
+  font-weight: 600; cursor: pointer; font-family: inherit;
+}
+.nc-welcome__main svg { width: 19px; height: 19px; }
+.nc-welcome__open {
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 16px; border: none; border-radius: var(--radius-md);
+  background: var(--primary); color: var(--on-primary); font-size: var(--font-md);
+  font-weight: 700; cursor: pointer; font-family: inherit;
+}
+.nc-welcome__open svg { width: 20px; height: 20px; }
+.nc-welcome__guide { margin: 14px 0 0; font-size: var(--font-sm); color: var(--text-secondary); line-height: 1.7; }
+.nc-welcome__tip { margin: 10px 0 0; font-size: var(--font-sm); color: var(--text-secondary); line-height: 1.7; }
+.nc-welcome__steps { margin: 24px 0 0; padding: 18px 20px; list-style: none; text-align: left;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-tint); }
+.nc-welcome__steps li { padding: 8px 0; font-size: var(--font-sm); color: var(--text); }
+.nc-welcome__steps li + li { border-top: 1px solid var(--border); }
+.nc-welcome__scan { margin-top: 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.nc-welcome__scan img { width: 200px; height: 200px; background: #fff; border-radius: var(--radius-md); }
+.nc-welcome__scan-tip { display: flex; flex-direction: column; gap: 4px; }
+.nc-welcome__scan-tip strong { font-size: var(--font-md); color: var(--text); }
+.nc-welcome__scan-tip span { font-size: var(--font-sm); color: var(--text-secondary); }
+</style>

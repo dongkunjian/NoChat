@@ -4,6 +4,7 @@
 
 | 文档 | 角色 | 内容 |
 |---|---|---|
+| [DEVELOPMENT-LOG.md](DEVELOPMENT-LOG.md) | **总档（边聊边落实）** | 讨论即落档的单一真源；产品铁律、每轮新决策、屏幕编号、逐屏规格、圈子分布式设计；与旧文档冲突时以它为准 |
 | [PRD.md](PRD.md) | 产品经理 | 产品定位、目标用户、功能边界、用户故事、MVP 与路线图 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 后端/架构 | 密钥体系、恢复码、加好友、中继协议、消息格式、群聊、通知、升级 |
 | [FRONTEND.md](FRONTEND.md) | 前端 | PWA 技术栈、页面路由、状态管理、WebCrypto、IndexedDB、离线策略 |

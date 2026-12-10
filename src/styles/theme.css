@@ -1,58 +1,83 @@
-﻿/* NoChat 设计系统 · 深靛蓝 + 暖光点缀
+/* NoChat 设计系统 · 深靛蓝 + 暖光点缀
    克制、安静、有手感。所有 view 复用这里的变量与通用类。
    类名契约保持不变；新增类以 nc-u- 前缀标记，方便收敛散落内联样式。 */
 
 :root {
-  /* 品牌：深靛蓝是识别色，暖珊瑚只用于极少量点缀 */
-  --primary: #0B63F0;
-  --primary-strong: #0750CC;
-  --primary-deep: #0A2E8A;
-  --primary-soft: #EAF3FF;
-  --primary-wash: #F4F9FF;
+  /* 品牌：画布唯一目标值 #2563eb（blue-600）。深靛蓝 #0A2E8A 一族已废弃，禁止回流。 */
+  --primary: #2563eb;
+  --primary-strong: #1d4ed8;
+  --primary-deep: #1d4ed8;
+  --primary-soft: #eaf1ff;
+  --primary-wash: #f4f8ff;
+  /* 品牌描边：chip / 描边按钮 / 选中态（画布 --brand-line） */
+  --brand-line: #b9d0f7;
+  /* 品牌深底：深色沉浸页/导航轨的底色。与 --primary-deep（文字强调）分开，
+     否则暗色下把文字用的浅蓝拿去当底会白底白字。 */
+  --brand-deep-bg: #1d4ed8;
   --accent: #19C5F5;
   --ember: #C96F4A;          /* 温暖点缀：纸感、火光、落日 */
   --ember-soft: #FCF1EA;
 
-  /* 表面：带一点点冷的纸白，不是纯白 */
-  --bg: #F7F7F9;
-  --bg-subtle: #F2F3F7;
+  /* 表面：画布 --page-bg #e9ecf1（偏冷灰），卡片纯白 */
+  --bg: #e9ecf1;
+  /* §2.2 #19 柔和底/次级块（带蓝调） */
+  --bg-subtle: #f4f7fc;
+  /* §2.2 #3 手机壳底（画布 --phone-bg） */
+  --phone-bg: #f2f2f4;
   --surface: #FFFFFF;
   --surface-raised: #FFFFFF;
   --surface-tint: #FAFAFC;
   /* T3-1：补上一直被引用却从未定义的两个表面变量（暗色下不再掉回浅色 fallback） */
   --surface-1: var(--surface);
   --surface-2: var(--surface-tint);
-  --border: #E8E9EF;
-  --border-strong: #DADCE6;
+  --border: #d5dae2;
+  --border-strong: #c3cad6;
+  /* 画布专用语义（§2.2）：分隔线比边框浅、列表底纯白、聊天区底偏灰 */
+  --row-line: #f0f0f0;
+  --list-bg: #ffffff;
+  --row-bg: #ffffff;
+  --topbar-bg: #ededed;
+  --tabbar-bg: #f7f7f7;
+  --tabbar-line: #e3e3e3;
+  --search-bg: #efeff0;
+  --chat-bg: #ededed;
+  /* 表单页底（画布 .formpage）：白卡浮在浅灰上，否则白底白卡看不见 */
+  --form-bg: #ededed;
+  --link: #576b95;
 
-  /* 文字层级 */
-  --text: #1B1D2B;
-  --text-secondary: #656A80;
-  --text-tertiary: #9398AC;
+  /* 文字层级（画布 §2.2 #12–#15） */
+  --text: #111418;
+  --text-secondary: #3f4650;
+  --text-tertiary: #8a8f99;
   --text-inverse: #FFFFFF;
   /* T3-3：按钮上的字单独一套语义变量，避免深底深字 */
   --on-primary: #FFFFFF;
   --on-danger: #FFFFFF;
 
-  --bubble-self: #0B63F0;
-  --bubble-self-2: #19A6F5;
+  /* 自己气泡：微信绿（画布硬口径），与品牌蓝彻底解耦——改 --primary 不许再带动气泡。
+     文字/描边各自成对，暗色下不能用 --on-primary（那是按钮上的字）。 */
+  --bubble-self: #95ec69;
+  --bubble-self-line: #8ad962;
+  --bubble-self-ink: #1a1a1a;
   --bubble-other: #FFFFFF;
-  --danger: #C4484B;
-  --danger-soft: #FDF0F0;
-  --danger-border: #F1CDCD;
-  --danger-ink: #8E3A3C;
-  --success: #2E7D5B;
-  --success-soft: #EDF7F1;
+  --bubble-other-line: #f0f0f0;
+  --bubble-other-ink: #111418;
+  --danger: #d32f2f;
+  --danger-soft: #fdeeee;
+  --danger-border: #f1cdcd;
+  --danger-ink: #a52121;
+  --success: #0f9d58;
+  --success-soft: #eafaf1;
 
   /* 二维码：摄像头只认对比度，暗色下也保持深色前景 + 白底（T3-6 唯一取值处） */
   --qr-fg: #0A2E8A;
   --qr-bg: #FFFFFF;
 
   /* 半透明层：弹层遮罩 / 顶栏 / 输入栏 / 轻提示 / 品牌深底上的文字 */
-  --overlay-scrim: rgba(23, 29, 80, .38);
+  --overlay-scrim: rgba(17, 20, 24, .38);
   --bar-glass: rgba(255, 255, 255, .88);
   --bar-glass-strong: rgba(255, 255, 255, .94);
-  --toast-bg: rgba(23, 29, 80, .92);
+  --toast-bg: rgba(17, 20, 24, .92);
   --toast-ink: #FFFFFF;
   --on-brand: #FFFFFF;
   --on-brand-soft: rgba(255, 255, 255, .68);
@@ -67,7 +92,7 @@
   --relay-wait: #E9A825;
   --relay-off: #E2564D;
   --switch-knob: #FFFFFF;
-  --focus-ring: rgba(76, 111, 255, .12);
+  --focus-ring: rgba(37, 99, 235, .16);
 
   /* 圆角：克制但有呼吸感 */
   --radius-xs: 6px;
@@ -142,21 +167,22 @@ svg { display: block; flex: none; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- 通用按钮 ---------- */
+/* 画布口径：实心/描边按钮 radius 10（§2.4），不是胶囊；主按钮 padding 14 高约 48 */
 .nc-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
   min-height: var(--tap-target); padding: 0 var(--space-4);
-  border: 1px solid transparent; border-radius: var(--radius-pill);
+  border: 1px solid transparent; border-radius: 10px;
   background: var(--primary); color: var(--on-primary);
   font-size: var(--font-md); font-weight: 600; line-height: 1.1;
   letter-spacing: .01em;
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
   transition: background .16s ease, color .16s ease, transform .12s ease, opacity .16s ease, box-shadow .16s ease;
 }
 .nc-btn:active { transform: translateY(1px); opacity: .9; }
 .nc-btn:disabled { opacity: .42; cursor: not-allowed; transform: none; }
 .nc-btn--primary {
   background: var(--primary); color: var(--on-primary);
-  box-shadow: 0 4px 14px rgba(46, 58, 140, .18);
+  box-shadow: none;
 }
 .nc-btn--primary:hover:not(:disabled) { background: var(--primary-strong); }
 .nc-btn--secondary { background: var(--primary-soft); color: var(--primary); }
@@ -167,13 +193,15 @@ svg { display: block; flex: none; }
 .nc-btn--danger:hover:not(:disabled) { background: var(--danger-soft); }
 .nc-btn--block { width: 100%; }
 .nc-btn--sm { min-height: 36px; padding: 0 var(--space-3); font-size: var(--font-sm); }
+/* 画布 .btn-solid / .btn-line：整宽大按钮 padding 14、16 号 */
+.nc-btn--lg { min-height: 48px; padding: 14px; font-size: var(--font-md); font-weight: 600; }
 .nc-icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--tap-target); height: var(--tap-target);
   border: 0; border-radius: 50%; background: transparent; color: inherit;
   transition: background .15s ease, color .15s ease;
 }
-.nc-icon-btn:hover { background: rgba(46, 58, 140, .07); }
+.nc-icon-btn:hover { background: rgba(37, 99, 235, .07); }
 
 /* ---------- 输入 ---------- */
 .nc-input, .nc-textarea {
@@ -196,17 +224,19 @@ svg { display: block; flex: none; }
 .nc-field { margin-bottom: var(--space-4); }
 
 /* ---------- 卡片 / 列表 ---------- */
+/* 画布 .cellgrp：底 --card-bg、radius 10、无描边无阴影（表单页底 #ededed 衬出来） */
 .nc-card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius-md); box-shadow: var(--shadow-card);
-  padding: var(--space-4);
+  background: var(--surface); border: 0;
+  border-radius: 10px; box-shadow: none;
+  padding: 15px;
 }
-.nc-list { list-style: none; margin: 0; padding: 0; background: var(--surface); }
+.nc-list { list-style: none; margin: 0; padding: 0; background: var(--list-bg); }
+/* 会话行：画布 .row 高 74 / padding 0 14 / gap 12 / 头像 49 radius 6 / 名字 16-500 */
 .nc-list-item {
-  display: flex; align-items: center; gap: var(--space-3);
-  min-height: 68px; padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border); cursor: pointer;
-  background: var(--surface); text-align: left; width: 100%;
+  display: flex; align-items: center; gap: 12px;
+  min-height: 74px; padding: 0 14px;
+  border-bottom: 1px solid var(--row-line); cursor: pointer;
+  background: var(--row-bg); text-align: left; width: 100%;
   border-left: 0; border-right: 0; border-top: 0;
   transition: background .14s ease;
 }
@@ -214,16 +244,24 @@ svg { display: block; flex: none; }
 .nc-list-item:hover { background: var(--surface-tint); }
 .nc-list-item:active { background: var(--primary-wash); }
 .nc-list-item__body { flex: 1; min-width: 0; }
-.nc-list-item__title { font-size: var(--font-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nc-list-item__desc { font-size: var(--font-sm); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+/* 画布 .meta .l1：名字 16-500 左、时间 12 --text-3 右，中间可夹未读 badge / 红点 */
+.nc-list-item__l1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nc-list-item__name { font-size: var(--font-md); font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.nc-list-item__ags { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
+.nc-list-item__time { font-size: var(--font-xs); color: var(--text-tertiary); flex: 0 0 auto; }
+.nc-list-item__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); display: inline-block; flex: 0 0 9px; }
+.nc-list-item__title { font-size: var(--font-md); font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+.nc-list-item__desc { font-size: 14px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 6px; }
 .nc-list-item__aside { color: var(--text-tertiary); font-size: var(--font-xs); flex: none; text-align: right; }
 .nc-list-item--compact { min-height: 52px; }
-.nc-list--bordered { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+/* 置顶会话：底 --search-bg（画布 .row.pinned） */
+.nc-list-item--pinned { background: var(--search-bg); }
+.nc-list--bordered { border: 1px solid var(--row-line); border-radius: var(--radius-sm); overflow: hidden; }
 
-/* 头像 */
+/* 头像：画布列表头像 49×49 radius 6 */
 .nc-avatar {
-  width: 48px; height: 48px; flex: none;
-  border-radius: var(--radius-sm); object-fit: cover; background: var(--primary-soft);
+  width: 49px; height: 49px; flex: none;
+  border-radius: 6px; object-fit: cover; background: var(--primary-soft);
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--primary); font-weight: 700; font-size: var(--font-lg);
   overflow: hidden;
@@ -231,87 +269,109 @@ svg { display: block; flex: none; }
 .nc-avatar--lg { width: 64px; height: 64px; font-size: var(--font-xl); border-radius: var(--radius-md); }
 .nc-avatar--sm { width: 36px; height: 36px; font-size: var(--font-sm); border-radius: var(--radius-xs); }
 .nc-avatar--round { border-radius: 50%; }
-.nc-avatar--tint { background: var(--ember-soft); color: var(--ember); }
+.nc-avatar--tint { background: var(--primary-soft); color: var(--primary); }
+.nc-avatar--cell { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 5px; font-size: var(--font-md); }
 .nc-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
-/* 角标 */
+/* 角标：画布 .badge（底 --red、白字、11、最小宽 18、高 18、radius 9） */
 .nc-badge {
-  min-width: 20px; height: 20px; padding: 0 6px;
+  min-width: 18px; height: 18px; padding: 0 5px;
   display: inline-flex; align-items: center; justify-content: center;
-  border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary);
-  font-size: 11px; font-weight: 700; line-height: 1;
-  box-shadow: 0 2px 6px rgba(46, 58, 140, .22);
+  border-radius: 9px; background: var(--danger); color: #fff;
+  font-size: 11px; font-weight: 400; line-height: 1;
+  box-shadow: none;
 }
 
-/* 分组标题 */
+/* 分组标题：画布 .section-h（13 / --text-3 / padding 4 4 8） */
 .nc-section-title {
-  padding: var(--space-4) var(--space-4) var(--space-2);
-  font-size: var(--font-xs); font-weight: 600; color: var(--text-tertiary);
-  background: transparent; letter-spacing: .08em;
-  text-transform: uppercase;
+  padding: 4px 4px 8px;
+  font-size: 13px; font-weight: 400; color: var(--text-tertiary);
+  background: transparent; letter-spacing: 0;
+  text-transform: none;
 }
+.nc-section-h { font-size: 13px; color: var(--text-tertiary); padding: 10px 4px 6px; }
 
 /* ---------- 聊天气泡 ---------- */
+/* 画布口径：聊天区底 --chat-bg（浅 #ededed / 深 #151922），不铺点阵 */
 .nc-chat {
   display: flex; flex-direction: column; height: 100%; min-height: 0;
-  background: var(--bg-subtle);
+  background: var(--chat-bg);
 }
 .nc-chat__messages {
   flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  padding: var(--space-5) var(--space-4) var(--space-6);
-  background-image: radial-gradient(rgba(46, 58, 140, .035) 1px, transparent 1px);
-  background-size: 22px 22px;
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 14px 12px 6px;
+  background: var(--chat-bg);
 }
-.nc-day { text-align: center; font-size: var(--font-xs); color: var(--text-tertiary); margin: var(--space-3) 0; }
-.nc-msg { display: flex; gap: var(--space-2); align-items: flex-start; margin-bottom: var(--space-4); }
+.nc-day { text-align: center; font-size: 11px; color: var(--text-tertiary); margin: 2px 0; }
+.nc-msg { display: flex; gap: 9px; align-items: flex-start; }
 .nc-msg--self { flex-direction: row-reverse; }
-.nc-msg__body { max-width: 70%; min-width: 0; }
-.nc-msg__sender { font-size: var(--font-xs); color: var(--text-tertiary); margin: 0 0 5px 4px; }
-.nc-msg--self .nc-msg__sender { text-align: right; margin: 0 4px 5px 0; }
+/* 画布消息头像 38×38 radius 5 */
+.nc-msg .nc-avatar { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 5px; font-size: var(--font-sm); }
+.nc-msg__body { max-width: 70%; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.nc-msg--self .nc-msg__body { align-items: flex-end; }
+.nc-msg__sender { font-size: 12px; color: var(--text-tertiary); margin: 0 0 4px; }
+.nc-msg--self .nc-msg__sender { text-align: right; }
+/* 画布 .chat-time：11 号、--text-3、居中、margin 2 0 */
+.nc-chat__time { text-align: center; font-size: 11px; color: var(--text-tertiary); margin: 2px 0; }
 .nc-bubble {
-  max-width: 100%; padding: 10px var(--space-3);
-  border-radius: 4px var(--radius-md) var(--radius-md) var(--radius-md);
+  max-width: 100%; padding: 10px 12px; position: relative;
+  border-radius: 8px;
   background: var(--bubble-other);
-  border: 1px solid var(--border); color: var(--text);
-  font-size: var(--font-md); line-height: 1.5; word-break: break-word; white-space: pre-wrap;
-  box-shadow: var(--shadow-xs);
+  border: 1px solid var(--row-line); color: var(--bubble-other-ink);
+  font-size: 14px; line-height: 1.55; word-break: break-word; white-space: pre-wrap;
 }
+/* 自己气泡：画布微信绿 #95ec69 / 暗色 #1e4d3a，与品牌蓝无关 */
 .nc-msg--self .nc-bubble {
-  background: var(--bubble-self); border-color: var(--bubble-self); color: var(--on-primary);
-  border-radius: var(--radius-md) 4px var(--radius-md) var(--radius-md);
-  box-shadow: 0 4px 14px rgba(46, 58, 140, .18);
+  background: var(--bubble-self); border-color: var(--bubble-self-line); color: var(--bubble-self-ink);
 }
-.nc-bubble--emoji { font-size: 40px; line-height: 1.2; padding: 6px var(--space-3); }
-.nc-bubble--image { padding: var(--space-1); background: var(--bubble-other); overflow: hidden; }
-.nc-msg--self .nc-bubble--image { background: var(--bubble-self-2); }
-.nc-bubble--image img { max-width: 240px; max-height: 240px; border-radius: var(--radius-xs); }
+/* 气泡小尖头指向头像（画布返工项：必须可见） */
+.nc-bubble::after {
+  content: ''; position: absolute; top: 12px; width: 0; height: 0;
+  border-style: solid; border-color: transparent;
+}
+.nc-msg--self .nc-bubble::after {
+  right: -9px; border-width: 6px 0 6px 9px;
+  border-left-color: var(--bubble-self); border-right-color: transparent;
+}
+.nc-msg:not(.nc-msg--self) .nc-bubble::after {
+  left: -9px; border-width: 6px 9px 6px 0;
+  border-right-color: var(--bubble-other); border-left-color: transparent;
+}
+/* 图片/表情气泡：画布 .bubble.img / .bubble.emoji 无尖头 */
+.nc-bubble--image { padding: 0; overflow: visible; }
+.nc-bubble--image img { width: 160px; height: 104px; max-width: 240px; max-height: 240px; border-radius: 8px; object-fit: cover; }
+.nc-bubble--emoji { font-size: 26px; line-height: 1.2; padding: 2px; background: transparent; border: 0; }
+.nc-bubble--emoji::after, .nc-bubble--image::after { display: none; }
+/* 语音气泡：画布 .bubble.voice 仍是一颗正常气泡（保持底色与描边），只多一个播放键 */
 .nc-voice {
-  display: flex; align-items: center; gap: var(--space-2);
-  min-width: 120px; background: transparent; border: 0; padding: 0; color: inherit;
+  display: flex; align-items: center; gap: 8px;
+  min-width: 96px; color: inherit;
 }
 .nc-voice__play {
   width: 30px; height: 30px; flex: none; border-radius: 50%;
-  background: rgba(46, 58, 140, .1); color: var(--primary);
+  background: rgba(37, 99, 235, .1); color: var(--primary);
   display: inline-flex; align-items: center; justify-content: center;
 }
-.nc-msg--self .nc-voice__play { background: rgba(255, 255, 255, .22); color: var(--on-brand); }
+.nc-msg--self .nc-voice__play { background: rgba(0, 0, 0, .1); color: var(--bubble-self-ink); }
 
-/* 输入区 */
+/* 输入区：画布 .chat-tools 高 50，底 --topbar-bg，上线 --row-line */
 .nc-compose {
-  flex: none; border-top: 1px solid var(--border); background: var(--surface);
-  padding: var(--space-2) var(--space-3) calc(var(--space-2) + var(--safe-bottom));
-  display: flex; flex-direction: column; gap: var(--space-2);
+  flex: none; border-top: 1px solid var(--row-line); background: var(--topbar-bg);
+  padding: 0 10px calc(var(--safe-bottom));
+  display: flex; flex-direction: column; gap: 0;
 }
-.nc-compose__row { display: flex; align-items: flex-end; gap: var(--space-1); }
+.nc-compose__row { display: flex; align-items: center; gap: 11px; min-height: 50px; }
 .nc-compose__input {
-  flex: 1; min-height: var(--tap-target); max-height: 120px;
-  padding: 10px var(--space-3); border: 1px solid var(--border);
-  border-radius: var(--radius-md); background: var(--surface-tint); resize: none;
-  font-size: var(--font-md); outline: none; line-height: 1.4;
+  flex: 1; height: 36px; min-height: 36px; max-height: 120px;
+  padding: 8px 10px; border: 1px solid var(--row-line);
+  border-radius: 6px; background: var(--surface); resize: none;
+  font-size: 14px; outline: none; line-height: 1.4;
   transition: border-color .15s ease, background .15s ease;
 }
 .nc-compose__input:focus { border-color: var(--primary); background: var(--surface); }
 .nc-compose__input::placeholder { color: var(--text-tertiary); }
+.nc-compose .nc-btn { border-radius: 6px; min-height: 34px; padding: 0 13px; font-size: var(--font-sm); }
 .nc-compose__recording {
   font-size: var(--font-sm); color: var(--danger); text-align: center;
   padding: var(--space-1) 0;
@@ -319,7 +379,7 @@ svg { display: block; flex: none; }
 .nc-emoji-panel {
   display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px;
   padding: var(--space-2); background: var(--surface);
-  border: 1px solid var(--border); border-radius: var(--radius-md);
+  border: 1px solid var(--row-line); border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
 }
 .nc-emoji-panel button {
@@ -330,42 +390,64 @@ svg { display: block; flex: none; }
 
 /* ---------- 页面骨架 ---------- */
 .nc-page { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--surface); }
+/* 画布口径：列表页底 --list-bg，聊天页底 --chat-bg，表单页底 --form-bg */
+.nc-page--list { background: var(--list-bg); }
+.nc-page--chat { background: var(--chat-bg); }
+.nc-page--form { background: var(--form-bg); }
+.nc-requests { background: var(--list-bg); }
 .nc-page__body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .nc-page__scroll { padding-bottom: var(--space-6); }
+/* 画布口径：二级页 .navbar 高 50 / padding 0 14 / gap 10 / 标题 16-600 居中；
+   一级页 .topbar 高 54 / 标题 18-600 居中（用 --top 修饰符）。 */
 .nc-header {
-  flex: none; display: flex; align-items: center; gap: var(--space-2);
-  min-height: 58px; padding: var(--safe-top) var(--space-3) 0;
-  background: var(--bar-glass);
-  -webkit-backdrop-filter: saturate(180%) blur(14px);
-  backdrop-filter: saturate(180%) blur(14px);
-  border-bottom: 1px solid var(--border);
+  flex: none; display: flex; align-items: center; gap: 10px;
+  min-height: 50px; padding: var(--safe-top) 14px 0;
+  background: var(--topbar-bg);
+  border-bottom: 1px solid var(--row-line);
   position: relative; z-index: 5;
 }
-.nc-header__title { flex: 1; min-width: 0; font-size: var(--font-lg); font-weight: 700; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nc-header__sub { font-size: var(--font-xs); color: var(--text-tertiary); font-weight: 500; }
+.nc-header__title { flex: 1; min-width: 0; font-size: var(--font-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-header__sub { font-size: 11px; color: var(--text-tertiary); font-weight: 400; margin-left: 6px; }
+/* 一级页顶栏：54 高、18/600 居中、右侧图标 23 */
+.nc-header--top { min-height: 54px; justify-content: center; }
+.nc-header--top .nc-header__title { flex: none; font-size: var(--font-lg); font-weight: 600; text-align: center; }
+.nc-header--top .nc-icon-btn { position: absolute; right: 8px; }
+.nc-header--top .nc-icon-btn svg { width: 23px; height: 23px; }
 .nc-header--center .nc-header__title { text-align: center; }
-.nc-header__spacer { width: var(--tap-target); flex: none; }
-.nc-topbar { display: flex; align-items: center; gap: var(--space-2); min-height: 58px; padding: var(--safe-top) var(--space-3) 0; background: var(--surface); border-bottom: 1px solid var(--border); }
-.nc-topbar__title { flex: 1; min-width: 0; font-size: var(--font-lg); font-weight: 700; text-align: center; }
+.nc-header__spacer { width: 26px; flex: none; }
+.nc-topbar { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: var(--safe-top) 14px 0; background: var(--topbar-bg); border-bottom: 1px solid var(--row-line); }
+.nc-topbar__title { flex: 1; min-width: 0; font-size: var(--font-md); font-weight: 600; text-align: center; }
+
+/* 搜索栏：画布 .search 高 44 / margin 2 8 8 / radius 9 / 底 --search-bg / 文字 15 / 图标 16 */
+.nc-search {
+  display: flex; align-items: center; gap: 6px;
+  height: 44px; margin: 2px 8px 8px; padding: 0 10px;
+  background: var(--search-bg); border-radius: 9px;
+  color: var(--text-tertiary); font-size: 15px; flex: none;
+}
+.nc-search svg { width: 16px; height: 16px; flex: none; }
+.nc-search input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+  font-size: 15px; color: var(--text);
+}
+.nc-search input::placeholder { color: var(--text-tertiary); }
 
 /* 搜索栏 */
-.nc-searchbar { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); flex: none; }
-.nc-searchbar .nc-input { background: var(--bg-subtle); border-color: transparent; }
+.nc-searchbar { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--row-line); flex: none; }
+.nc-searchbar .nc-input { background: var(--search-bg); border-color: transparent; }
 .nc-searchbar .nc-input:focus { background: var(--surface); border-color: var(--primary); }
 
-/* 底部 TabBar */
+/* 底部 TabBar：画布高 50、图标 26、文字 11、gap 3、上线 --tabbar-line */
 .nc-tabbar {
   flex: none; display: flex; align-items: stretch;
-  height: calc(58px + var(--safe-bottom));
+  height: calc(50px + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
-  background: var(--bar-glass-strong);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
-  backdrop-filter: saturate(180%) blur(18px);
-  border-top: 1px solid var(--border);
+  background: var(--tabbar-bg);
+  border-top: 1px solid var(--tabbar-line);
 }
 .nc-tab {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 3px; border: 0; background: transparent; color: var(--text-tertiary);
+  gap: 3px; border: 0; background: transparent; color: var(--text-secondary);
   font-size: 11px; position: relative; min-width: 0;
   transition: color .15s ease;
 }
@@ -374,9 +456,9 @@ svg { display: block; flex: none; }
   content: ''; position: absolute; bottom: 5px; width: 5px; height: 5px;
   border-radius: 50%; background: var(--primary);
 }
-.nc-tab__icon { width: 24px; height: 24px; }
+.nc-tab__icon { width: 26px; height: 26px; }
 
-/* ---------- 首次启动 / 恢复码页 ---------- */
+/* ---------- 首次启动 / 身份码页 ---------- */
 .nc-onboard {
   position: relative; isolation: isolate; overflow-x: hidden; overflow-y: auto;
   min-height: 100%; display: flex; flex-direction: column; align-items: center;
@@ -384,7 +466,7 @@ svg { display: block; flex: none; }
   background:
     radial-gradient(circle at 12% 10%, rgba(25, 197, 245, .24), transparent 36%),
     radial-gradient(circle at 88% 85%, rgba(25, 197, 245, .26), transparent 42%),
-    linear-gradient(160deg, var(--tint-install) 0%, var(--primary) 46%, var(--primary-deep) 100%);
+    linear-gradient(160deg, var(--tint-install) 0%, var(--primary) 46%, var(--brand-deep-bg) 100%);
   color: var(--on-brand); text-align: center;
 }
 /* 氛围层：柔和光斑 + 细网格，PC 上更有空间感 */
@@ -570,7 +652,7 @@ svg { display: block; flex: none; }
   color: var(--text); text-align: left; cursor: pointer;
   transition: transform .15s, box-shadow .15s;
 }
-.nc-install-hero:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(11, 99, 240, .18); }
+.nc-install-hero:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(37, 99, 235, .18); }
 .nc-install-hero:active { transform: translateY(0); }
 .nc-install-hero__ic {
   flex: none; width: 42px; height: 42px; border-radius: 12px;
@@ -616,7 +698,7 @@ svg { display: block; flex: none; }
 .nc-phrase__word {
   display: flex; align-items: center; gap: 6px;
   padding: var(--space-2); min-height: 40px;
-  background: var(--primary-soft); border: 1px solid rgba(46, 58, 140, .07);
+  background: var(--primary-soft); border: 1px solid rgba(37, 99, 235, .07);
   border-radius: var(--radius-xs);
   font-size: var(--font-md); font-weight: 600; color: var(--primary-deep);
   overflow: hidden;
@@ -631,7 +713,7 @@ svg { display: block; flex: none; }
 .nc-check { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-4) 0; font-size: var(--font-md); cursor: pointer; }
 .nc-check input { width: 18px; height: 18px; accent-color: var(--primary); }
 
-/* 扫码邀请引导 + 恢复码多重警告 + 使用教程 */
+/* 扫码邀请引导 + 身份码多重警告 + 使用教程 */
 .nc-onboard__invite-note {
   width: 100%; max-width: 520px; margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4); text-align: center;
@@ -775,7 +857,7 @@ svg { display: block; flex: none; }
 .nc-install {
   display: flex; align-items: center; gap: var(--space-3);
   padding: var(--space-4);
-  background: linear-gradient(135deg, var(--tint-install) 0%, var(--primary) 58%, var(--primary-deep) 100%);
+  background: linear-gradient(135deg, var(--tint-install) 0%, var(--primary) 58%, var(--brand-deep-bg) 100%);
   color: var(--on-brand); border: 1px solid rgba(255, 255, 255, .12);
   border-radius: var(--radius-md); box-shadow: var(--shadow-card);
 }
@@ -808,21 +890,21 @@ svg { display: block; flex: none; }
   width: 72px; height: 72px; border-radius: 50%; background: var(--primary);
   color: var(--on-brand); font-size: var(--font-2xl); font-weight: 700;
   display: flex; align-items: center; justify-content: center;
-  margin: 0 auto var(--space-4); box-shadow: 0 8px 24px rgba(46, 58, 140, .22);
+  margin: 0 auto var(--space-4); box-shadow: 0 8px 24px rgba(37, 99, 235, .22);
 }
 .nc-invite__name { font-size: var(--font-xl); font-weight: 700; margin-bottom: var(--space-3); }
 .nc-invite__ok { font-size: 56px; color: var(--primary); margin-bottom: var(--space-3); line-height: 1; }
 .nc-invite__form { margin-top: var(--space-5); text-align: left; }
 
-/* 加载 / 空态 / 轻提示 */
+/* 加载 / 空态 / 轻提示：画布 .empty-hint padding 70 30 0 / 图标 54 / 标题 16-600 / 副文案 14-1.7 */
 .nc-empty {
   text-align: center; color: var(--text-tertiary);
-  padding: var(--space-7) var(--space-4); font-size: var(--font-sm); line-height: 1.7;
+  padding: 70px 30px 0; font-size: var(--font-sm); line-height: 1.7;
 }
 .nc-empty__icon {
-  width: 56px; height: 56px; margin: 0 auto var(--space-3);
-  border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center;
-  background: var(--primary-soft); color: var(--primary);
+  width: 54px; height: 54px; margin: 0 auto 16px;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text-tertiary);
 }
 /* 新用户引导空态：有明确下一步的大按钮，不再是无从下手的一句话 */
 .nc-empty--guide {
@@ -830,11 +912,10 @@ svg { display: block; flex: none; }
   min-height: 60vh; padding: var(--space-6) var(--space-5);
 }
 .nc-empty--guide .nc-empty__icon {
-  width: 68px; height: 68px; border-radius: var(--radius-lg);
-  background: var(--primary-soft); color: var(--primary); margin-bottom: var(--space-4);
+  width: 54px; height: 54px; background: transparent; color: var(--text-tertiary); margin-bottom: 16px;
 }
-.nc-empty__title { font-size: var(--font-xl); font-weight: 700; color: var(--text); margin-bottom: var(--space-2); }
-.nc-empty__desc { font-size: var(--font-sm); color: var(--text-secondary); line-height: 1.8; margin: 0; }
+.nc-empty__title { font-size: var(--font-md); font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; }
+.nc-empty__desc { font-size: var(--font-sm); color: var(--text-tertiary); line-height: 1.7; margin: 0; }
 .nc-empty--guide .nc-btn { max-width: 260px; }
 .nc-loading { text-align: center; color: var(--text-tertiary); padding: var(--space-7); font-size: var(--font-sm); }
 .nc-toast {
@@ -914,13 +995,83 @@ svg { display: block; flex: none; }
 .nc-step--active { color: var(--primary); font-weight: 700; }
 .nc-step--active .nc-step__dot {
   background: var(--primary); color: var(--on-primary); border-color: var(--primary);
-  box-shadow: 0 4px 12px rgba(46, 58, 140, .2);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, .2);
 }
 .nc-step--done .nc-step__dot { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
 .nc-step__bar { flex: 1; height: 2px; border-radius: 2px; background: var(--border); margin-top: 13px; }
 .nc-step__bar--done { background: var(--primary); }
 .nc-step-actions { display: flex; gap: var(--space-2); }
 .nc-step-actions .nc-btn { flex: 1; }
+
+/* 资料页：画布 .profile-hero（白卡、padding 24 18、横排 头像 66 + 名 19-600 + 号 13） */
+.nc-profile-hero {
+  display: flex; align-items: center; gap: 15px;
+  background: var(--surface); border-radius: 10px;
+  padding: 24px 18px; margin-bottom: 16px;
+}
+.nc-profile-hero .nc-avatar--lg { width: 66px; height: 66px; flex: 0 0 66px; border-radius: 8px; font-size: var(--font-xl); }
+.nc-profile-hero__meta { min-width: 0; flex: 1; }
+.nc-profile-hero__name { font-size: 19px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-profile-hero__id { font-size: var(--font-sm); color: var(--text-tertiary); margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 分组单元格：画布 .cellgrp（白卡 radius 10）+ .cell（padding 12 15 / gap 12 / 15 号 / 最小高 50） */
+.nc-cellgrp { background: var(--surface); border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
+/* 通讯录里分组之间只靠 section-h 隔开，卡片自身不再留 16 底距 */
+.nc-cellgrp--flush { margin-bottom: 10px; border-radius: 0; }
+.nc-cell {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 15px; min-height: 50px;
+  border-bottom: 1px solid var(--row-line);
+  font-size: 15px; color: var(--text);
+}
+.nc-cell:last-child { border-bottom: 0; }
+.nc-cell__label { flex: 1; min-width: 0; color: var(--text); }
+.nc-cell__value { color: var(--text-tertiary); font-size: 14px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.nc-cell__input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+  font-size: 15px; color: var(--text); text-align: right;
+}
+.nc-cell__input::placeholder { color: var(--text-tertiary); }
+.nc-cell__act { border: 0; background: transparent; color: var(--primary); font-size: 14px; font-weight: 600; flex: none; }
+.nc-cell__ico { width: 22px; height: 22px; flex: 0 0 22px; color: var(--primary); }
+.nc-cell__avatar { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 5px; overflow: hidden; }
+.nc-cell__chev { width: 18px; height: 18px; flex: 0 0 18px; color: var(--text-tertiary); }
+.nc-cell--switch { min-height: 54px; }
+.nc-cell--danger { justify-content: center; color: var(--danger); }
+.nc-cell--danger .nc-cell__label { flex: none; color: var(--danger); }
+/* 「我」页/资料页：白卡之间留 16、整体左右 16（画布 .formpage padding 16） */
+.nc-me__body, .nc-contact-detail__body { padding: 16px; }
+
+/* 子页（画布 .subpage）：底 --list-bg、padding 22 24 30、标题 21、说明 14-1.7 */
+.nc-subpage { background: var(--list-bg); padding: 22px 24px 30px; display: flex; flex-direction: column; }
+.nc-subpage__h2 { font-size: 21px; font-weight: 600; color: var(--text); margin: 16px 0 8px; }
+.nc-subpage__lead { font-size: 14px; color: var(--text-secondary); line-height: 1.7; margin-bottom: 20px; }
+.nc-subpage__main { margin-top: 10px; border-radius: 12px; }
+/* 画布 .paste-btn：品牌浅底 + 品牌描边、radius 11、12 padding、14-600 */
+.nc-paste-btn {
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--primary-soft); color: var(--primary-deep);
+  border: 1px solid var(--brand-line); border-radius: 11px;
+  padding: 12px; font-size: 14px; font-weight: 600; margin-bottom: 10px;
+}
+/* 画布 .paste-box：软底 + 边框、radius 11、最小高 70 */
+.nc-paste-box {
+  width: 100%; min-height: 70px; resize: none;
+  background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 11px;
+  padding: 12px; margin-bottom: 12px; font-size: 14px; line-height: 1.7;
+  color: var(--text); font-family: inherit;
+}
+.nc-paste-box::placeholder { color: var(--text-tertiary); }
+.nc-paste-box:focus { outline: none; border-color: var(--primary); background: var(--surface); }
+/* 画布 .phrase-grid：3 列、gap 10、每格软底 + chip 描边、radius 9 */
+.nc-phrase-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+.nc-phrase-grid__w {
+  background: var(--bg-subtle); border: 1px solid var(--border-strong);
+  border-radius: 9px; padding: 10px 4px; text-align: center;
+  font-size: 15px; color: var(--text-tertiary); font-weight: 400;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.nc-phrase-grid__w--on { color: var(--text); font-weight: 600; font-size: 14px; }
 
 .nc-page--contact-detail .nc-contact-hero {
   display: flex; flex-direction: column; align-items: center;
@@ -955,25 +1106,42 @@ svg { display: block; flex: none; }
 .nc-tab--active .nc-tab__icon { fill: var(--primary); fill-opacity: .18; stroke: var(--primary); }
 
 /* ---------- 请求式加好友：我的号 / 加别人 / 收件箱 ---------- */
-.nc-badge--alert {
-  background: var(--danger);
-  box-shadow: 0 2px 6px rgba(196, 72, 75, .26);
-}
+.nc-badge--alert { background: var(--danger); box-shadow: none; }
 .nc-add__section-title {
   margin: 0 0 var(--space-2); font-size: var(--font-sm); font-weight: 700;
   color: var(--primary); letter-spacing: .04em;
 }
 .nc-add__safe { margin-top: var(--space-4); font-size: var(--font-xs); color: var(--text-tertiary); }
 .nc-requests__lead { margin: 0 var(--space-4) var(--space-3); }
+/* 好友申请条目：画布 .req-item 扁平行（无卡片、无阴影），右侧按钮竖排 gap 6 */
 .nc-request-card {
-  margin: 0 var(--space-3) var(--space-3); overflow: hidden;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius-md); box-shadow: var(--shadow-card);
+  display: flex; align-items: center; gap: 11px;
+  margin: 0; overflow: hidden;
+  padding: 13px 14px;
+  background: var(--list-bg); border: 0;
+  border-bottom: 1px solid var(--row-line);
+  border-radius: 0; box-shadow: none;
 }
-.nc-request-card__head { border-bottom: 0; }
+.nc-request-card:last-child { border-bottom: 0; }
+/* 头像 46×46 r6 / 名 15-600 / 留言 12 --text-3 margin-top 4 / 按钮竖排 gap 6 */
+.nc-avatar--req { width: 46px; height: 46px; flex: 0 0 46px; border-radius: 6px; font-size: var(--font-md); }
+.nc-request-card__body { flex: 1; min-width: 0; }
+.nc-request-card__name {
+  font-size: 15px; font-weight: 600; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.nc-request-card__meta {
+  font-size: 12px; color: var(--text-tertiary); margin-top: 4px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* DOM 顺序保持「忽略 / 通过」（无障碍与测试口径），画布视觉是「接受在上、忽略在下」→ 竖排反向 */
 .nc-request-card__actions {
-  display: flex; justify-content: flex-end; gap: var(--space-2);
-  padding: 0 var(--space-3) var(--space-3);
+  display: flex; flex-direction: column-reverse; justify-content: center; gap: 6px;
+  padding: 0; flex: none;
+}
+.nc-request-card__actions .nc-btn {
+  min-height: 0; padding: 6px 12px; border-radius: 7px;
+  font-size: 13px; font-weight: 500; box-shadow: none; white-space: nowrap;
 }
 .nc-pair__spin { animation: nc-pair-pulse 1.1s ease-in-out infinite; }
 @keyframes nc-pair-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
@@ -982,7 +1150,7 @@ svg { display: block; flex: none; }
 .nc-lock {
   min-height: 100%; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: var(--space-5); padding: var(--space-6) var(--space-4);
-  background: linear-gradient(160deg, var(--primary-deep), var(--primary)); text-align: center;
+  background: linear-gradient(160deg, var(--brand-deep-bg), var(--primary)); text-align: center;
 }
 .nc-lock__logo { width: 64px; height: 64px; }
 .nc-lock__card {
@@ -1031,21 +1199,29 @@ svg { display: block; flex: none; }
   letter-spacing: .08em; text-align: center; word-break: break-all;
 }
 
-/* 文件传输助手 */
-.nc-list-item--pinned { background: var(--primary-soft); }
-.nc-list-item--pinned .nc-list-item__title { color: var(--primary); font-weight: 700; }
+/* 置顶会话：画布 .row.pinned 底 --search-bg，名字前内联「置顶」标签（10/600，--brand-deep on --brand-soft） */
+.nc-list-item--pinned { background: var(--search-bg); }
+.nc-list-item--pinned .nc-list-item__title::before {
+  content: '置顶'; display: inline-block; margin-right: 6px;
+  font-size: 10px; font-weight: 600; line-height: 1.4;
+  padding: 1px 4px; border-radius: 4px;
+  background: var(--primary-soft); color: var(--primary-deep);
+  border: 1px solid var(--brand-line);
+  vertical-align: 1px;
+}
 .nc-list-item--pinned .nc-avatar { color: var(--primary); }
+/* 文件气泡：画布 .bubble.file 最小宽 170、图标块 34×40 radius 4 红、名 13 + 大小 11 */
 .nc-file {
-  display: flex; align-items: center; gap: var(--space-3); min-width: 180px;
-  padding: var(--space-3); color: var(--text); text-decoration: none;
+  display: flex; align-items: center; gap: 10px; min-width: 170px;
+  padding: 10px 12px; color: var(--text); text-decoration: none;
 }
 .nc-file__icon {
-  width: 38px; height: 38px; flex: none; display: grid; place-items: center;
-  border-radius: var(--radius-sm); background: var(--surface); color: var(--primary);
+  width: 34px; height: 40px; flex: 0 0 34px; display: grid; place-items: center;
+  border-radius: 4px; background: #e74c3c; color: #fff;
 }
 .nc-file__body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.nc-file__name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nc-file__size { margin-top: 2px; font-size: var(--font-xs); color: var(--text-secondary); }
+.nc-file__name { font-size: var(--font-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-file__size { margin-top: 3px; font-size: 11px; color: var(--text-tertiary); }
 .nc-file > svg { flex: none; color: var(--text-tertiary); }
 
 /* 直连传文件 */
@@ -1102,7 +1278,7 @@ svg { display: block; flex: none; }
     display: flex; flex-direction: column; align-items: stretch;
     width: 220px; flex: none; gap: var(--space-2);
     padding: var(--space-5) var(--space-3) var(--space-4);
-    background: var(--primary-deep); color: rgba(255, 255, 255, .8);
+    background: var(--brand-deep-bg); color: rgba(255, 255, 255, .8);
     border-right: 1px solid rgba(255, 255, 255, .07); overflow-y: auto;
   }
   .nc-nav-rail__brand {
@@ -1188,7 +1364,7 @@ svg { display: block; flex: none; }
 .nc-u-clickable-text:active { opacity: .6; }
 
 /* ===== P1-2 好友请求简介 ===== */
-.nc-request-card__bio { font-size: 12px; opacity: .72; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nc-request-card__bio { font-size: 12px; color: var(--text-tertiary); opacity: .82; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ===== P1-3 消息搜索结果 ===== */
 .nc-search-msg__conv { font-size: 13px; color: var(--primary); }
@@ -1210,42 +1386,59 @@ svg { display: block; flex: none; }
    :root 里出现的每个语义变量，这里都必须给值——不许靠 var(--x, #hex) 的浅色 fallback，
    那在暗色下永远是白底黑字。布局/字号/间距全部复用浅色。 */
 :root[data-theme="dark"] {
-  --primary: #5B9CFF;
-  --primary-strong: #7FB2FF;
-  --primary-deep: #16336B;
-  --primary-soft: #16294A;
-  --primary-wash: #101D36;
+  --primary: #5b8dff;
+  --primary-strong: #8fb2ff;
+  --primary-deep: #8fb2ff;
+  --primary-soft: #182744;
+  --primary-wash: #101d36;
+  --brand-line: #33518c;
+  --brand-deep-bg: #1d3f7d;
   --accent: #4FD8F7;
   --ember: #E39B72;
   --ember-soft: #3A2A22;
 
-  --bg: #0E1016;
-  --bg-subtle: #141821;
-  --surface: #1A1E28;
+  --bg: #0b0d12;
+  --bg-subtle: #1d2534;
+  --phone-bg: #151922;
+  --surface: #191e28;
   --surface-raised: #222734;
   --surface-tint: #202532;
-  --surface-1: #1A1E28;
+  --surface-1: #191e28;
   --surface-2: #202532;
-  --border: #2C3242;
-  --border-strong: #3A4255;
+  --border: #333c4d;
+  --border-strong: #3d4759;
+  --row-line: #242b39;
+  --list-bg: #10141c;
+  --row-bg: #10141c;
+  --topbar-bg: #151922;
+  --tabbar-bg: #151922;
+  --tabbar-line: #2a3242;
+  --search-bg: #222a38;
+  --chat-bg: #151922;
+  --form-bg: #1a1f29;
+  --link: #9dbdff;
 
-  --text: #ECEEF5;
-  --text-secondary: #A8AEC2;
-  --text-tertiary: #767D93;
-  --text-inverse: #0E1016;
+  --text: #f2f4f8;
+  --text-secondary: #c2c9d6;
+  --text-tertiary: #98a2b5;
+  --text-inverse: #0b0d12;
   /* 暗色下主按钮是浅蓝底 → 按钮上的字必须是深色 */
   --on-primary: #0B1220;
   --on-danger: #1A0E0F;
 
-  --bubble-self: #2F6FD6;
-  --bubble-self-2: #2A8FCB;
+  /* 暗色自己气泡：深绿，不用品牌蓝也不用亮绿（画布 §6.3.4） */
+  --bubble-self: #1e4d3a;
+  --bubble-self-line: #2f7a56;
+  --bubble-self-ink: #e6f4ec;
   --bubble-other: #262C3A;
-  --danger: #F07A7D;
-  --danger-soft: #3A2224;
+  --bubble-other-line: #2c3242;
+  --bubble-other-ink: #ECEEF5;
+  --danger: #ff8080;
+  --danger-soft: #301a1c;
   --danger-border: #5A3236;
   --danger-ink: #F6B6B8;
-  --success: #56C48D;
-  --success-soft: #1E362B;
+  --success: #4ade80;
+  --success-soft: #123026;
 
   /* 二维码在暗色下也不许变：保持深色前景 + 白底 */
   --qr-fg: #0A2E8A;
@@ -1268,7 +1461,7 @@ svg { display: block; flex: none; }
   --relay-wait: #F0B94A;
   --relay-off: #FF7A70;
   --switch-knob: #ECEEF5;
-  --focus-ring: rgba(91, 156, 255, .3);
+  --focus-ring: rgba(91, 141, 255, .32);
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, .3);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
@@ -1276,9 +1469,10 @@ svg { display: block; flex: none; }
   --shadow-onbrand: 0 20px 60px rgba(0, 0, 0, .6);
 }
 
-/* 深色下顶部/底部栏的半透明底色要跟着变，否则会泛白 */
-:root[data-theme="dark"] .nc-tabbar { background: var(--bar-glass); }
-:root[data-theme="dark"] .nc-header { background: var(--surface); }
+/* 深色下顶部/底部栏统一走 --topbar-bg / --tabbar-bg 的实色（画布 #151922），
+   不再用半透明玻璃——玻璃叠在 --chat-bg 上会泛白，与画布不一致。 */
+:root[data-theme="dark"] .nc-tabbar { background: var(--tabbar-bg); }
+:root[data-theme="dark"] .nc-header { background: var(--topbar-bg); }
 /* 首启页的卡片/文案块原来硬编码白底，暗色下会白得刺眼 */
 :root[data-theme="dark"] .nc-onboard__card { background: var(--surface); border-color: var(--border); }
 :root[data-theme="dark"] .nc-install-hero { background: linear-gradient(135deg, var(--primary-soft), var(--surface)); }
@@ -1292,7 +1486,7 @@ svg { display: block; flex: none; }
 :root[data-theme="dark"] .nc-install--manual { color: var(--ember-ink); }
 
 /* ===== P1-5 主题选择器 ===== */
-.nc-theme-picker { display: flex; gap: 8px; padding: 4px 16px 12px; }
+.nc-theme-picker { display: flex; gap: 8px; padding: 0 15px 12px; }
 .nc-theme-picker__btn {
   flex: 1; min-width: 0; padding: 8px 4px; border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm); background: var(--surface-tint);
@@ -1371,7 +1565,7 @@ svg { display: block; flex: none; }
 .nc-banner__body { flex: 1; min-width: 0; }
 .nc-banner .nc-btn { flex: none; }
 
-/* 恢复码页：教程默认折叠 */
+/* 身份码页：教程默认折叠 */
 .nc-fold {
   margin-top: var(--space-4); border: 1px solid var(--border);
   border-radius: var(--radius-md); background: var(--surface-tint); overflow: hidden;
@@ -1394,3 +1588,61 @@ svg { display: block; flex: none; }
   background: var(--ember-soft); border-bottom-color: var(--border);
   color: var(--ember-ink);
 }
+
+/* ===== 聊天内容翻译（1:1 复刻微信「翻译消息」，09 规格） ===== */
+/* 译文块：气泡内原文下方细线分隔 + 译文 + 原文/译文切换 */
+.nc-bubble__trans { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(0, 0, 0, .12); }
+[data-theme="dark"] .nc-bubble__trans { border-top-color: rgba(255, 255, 255, .16); }
+.nc-bubble__trans-text { font-size: var(--font-sm); color: var(--text-secondary); line-height: 1.5; }
+.nc-msg--self .nc-bubble__trans-text { color: #1f3d17; }
+[data-theme="dark"] .nc-msg--self .nc-bubble__trans-text { color: #e6f4ec; }
+.nc-bubble__trans-toggle { display: flex; gap: 14px; margin-top: 4px; }
+.nc-bubble__trans-toggle button, .nc-bubble__show-trans {
+  border: none; background: none; padding: 0; font-size: 11px; color: var(--text-tertiary);
+  cursor: pointer; line-height: 1.5;
+}
+.nc-bubble__trans-toggle button.is-on { color: var(--primary-deep); font-weight: 600; }
+[data-theme="dark"] .nc-bubble__trans-toggle button.is-on { color: #9dbdff; }
+.nc-bubble__show-trans { margin-top: 5px; color: var(--primary-deep); }
+[data-theme="dark"] .nc-bubble__show-trans { color: #9dbdff; }
+
+/* 长按/右键消息菜单（微信式黑底） */
+.nc-trans-menu-overlay { position: fixed; inset: 0; z-index: 80; }
+.nc-trans-menu {
+  position: fixed; transform: translate(-50%, -100%); background: #3a3a3a; color: #fff;
+  border-radius: 6px; padding: 4px 0; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); min-width: 92px;
+}
+.nc-trans-menu button {
+  display: block; width: 100%; border: none; background: none; color: #fff;
+  font-size: 13px; padding: 8px 18px; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.nc-trans-menu button:hover { background: #555; }
+.nc-trans-menu__hi { color: #9dbdff !important; }
+
+/* 右上角「…」消息翻译设置面板 */
+.nc-trans-panel {
+  position: absolute; top: 54px; right: 10px; z-index: 70; width: 226px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow-card); padding: 4px 0 8px;
+}
+.nc-trans-panel__row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; font-size: var(--font-md); color: var(--text);
+}
+.nc-trans-panel__note { font-size: 11px; color: var(--text-tertiary); padding: 0 14px 10px; line-height: 1.5; }
+.nc-trans-panel__label { font-size: 11px; color: var(--text-tertiary); padding: 6px 14px 4px; border-top: 1px solid var(--row-line); }
+.nc-trans-panel__langs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 14px 8px; }
+.nc-trans-lang {
+  border: 1px solid var(--border); background: var(--surface-tint); color: var(--text-secondary);
+  font-size: 11px; padding: 4px 8px; border-radius: 12px; cursor: pointer;
+}
+.nc-trans-lang--on { background: var(--primary-soft); border-color: var(--brand-line); color: var(--primary-deep); font-weight: 600; }
+.nc-trans-panel__close {
+  display: block; margin: 2px 14px 0 auto; border: none; background: none;
+  color: var(--text-tertiary); font-size: 12px; cursor: pointer;
+}
+/* 微信式绿色开关 */
+.nc-sw { width: 42px; height: 24px; border-radius: 12px; background: #c8c8c8; position: relative; border: none; cursor: pointer; flex: 0 0 42px; transition: background .18s; }
+.nc-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: left .18s; }
+.nc-sw--on { background: #07c160; }
+.nc-sw--on::after { left: 20px; }

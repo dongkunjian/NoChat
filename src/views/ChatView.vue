@@ -1,15 +1,93 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { compressImage } from '../core/image'
 import { getProfile } from '../core/db'
 import type { Message } from '../core/types'
+import { useI18n } from '../i18n/composables/useI18n'
+import {
+  translateText, makeTranslationRecord, checkNeverTranslate,
+  SUPPORTED_LANGUAGES, CLOUD_CONSENT_KEY, cloudConsentPrompt,
+  type Lang, type TranslationRecord,
+} from '../core/translate'
+import { useTranslatePrefs } from '../composables/useTranslatePrefs'
 
 const store = useAppStore()
+// 翻译偏好来自共享单例（设置在「我 → 设置」里改，这里只读取生效）
+const { autoTranslate, targetLang, setAutoTranslate } = useTranslatePrefs()
+
+// ===== 聊天内容翻译（1:1 复刻微信「翻译消息」，基于 09 规格核心层） =====
+// 译文只增不改：独立派生记录，不写回 store.messages、不进协议/中继。
+type TransView = 'translated' | 'original'
+const transRecords = ref<Map<string, TranslationRecord>>(new Map())
+const transViews = ref<Map<string, TransView>>(new Map())
+const transBusy = ref<Set<string>>(new Set())
+const transMenu = ref<{ id: string; x: number; y: number } | null>(null)
+
+/** 翻译一条消息（微信：长按→翻译）。永不翻译命中只提示，不产出译文。 */
+async function doTranslate(m: Message) {
+  transMenu.value = null
+  if (m.type !== 'text' || !m.plaintext) return
+  if (checkNeverTranslate(m.plaintext)) { flash(t('chat.trans.neverTranslate')); return }
+  if (transBusy.value.has(m.id)) return
+  transBusy.value.add(m.id)
+  try {
+    const allowCloud = localStorage.getItem(CLOUD_CONSENT_KEY) === '1'
+    const res = await translateText(m.plaintext, targetLang.value, { allowCloud })
+    if (!res.translated) { flash(t('chat.trans.cannot')); return }
+    transRecords.value.set(m.id, makeTranslationRecord(m.id, res, targetLang.value, res.detectedFrom))
+    transViews.value.set(m.id, 'translated')
+    flash(res.engine === 'cloud' ? t('chat.trans.cloud') : t('chat.trans.local'))
+  } catch { flash(t('chat.trans.fail')) }
+  finally { transBusy.value.delete(m.id) }
+}
+
+/** 单条消息切回原文 / 译文。 */
+function toggleTransView(m: Message) {
+  const cur = transViews.value.get(m.id) || 'original'
+  transViews.value.set(m.id, cur === 'translated' ? 'original' : 'translated')
+}
+
+/** 长按/右键消息菜单（微信式）。触摸长按 500ms 触发。 */
+let pressTimer: number | undefined
+function onTouchStart(m: Message, e: TouchEvent) {
+  const t = e.touches[0]
+  pressTimer = window.setTimeout(() => {
+    transMenu.value = { id: m.id, x: t.clientX, y: t.clientY }
+  }, 500)
+}
+function onTouchEnd() { if (pressTimer) { clearTimeout(pressTimer); pressTimer = undefined } }
+function onContextMenu(m: Message, e: MouseEvent) {
+  e.preventDefault()
+  transMenu.value = { id: m.id, x: e.clientX, y: e.clientY }
+}
+function closeTransMenu() { transMenu.value = null }
+function findMessageAndTranslate(msgId: string) {
+  closeTransMenu()
+  const m = store.messages.find(x => x.id === msgId)
+  if (m) void doTranslate(m)
+}
+async function copyMessage(msgId: string) {
+  const m = store.messages.find(x => x.id === msgId)
+  if (!m?.plaintext) return
+  try {
+    await navigator.clipboard.writeText(m.plaintext)
+    flash(t('common.copied'))
+  } catch { flash(t('chat.copy.fail')) }
+}
+
+/** 自动翻译由设置页控制开关；这里在「开启」瞬间做一次批量翻译 + 数据出境确认。 */
+async function onAutoTranslateEnabled() {
+  if (!autoTranslate.value) return
+  for (const m of store.messages) {
+    if (m.type === 'text' && m.from !== store.myPub && !transRecords.value.has(m.id)) void doTranslate(m)
+  }
+}
 const route = useRoute()
 const router = useRouter()
-const id = computed(() => String(route.params.id || ''))
+const { t, locale } = useI18n()
+const id = computed(() => String(route.params.convId || ''))
 const isSelf = computed(() => id.value === store.SELF_CONV)
 const fileInput = ref<HTMLInputElement | null>(null)
 const directOpen = ref(false)
@@ -18,8 +96,8 @@ const directState = ref('idle')
 const directSending = ref(false)
 const directInput = ref<HTMLInputElement | null>(null)
 const directStateLabel = computed(() => {
-  if (directSending.value) return '传输中…'
-  return ({ idle: '等待选择文件', connecting: '连接中…', connected: '已连接', done: '完成', error: '失败' } as Record<string, string>)[directState.value] || directState.value
+  if (directSending.value) return t('chat.file.transferring')
+  return ({ idle: t('chat.file.waitPick'), connecting: t('chat.direct.connecting'), connected: t('chat.direct.connected'), done: t('common.done'), error: t('chat.direct.failed') } as Record<string, string>)[directState.value] || directState.value
 })
 
 const draft = ref('')
@@ -38,12 +116,12 @@ const EMOJIS = ['😀','😂','🥹','😍','🤔','😎','😭','😡','👍','
 const myProfileData = ref<{ displayName: string; avatar: string } | null>(null)
 const peer = computed(() => store.contactList.find(c => c.pubkey === id.value))
 const title = computed(() => isSelf.value
-  ? '文件传输助手'
-  : (peer.value ? (peer.value.remark || peer.value.profile?.displayName || '未命名好友') : '未命名好友'))
+  ? t('home.self')
+  : (peer.value ? (peer.value.remark || peer.value.profile?.displayName || t('common.unnamedFriend')) : t('common.unnamedFriend')))
 
 function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
 
-async function sendHello() { draft.value = '你好，在吗？'; await sendText() }
+async function sendHello() { draft.value = t('chat.hello.default'); await sendText() }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -64,13 +142,13 @@ async function sendText() {
   if (!text) return
   draft.value = ''
   showEmoji.value = false
-  try { await store.send(id.value, { type: 'text', text }) } catch { flash('发送失败，请重试'); draft.value = text }
+  try { await store.send(id.value, { type: 'text', text }) } catch { flash(t('chat.send.failed')); draft.value = text }
   scrollBottom()
 }
 
 async function sendEmoji(e: string) {
   showEmoji.value = false
-  try { await store.send(id.value, { type: 'emoji', text: e }) } catch { flash('发送失败，请重试') }
+  try { await store.send(id.value, { type: 'emoji', text: e }) } catch { flash(t('chat.send.failed')) }
   scrollBottom()
 }
 
@@ -82,7 +160,7 @@ async function onImage(e: Event) {
   try {
     const { dataUrl, mime } = await compressImage(file)
     await store.send(id.value, { type: 'image', media: { mime, dataUrl } })
-  } catch { flash('图片发送失败') }
+  } catch { flash(t('chat.image.failed')) }
   scrollBottom()
 }
 
@@ -103,7 +181,7 @@ async function onFiles(e: Event) {
       ok++
     } catch { /* 单个文件失败不影响其他文件 */ }
   }
-  flash(ok ? (isSelf.value ? `已放到这里，别的设备也能看到（${ok} 个）` : `已发送 ${ok} 个文件`) : '文件发送失败')
+  flash(ok ? (isSelf.value ? `已放到这里，别的设备也能看到（${ok} 个）` : `已发送 ${ok} 个文件`) : t('chat.file.failed'))
   scrollBottom()
 }
 
@@ -123,7 +201,7 @@ async function pickDirectFiles(e: Event) {
   const files = Array.from(input.files || [])
   input.value = ''
   if (!files.length) return
-  if (!directSelected.value) { flash('先选一台设备'); return }
+  if (!directSelected.value) { flash(t('chat.direct.pickDevice')); return }
   directSending.value = true
   let ok = 0
   for (const file of files) {
@@ -131,10 +209,10 @@ async function pickDirectFiles(e: Event) {
     catch { /* 单个失败不影响其余 */ }
   }
   directSending.value = false
-  flash(ok ? `直连发送完成（${ok} 个）` : '直连失败，稍后再试')
+  flash(ok ? `直连发送完成（${ok} 个）` : t('chat.direct.fail'))
 }
 
-function deviceName(d: { type: string; name: string }) { return d.name || (d.type === 'phone' ? '手机' : d.type === 'tablet' ? '平板' : '电脑') }
+function deviceName(d: { type: string; name: string }) { return d.name || (d.type === 'phone' ? t('grant.device.phone') : d.type === 'tablet' ? t('grant.device.tablet') : t('grant.device.desktop')) }
 
 function fileSize(dataUrl: string): string {
   const b64 = (dataUrl || '').split(',')[1] || ''
@@ -147,7 +225,7 @@ function fileSize(dataUrl: string): string {
 async function toggleRecord() {
   if (recording.value) { recorder?.stop(); return }
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-    flash('当前环境不支持语音录制'); return
+    flash(t('chat.record.unsupported')); return
   }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -164,7 +242,7 @@ async function toggleRecord() {
       try {
         const dataUrl = await blobToDataUrl(blob)
         await store.send(id.value, { type: 'voice', media: { mime: blob.type || 'audio/webm', dataUrl, durationMs } })
-      } catch { flash('语音发送失败') }
+      } catch { flash(t('chat.voice.failed')) }
       scrollBottom()
     }
     recStart = Date.now()
@@ -172,13 +250,13 @@ async function toggleRecord() {
     recorder.start()
     recording.value = true
     timer = window.setInterval(() => (recordingSeconds.value = Math.floor((Date.now() - recStart) / 1000)), 500)
-  } catch { flash('无法使用麦克风，请检查权限') }
+  } catch { flash(t('chat.mic.denied')) }
 }
 
 function playVoice(m: Message) {
   if (!m.media?.dataUrl) return
   const a = new Audio(m.media.dataUrl)
-  a.play().catch(() => flash('播放失败'))
+  a.play().catch(() => flash(t('chat.play.failed')))
 }
 
 function voiceLabel(m: Message): string {
@@ -191,10 +269,27 @@ function timeLabel(ts: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+/** 画布 .chat-time：消息区顶部居中一条「今天 09:18」，不是每条消息都挂时间 */
+const chatTimeLabel = computed(() => {
+  const first = store.messages[0]
+  if (!first) return ''
+  const d = new Date(first.ts)
+  const now = new Date()
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  const yest = new Date(now.getTime() - 86400000)
+  const isYest = d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const day = sameDay ? t('time.today') : isYest ? t('time.yesterday') : `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+})
+
 watch(() => store.messages.length, scrollBottom)
 watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
+// 设置页打开自动翻译后，本聊天页对已有消息补一次翻译
+watch(autoTranslate, (on) => { if (on) void onAutoTranslateEnabled() })
 
 onMounted(async () => {
+  if (autoTranslate.value) void onAutoTranslateEnabled()
   store.onDirectState((s) => { directState.value = s })
   if (isSelf.value) void store.refresh()
   try {
@@ -220,46 +315,62 @@ onUnmounted(() => {
       <span class="nc-header__title">{{ title }}</span>
       <button v-if="isSelf && store.directAvailable" class="nc-direct-entry" @click="openDirect">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg>
-        直连传文件
+        {{ t('chat.direct.title') }}
       </button>
     </header>
 
     <div ref="listEl" class="nc-chat__messages">
+      <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>
       <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
         <div class="nc-empty__icon">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
         </div>
-        <div v-if="isSelf" class="nc-empty__title">只你能看到，别的设备同步</div>
-        <div v-else class="nc-empty__title">还没有消息</div>
-        <p v-if="isSelf" class="nc-empty__desc">发给自己的文件，别人看不到。<br/>文字、图片、PDF、表格都可以放进来。</p>
-        <p v-else class="nc-empty__desc">一句你好，就是聊天的开始。<br/>你们说的话只留在这两台设备上。</p>
+        <div v-if="isSelf" class="nc-empty__title">{{ t('chat.self.onlyYou') }}</div>
+        <div v-else class="nc-empty__title">{{ t('chat.empty.title') }}</div>
+        <p v-if="isSelf" class="nc-empty__desc">{{ t('home.self') }}的{{ t('chat.file.defaultName') }}，别人看不到。<br/>文字、图片、PDF、表格都可以放进来。</p>
+        <p v-else class="nc-empty__desc">一句你好，就是{{ t('search.chatFallback') }}的开始。<br/>你们说的话只留在这两台{{ t('device.fallbackName') }}上。</p>
         <button v-if="isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="openFilePicker">
           <svg class="nc-btn__ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.3 20.7a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
-          发个文件试试
+          {{ t('chat.tryFile') }}
         </button>
-        <p v-if="isSelf && !store.directAvailable" class="nc-hint nc-u-mt-2">当前浏览器不支持直连</p>
+        <p v-if="isSelf && !store.directAvailable" class="nc-hint nc-u-mt-2">{{ t('chat.direct.unsupported') }}</p>
         <button v-if="!isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="sendHello">
           <svg class="nc-btn__ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
-          打个招呼
+          {{ t('chat.sayHello') }}
         </button>
-        <button v-if="!isSelf" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/add-friend')">去加好友</button>
+        <button v-if="!isSelf" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/add-friend')">{{ t('chat.goAddFriend') }}</button>
       </div>
-      <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
+      <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }"
+        @contextmenu="onContextMenu(m, $event)" @touchstart.passive="onTouchStart(m, $event)"
+        @touchend.passive="onTouchEnd" @touchcancel.passive="onTouchEnd">
         <span class="nc-avatar nc-avatar--sm">
           <img v-if="m.from === store.myPub && myProfileData?.avatar" :src="myProfileData.avatar" alt="" />
           <img v-else-if="m.from !== store.myPub && peer?.profile?.avatar" :src="peer.profile.avatar" alt="" />
-          <template v-else>{{ m.from === store.myPub ? (myProfileData?.displayName || '我').slice(0, 1) : title.slice(0, 1) }}</template>
+          <template v-else>{{ m.from === store.myPub ? (myProfileData?.displayName || t('me.title')).slice(0, 1) : title.slice(0, 1) }}</template>
         </span>
         <div class="nc-msg__body">
-          <div class="nc-msg__sender">{{ m.from === store.myPub ? '我' : title }} · {{ timeLabel(m.ts) }}</div>
-          <!-- text -->
-          <div v-if="m.type === 'text'" class="nc-bubble">{{ m.plaintext }}</div>
+          <!-- 画布 .mname：只有对方的消息显示名字；自己的气泡不挂名字（时间在顶部 chat-time） -->
+          <div v-if="m.from !== store.myPub" class="nc-msg__sender">{{ title }}</div>
+          <!-- text（长按可翻译，1:1 微信：气泡内译文细线分隔 + 原文/译文切换） -->
+          <div v-if="m.type === 'text'" class="nc-bubble">
+            <div>{{ m.plaintext }}</div>
+            <template v-if="transRecords.has(m.id) && transViews.get(m.id) !== 'original'">
+              <div class="nc-bubble__trans">
+                <div class="nc-bubble__trans-text">{{ transRecords.get(m.id)!.text }}</div>
+                <div class="nc-bubble__trans-toggle">
+                  <button class="is-on">{{ t('chat.trans.label') }}</button>
+                  <button @click.stop="transViews.set(m.id, 'original')">{{ t('chat.trans.original') }}</button>
+                </div>
+              </div>
+            </template>
+            <button v-else-if="transRecords.has(m.id)" class="nc-bubble__show-trans" @click.stop="transViews.set(m.id, 'translated')">{{ t('chat.trans.show') }}</button>
+          </div>
           <!-- emoji -->
           <div v-else-if="m.type === 'emoji'" class="nc-bubble nc-bubble--emoji">{{ m.plaintext }}</div>
           <!-- image -->
           <div v-else-if="m.type === 'image'" class="nc-bubble nc-bubble--image">
-            <img v-if="m.media?.dataUrl" :src="m.media.dataUrl" alt="图片消息" />
-            <span v-else>[图片]</span>
+            <img v-if="m.media?.dataUrl" :src="m.media.dataUrl" :alt="t('group.chat.imageAlt')" />
+            <span v-else>{{ t('chat.image.placeholder') }}</span>
           </div>
           <!-- file -->
           <a v-else-if="m.type === 'file' && m.media?.dataUrl" class="nc-bubble nc-file"
@@ -268,12 +379,12 @@ onUnmounted(() => {
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
             </span>
             <span class="nc-file__body">
-              <span class="nc-file__name">{{ m.media.fileName || '文件' }}</span>
-              <span class="nc-file__size">{{ fileSize(m.media.dataUrl) }} · 点一下保存</span>
+              <span class="nc-file__name">{{ m.media.fileName || t('chat.file.defaultName') }}</span>
+              <span class="nc-file__size">{{ fileSize(m.media.dataUrl) }} · {{ t('chat.file.tapSave') }}</span>
             </span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>
           </a>
-          <div v-else-if="m.type === 'file'" class="nc-bubble">{{ m.media?.fileName || '[文件]' }}</div>
+          <div v-else-if="m.type === 'file'" class="nc-bubble">{{ m.media?.fileName || t('chat.file.placeholder') }}</div>
           <!-- voice -->
           <button v-else-if="m.type === 'voice'" class="nc-bubble nc-voice" @click="playVoice(m)">
             <span class="nc-voice__play">
@@ -281,13 +392,13 @@ onUnmounted(() => {
             </span>
             <span>{{ voiceLabel(m) }}</span>
           </button>
-          <div v-else class="nc-bubble">{{ m.plaintext || '[消息]' }}</div>
+          <div v-else class="nc-bubble">{{ m.plaintext || t('chat.msg.placeholder') }}</div>
         </div>
       </div>
     </div>
 
     <div class="nc-compose">
-      <div v-if="recording" class="nc-compose__recording">正在录音 {{ recordingSeconds }} 秒 · 再次点击发送</div>
+      <div v-if="recording" class="nc-compose__recording">正在录音 {{ recordingSeconds }} 秒 · 再次点击{{ t('chat.send') }}</div>
       <div class="nc-compose__row">
         <button class="nc-icon-btn" aria-label="表情" @click="showEmoji = !showEmoji">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.1 2.1 1.7 3.5 1.7s2.6-.6 3.5-1.7"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>
@@ -303,9 +414,9 @@ onUnmounted(() => {
         <button class="nc-icon-btn" :class="{ 'nc-u-danger': recording }" aria-label="语音" @click="toggleRecord">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
         </button>
-        <textarea v-model="draft" class="nc-compose__input" rows="1" placeholder="说点什么…"
+        <textarea v-model="draft" class="nc-compose__input" rows="1" :placeholder="t('chat.input.placeholder')"
           @keydown.enter.exact.prevent="sendText" />
-        <button class="nc-btn nc-btn--primary nc-btn--sm" :disabled="!draft.trim()" @click="sendText">发送</button>
+        <button class="nc-btn nc-btn--primary nc-btn--sm" :disabled="!draft.trim()" @click="sendText">{{ t('chat.send') }}</button>
       </div>
       <div v-if="showEmoji" class="nc-emoji-panel">
         <button v-for="e in EMOJIS" :key="e" @click="sendEmoji(e)">{{ e }}</button>
@@ -314,12 +425,12 @@ onUnmounted(() => {
     <!-- 直连传文件：同一 WiFi 下设备间直连，不经服务器 -->
     <div v-if="directOpen" class="nc-overlay" @click.self="directOpen = false">
       <div class="nc-sheet">
-        <div class="nc-sheet__title">直连传文件</div>
-        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">同一 WiFi 下直连传，不限大小，不经服务器。</p>
+        <div class="nc-sheet__title">{{ t('chat.direct.title') }}</div>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">{{ t('chat.direct.desc') }}</p>
 
         <div v-if="!store.deviceList.length" class="nc-empty nc-empty--guide">
-          <div class="nc-empty__title">还没有其它设备</div>
-          <p class="nc-empty__desc">先在「我」→「我的设备」里，把另一台手机或电脑添加进来。</p>
+          <div class="nc-empty__title">{{ t('chat.direct.noDevice') }}</div>
+          <p class="nc-empty__desc">{{ t('chat.direct.addDeviceHint') }}</p>
         </div>
         <template v-else>
           <div class="nc-direct-devices">
@@ -335,12 +446,20 @@ onUnmounted(() => {
             </button>
           </div>
           <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-3" :disabled="!directSelected || directSending" @click="directInput?.click()">
-            选文件
+            {{ t('chat.pickFiles') }}
           </button>
           <input ref="directInput" type="file" multiple class="nc-u-hidden" @change="pickDirectFiles" />
-          <p class="nc-hint nc-u-hint-flush nc-u-mt-3">状态：{{ directStateLabel }}</p>
+          <p class="nc-hint nc-u-hint-flush nc-u-mt-3">{{ t('chat.status.label') }}{{ directStateLabel }}</p>
         </template>
-        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="directOpen = false">关闭</button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="directOpen = false">{{ t('common.close') }}</button>
+      </div>
+    </div>
+
+    <!-- 长按/右键消息菜单（微信式：复制 / 翻译） -->
+    <div v-if="transMenu" class="nc-trans-menu-overlay" @click="closeTransMenu" @contextmenu.prevent="closeTransMenu">
+      <div class="nc-trans-menu" :style="{ left: transMenu.x + 'px', top: transMenu.y + 'px' }" @click.stop>
+        <button @click="copyMessage(transMenu.id); closeTransMenu()">{{ t('common.copy') }}</button>
+        <button class="nc-trans-menu__hi" @click="findMessageAndTranslate(transMenu!.id)">翻译</button>
       </div>
     </div>
 

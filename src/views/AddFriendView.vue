@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { inviteUrl } from '../core/config'
 import { makeQr } from '../core/qr'
+import { useI18n } from '../i18n/composables/useI18n'
 
 const store = useAppStore()
 const router = useRouter()
+const { t, locale } = useI18n()
 const myName = ref('')
 const myCardJson = ref('')
 const qrDataUrl = ref('')
@@ -28,16 +30,16 @@ function flash(msg: string) {
 }
 
 function copy(text: string, okMsg: string) {
-  navigator.clipboard.writeText(text).then(() => flash(okMsg)).catch(() => flash('复制没成功，请手动复制'))
+  navigator.clipboard.writeText(text).then(() => flash(okMsg)).catch(() => flash(t('about.repo.copyFailed')))
 }
 
 async function loadCard() {
   try {
-    const card = JSON.stringify(await store.myCard(myName.value.trim() || '我'))
+    const card = JSON.stringify(await store.myCard(myName.value.trim() || t('me.title')))
     myCardJson.value = card
     inviteLink.value = inviteUrl(card)
     qrDataUrl.value = await makeQr(inviteLink.value, { width: 320, margin: 2 })
-  } catch { flash('这张码没做好，请重试') }
+  } catch { flash(t('qr.buildFail')) }
 }
 
 function onNameInput() {
@@ -73,7 +75,7 @@ async function send() {
     code = extractCardJson(peerInput.value)
     checkCardShape(code)
   } catch {
-    flash('这张邀请链接或名片码看不懂，请核对后再试')
+    flash(t('friend.invite.bad'))
     return
   }
   busy.value = true
@@ -81,26 +83,26 @@ async function send() {
     const peer = await store.sendFriendRequest(code, greeting.value.trim())
     result.value = peer.displayName
       ? `请求已发出，等 ${peer.displayName} 通过`
-      : '请求已发出，等对方通过'
-    flash('请求已发出，等对方通过')
+      : t('friend.request.waiting')
+    flash(t('friend.request.waiting'))
   } catch {
-    flash('请求没发出去，请稍后再试')
+    flash(t('friend.request.fail'))
   } finally { busy.value = false }
 }
 
 async function sendByNC() {
-  if (!ncInput.value.trim()) { flash('请输入对方的 NC号'); return }
+  if (!ncInput.value.trim()) { flash(t('friend.nc.required')); return }
   result.value = ''
   ncResult.value = ''
   ncBusy.value = true
   try {
     await store.addByNCNumber(ncInput.value.trim(), ncGreeting.value.trim())
-    ncResult.value = '请求已发出，等对方通过'
-    flash('请求已发出，等对方通过')
+    ncResult.value = t('friend.request.waiting')
+    flash(t('friend.request.waiting'))
   } catch (e) {
     ncResult.value = ''
     const msg = e instanceof Error ? e.message : ''
-    flash(msg.includes('没找到') ? '没找到这个 NC号' : '网络没连上，稍后再试')
+    flash(msg.includes('没找到') ? t('friend.nc.noResult') : t('invite.networkError'))
   } finally { ncBusy.value = false }
 }
 
@@ -108,62 +110,62 @@ onMounted(loadCard)
 </script>
 
 <template>
-  <section class="nc-page nc-page--list nc-page--add-friend">
+  <section class="nc-page nc-page--form nc-page--add-friend">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <span class="nc-header__title">加好友</span>
+      <span class="nc-header__title">{{ t('friend.add.title') }}</span>
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
-      <h2 class="nc-add__section-title">我的邀请码</h2>
+      <h2 class="nc-add__section-title">{{ t('friend.invite.title') }}</h2>
       <div class="nc-card nc-u-center">
-        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">把这个码给别人，谁扫都能请求加你；你可以通过，也可以不通过。<strong>请让对方用浏览器扫码</strong>——用微信等聊天工具或系统相机扫可能打不开、会被拦。</p>
-        <input v-model="myName" class="nc-input" placeholder="显示给对方的昵称（可留空）"
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">把这个码给别人，谁扫都能请求加你；你可以通过，也可以不通过。<strong>请让对方用浏览器扫码</strong>——用微信等{{ t('search.chatFallback') }}工具或系统相机扫可能打不开、会被拦。</p>
+        <input v-model="myName" class="nc-input" :placeholder="t('friend.invite.nickPlaceholder')"
           @input="onNameInput" @change="loadCard" @keyup.enter="loadCard" />
         <div class="nc-qr nc-u-mt-4">
-          <img v-if="qrDataUrl" :src="qrDataUrl" alt="我的邀请二维码" />
+          <img v-if="qrDataUrl" :src="qrDataUrl" :alt="t('friend.invite.qrAlt')" />
         </div>
         <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4"
-          :disabled="!inviteLink" @click="copy(inviteLink, '邀请链接已复制')">复制我的邀请链接</button>
+          :disabled="!inviteLink" @click="copy(inviteLink, '邀请链接已复制')">{{ t('friend.invite.copyLink') }}</button>
       </div>
 
-      <h2 class="nc-add__section-title nc-u-mt-5">加别人</h2>
+      <h2 class="nc-add__section-title nc-u-mt-5">{{ t('friend.add.others') }}</h2>
       <div class="nc-card">
-        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">粘贴对方发来的邀请链接或名片码，发一条好友请求给他。</p>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">{{ t('friend.add.pasteHint') }}</p>
         <div class="nc-field">
-          <label class="nc-label">对方的邀请链接或名片码</label>
-          <textarea v-model="peerInput" class="nc-textarea" placeholder="粘贴链接（#/invite?c=…）或名片码"></textarea>
+          <label class="nc-label">{{ t('friend.add.cardLabel') }}</label>
+          <textarea v-model="peerInput" class="nc-textarea" :placeholder="t('friend.add.pastePlaceholder')"></textarea>
         </div>
         <div class="nc-field">
-          <label class="nc-label">我是谁（可选，对方会看到）</label>
-          <input v-model="greeting" class="nc-input" placeholder="例如：我是小张" maxlength="60" />
+          <label class="nc-label">{{ t('friend.add.whoLabel') }}</label>
+          <input v-model="greeting" class="nc-input" :placeholder="t('invite.greeting.placeholder')" maxlength="60" />
         </div>
         <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="busy" @click="send">
-          {{ busy ? '正在发送…' : '发送请求' }}
+          {{ busy ? t('friend.wait.busy') : t('friend.add.sendRequest') }}
         </button>
         <p v-if="result" class="nc-hint nc-u-success">{{ result }}</p>
-        <p class="nc-hint nc-add__safe">恢复码任何时候都不要告诉别人。</p>
+        <p class="nc-hint nc-add__safe">{{ t('friend.safety') }}</p>
       </div>
 
-      <h2 class="nc-add__section-title nc-u-mt-5">用 NC号加人</h2>
+      <h2 class="nc-add__section-title nc-u-mt-5">{{ t('friend.byNC.title') }}</h2>
       <div class="nc-card">
-        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">知道对方的 NC号，也可以直接发请求；通不通过还是他说了算。</p>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">{{ t('friend.byNC.hint') }}</p>
         <div class="nc-field">
-          <label class="nc-label">对方的 NC号</label>
-          <input v-model="ncInput" class="nc-input" placeholder="例如：XIAOWANG7K3M" maxlength="32"
+          <label class="nc-label">{{ t('friend.byNC.label') }}</label>
+          <input v-model="ncInput" class="nc-input" :placeholder="t('friend.byNC.placeholder')" maxlength="32"
             @keyup.enter="sendByNC" />
         </div>
         <div class="nc-field">
-          <label class="nc-label">我是谁（可选，对方会看到）</label>
-          <input v-model="ncGreeting" class="nc-input" placeholder="例如：我是小张" maxlength="60" />
+          <label class="nc-label">{{ t('friend.add.whoLabel') }}</label>
+          <input v-model="ncGreeting" class="nc-input" :placeholder="t('invite.greeting.placeholder')" maxlength="60" />
         </div>
         <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="ncBusy" @click="sendByNC">
-          {{ ncBusy ? '正在查找…' : '发送好友请求' }}
+          {{ ncBusy ? '正在查找…' : t('friend.sendFriendRequest') }}
         </button>
         <p v-if="ncResult" class="nc-hint nc-u-success">{{ ncResult }}</p>
-        <p class="nc-hint nc-add__safe">找不到这个号，或网络没连上，都会提示你。</p>
+        <p class="nc-hint nc-add__safe">{{ t('friend.nc.tip') }}</p>
       </div>
     </div>
 

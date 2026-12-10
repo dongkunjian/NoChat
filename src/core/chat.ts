@@ -5,25 +5,55 @@ import { getIdentity, getContact, putContact, listContacts, getGroup, putGroup, 
 import { encryptFor, decryptFrom, encryptSym, decryptSym, makeGroupKey, sign, verify } from './crypto'
 import { buildSignedEvent, bodyToJson, jsonToBody, profileCanonical, type MessageBody } from './events'
 import { EVENT_KIND, type Message, type WireEvent, type Member, type Group } from './types'
-import { relay } from './relay'
+import { relay, ackToMessageStatus, type AckResult } from './relay'
 import { publishSelfSync, receiveSelfSync, syncGroupPut, syncGroupDel } from './sync'
 
-// 发送失败自动重试：1s/2s/4s 退避，最多 3 次；期间状态 retrying。
+// 发送失败自动重试：1s/2s/4s 退避，最多 3 次；期间状态 retrying / sending。
 // 关键：不阻塞发送方 UI——消息先落本地（status=sending），立即返回；
-// 后台重试成功后把状态改成 sent。中继短暂抖动时能自愈，用户不卡住。
+// 后台等中继 OK 回执：delivered→sent、failed→重发/失败、unconfirmed→保持 sending，
+// 绝不把「写进 socket」当成「已发送」（03 §2.6.1 C-10）。
 const RETRY_DELAYS = [1000, 2000, 4000]
+/** OK 回执等待窗口与首轮重试间隔对齐：宁可多问一次，也不谎报成功。 */
+const ACK_WAIT_MS = RETRY_DELAYS[0]
+
+async function publishForAck(ev: WireEvent): Promise<AckResult> {
+  const ack = await relay.publishWithAck(ev, ACK_WAIT_MS)
+  // 兼容只实现 publish 的适配层/测试桩（无 sockets → publishWithAck 立即 no relay online）：
+  // 若传统 publish 确实收下事件，也只按「未确认」处理，绝不写 sent。
+  if (ack.status === 'failed' && ack.message === 'no relay online' && relay.publish(ev)) {
+    return { id: ev.id, status: 'unconfirmed', message: 'published without OK' }
+  }
+  return ack
+}
+
 async function publishWithRetry(ev: WireEvent, msg: Message): Promise<void> {
-  if (relay.publish(ev)) { msg.status = 'sent'; await putMessage(msg); return }
-  msg.status = 'retrying'; await putMessage(msg)
+  let ack = await publishForAck(ev)
+  if (ack.status === 'delivered') {
+    msg.status = ackToMessageStatus(ack) // sent：中继明确回了 OK true
+    await putMessage(msg)
+    return
+  }
+  // 未确认保持 sending（UI 显示「发送中…」）；明确拒收进入 retrying。
+  msg.status = ack.status === 'unconfirmed' ? ackToMessageStatus(ack) : 'retrying'
+  await putMessage(msg)
   // 后台重试，不 await 完整个序列
   void (async () => {
     for (const delay of RETRY_DELAYS) {
       await new Promise(r => setTimeout(r, delay))
-      if (relay.publish(ev)) {
-        msg.status = 'sent'; await putMessage(msg); return
+      ack = await publishForAck(ev)
+      if (ack.status === 'delivered') {
+        msg.status = ackToMessageStatus(ack)
+        await putMessage(msg)
+        return
       }
+      msg.status = ack.status === 'unconfirmed' ? ackToMessageStatus(ack) : 'retrying'
+      await putMessage(msg)
     }
-    msg.status = 'failed'; await putMessage(msg)
+    // 三轮都没有 OK：只有明确被拒才标 failed；未确认保守留 sending，绝不谎报。
+    if (msg.status === 'retrying') {
+      msg.status = 'failed'
+      await putMessage(msg)
+    }
   })()
 }
 
@@ -69,7 +99,7 @@ function selfSyncPacket(opts: {
   }
 }
 
-// ---------- 文件传输助手：发给自己（跨设备） ----------
+// ---------- 自我副本：发给自己（跨设备） ----------
 export const SELF_CONV = 'self'
 // 统一走 SELF_SYNC 的 op:'note'（方案 §3.1.4）：与消息副本同一条处理路径，老版本仍发 SELF_NOTE。
 export async function sendSelfNote(body: Omit<MessageBody, 'v' | 'clientId'>): Promise<Message> {
@@ -191,7 +221,7 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   const id = await getIdentity()
   if (!id) return null
 
-  // 多端同步（方案 §3.1.3）：消息副本 / 文件传输助手。
+  // 多端同步（方案 §3.1.3）：消息副本 / 自我副本。
   // 必须放在 `ev.pub === myPub → 丢弃` 之前——副本的签名者正是我自己。
   // 自己发的自己别吃：副本带 ['d', myDeviceId]，receiveSelfSync 内部按 deviceId 跳过。
   if (ev.kind === EVENT_KIND.SELF_SYNC) {
@@ -200,7 +230,7 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
     return receiveSelfSync(ev)
   }
 
-  // 文件传输助手（旧版 SELF_NOTE 1013）：委托给统一的副本处理路径，保持向后兼容。
+  // 自我副本（旧版 SELF_NOTE 1013）：委托给统一的副本处理路径，保持向后兼容。
   if (ev.kind === EVENT_KIND.SELF_NOTE) {
     const toTag = ev.tags.find(t => t[0] === 'p')?.[1]
     if (ev.pub !== id.edPubHex || toTag !== id.edPubHex) return null // 别人伪造的「我的笔记」丢弃
@@ -253,7 +283,7 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   return msg
 }
 
-// 旧版文件传输助手（SELF_NOTE 1013）：老版本发的笔记仍要能收。
+// 旧版自我副本（SELF_NOTE 1013）：老版本发的笔记仍要能收。
 // 去重口径与新路径一致（L1 id / L2 clientId / L3 markSeen），不覆盖老数据。
 async function receiveLegacySelfNote(ev: WireEvent, myPub: string, xSeedHex: string): Promise<Message | null> {
   let contentText: string

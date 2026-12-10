@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
-import { inviteUrl, currentOrigin, installUrl, DEFAULT_ORIGIN } from '../core/config'
+import { inviteUrl, currentOrigin, installUrl, DEFAULT_ORIGIN, scannableBase } from '../core/config'
 import { createClaim } from '../core/handoff'
 import { checkUpdate, VERSION } from '../core/update'
 
 // 抗封核心：链接跟随当前站点，而不是写死某个中心。
-// 主路径已从「配对链接（明文恢复码进 URL）」改为「添加设备二维码（一次性 session，不含身份）」，
+// 主路径已从「配对链接（明文身份码进 URL）」改为「添加设备二维码（一次性 session，不含身份）」，
 // 但「跟随当前镜像」的铁律不变：add-device 码也要指向正在用的那个地址。
 describe('抗封分发 · 链接跟随当前镜像', () => {
   it('inviteUrl 指向传入的镜像 base，而不是硬编码 GitHub', () => {
@@ -37,6 +37,23 @@ describe('抗封分发 · 链接跟随当前镜像', () => {
     expect(installUrl()).toBe('https://alice.github.io/NoChat/')
     // 铁证：任何链接都不含主站域名
     expect(inviteUrl('CARD') + claim.url + installUrl()).not.toContain('dongkunjian')
+    vi.unstubAllGlobals()
+  })
+
+  it('本地/局域网/IP 地址：二维码基址回退到公网可信入口（手机才扫得开）', async () => {
+    for (const href of [
+      'https://127.0.0.1:5173/#/welcome',
+      'https://localhost:5173/#/welcome',
+      'https://192.168.2.2:5173/#/welcome',
+      'https://10.0.0.7:5173/#/welcome',
+      'https://172.16.3.4:5173/#/welcome'
+    ]) {
+      vi.stubGlobal('window', { location: { href } })
+      expect(scannableBase(), href).toBe(DEFAULT_ORIGIN)
+      expect(installUrl(), href).toBe(DEFAULT_ORIGIN)
+      const claim = await createClaim()
+      expect(claim.url.startsWith(DEFAULT_ORIGIN.replace(/\/$/, '') + '/#/add-device?s='), href).toBe(true)
+    }
     vi.unstubAllGlobals()
   })
 

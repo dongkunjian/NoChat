@@ -40,7 +40,7 @@ describe('新设备发起 + 老设备批准 的身份交接协议', () => {
     // 关键安全：二维码里绝不能出现 12 词、身份公钥、私钥
     expect(claim.url).not.toContain(oldPhrase.split(' ')[0])
     expect(claim.url).not.toContain(oldId.edPubHex)
-    expect(claim.url).not.toContain('p=') // 不是老的 /pair?p= 明文恢复码链接
+    expect(claim.url).not.toContain('p=') // 不是老的 /pair?p= 明文身份码链接
 
     // 2) 新设备开始等待（注册监听）
     let gotPhrase = ''
@@ -60,7 +60,7 @@ describe('新设备发起 + 老设备批准 的身份交接协议', () => {
     const ev = net.published[0]
     expect(ev.kind).toBe(1016)
     expect(ev.tags.some(t => t[0] === 'claim' && t[1] === claim.sessionId)).toBe(true)
-    // 中继看不到明文恢复码
+    // 中继看不到明文身份码
     expect(ev.content).not.toContain(oldPhrase.split(' ')[0])
     // 事件签名有效
     expect(await verifyEvent(ev)).toBe(true)
@@ -72,7 +72,7 @@ describe('新设备发起 + 老设备批准 的身份交接协议', () => {
 
     expect(gotPhrase).toBe(oldPhrase)
     expect(gotPub).toBe(oldId.edPubHex)
-    // 新设备凭恢复码还原出完全相同的身份
+    // 新设备凭身份码还原出完全相同的身份
     const newId = await deriveIdentity(phraseToBytes(gotPhrase))
     expect(newId.edPubHex).toBe(oldId.edPubHex)
     expect(newId.xSeedHex).toBe(oldId.xSeedHex)

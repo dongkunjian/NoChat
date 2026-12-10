@@ -168,7 +168,7 @@ describe('多端同步 T1-T14', () => {
     expect(list.filter(m => m.clientId === got!.clientId)).toHaveLength(1)
   })
 
-  it('T6 文件传输助手：发送端发出的就是 op:note 副本，别端收到进 self 会话', async () => {
+  it('T6 自我副本：发送端发出的就是 op:note 副本，别端收到进 self 会话', async () => {
     await me()
     await db.saveDeviceId('dev-phone')
     sync.resetDeviceIdCache()

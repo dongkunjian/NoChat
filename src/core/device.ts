@@ -14,7 +14,9 @@ import { buildSignedEvent } from './events'
 import { EVENT_KIND } from './types'
 import type { WireEvent, DeviceInfo } from './types'
 import { relay } from './relay'
-import { syncDevice, syncOnPeerOnline } from './sync'
+import { syncDevice, syncOnPeerOnline, myDeviceId } from './sync'
+import { DIST_EVENT_KIND, KEEPALIVE_FOREGROUND_MS, KEEPALIVE_BACKGROUND_MS } from './distributed-constants'
+import { buildKeepaliveEvent, buildHaveDigest, KEEPALIVE_EVENT_MAX_BYTES } from './keepalive'
 
 /** 判定本机设备形态（只用于给清单起个默认名，不参与任何权限）。 */
 export function deviceType(): DeviceInfo['type'] {
@@ -197,3 +199,55 @@ async function removedAt(): Promise<number> {
 
 /** 本机是否已被移出（软下线：UI 只显示顶部提示条，不全屏锁）。 */
 export async function amIRemoved(): Promise<boolean> { return isRemoved() }
+
+// ============================================================
+// 保活心跳（05 规格 §3.2）：KEEPALIVE=1033，前台 5 min / 后台 30 min。
+// 设备事件与心跳都只发事件，不删除任何数据。
+// ============================================================
+
+type KeepaliveTimer = ReturnType<typeof setInterval>
+let keepaliveTimer: KeepaliveTimer | null = null
+let keepaliveBackground = false
+
+/** 构造一条 1033 心跳（不发送，供调用方/测试断言）。 */
+export async function buildDeviceKeepalive(uptimeSec = 0) {
+  const id = await getIdentity()
+  if (!id) return null
+  const deviceId = await myDeviceId()
+  const have = await buildHaveDigest([])
+  return buildKeepaliveEvent(id, deviceId, uptimeSec, have)
+}
+
+/** 发布一次 1033 心跳；无连接或超 2 KiB 时静默跳过（不删数据）。 */
+export async function publishKeepalive(uptimeSec = 0): Promise<boolean> {
+  const ev = await buildDeviceKeepalive(uptimeSec)
+  if (!ev) return false
+  if (new TextEncoder().encode(JSON.stringify(ev)).byteLength > KEEPALIVE_EVENT_MAX_BYTES) return false
+  return relay.publish(ev)
+}
+
+/** 启动设备心跳：前台 5 min / 后台 30 min；后台标志由页面可见性切换驱动。 */
+export function startDeviceKeepalive(background = false): void {
+  stopDeviceKeepalive()
+  keepaliveBackground = background
+  keepaliveTimer = setInterval(() => { void publishKeepalive() },
+    background ? KEEPALIVE_BACKGROUND_MS : KEEPALIVE_FOREGROUND_MS)
+}
+
+/** 切换前后台频率（网络切换/页面显隐立即补发一次）。 */
+export function setKeepaliveVisibility(hidden: boolean): void {
+  if (hidden === keepaliveBackground) return
+  keepaliveBackground = hidden
+  if (keepaliveTimer) clearInterval(keepaliveTimer)
+  keepaliveTimer = setInterval(() => { void publishKeepalive() },
+    hidden ? KEEPALIVE_BACKGROUND_MS : KEEPALIVE_FOREGROUND_MS)
+  void publishKeepalive()
+}
+
+/** 停止心跳（只停定时器，不清任何数据）。 */
+export function stopDeviceKeepalive(): void {
+  if (keepaliveTimer) { clearInterval(keepaliveTimer); keepaliveTimer = null }
+}
+
+/** 本模块使用的心跳 kind，供 app.ts 分发/测试断言。 */
+export function keepaliveKind(): number { return DIST_EVENT_KIND.KEEPALIVE }

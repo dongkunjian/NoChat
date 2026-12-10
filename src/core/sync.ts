@@ -24,6 +24,7 @@ import type {
   WireEvent, Contact, Group, DeviceInfo, Message, MessageType,
   SyncOp, SyncSnapshot, SyncSettingKey, SelfSyncPacket, SelfSyncMsg, SelfSyncNote
 } from './types'
+import { DIST_EVENT_KIND, POST_PLAINTEXT_MAX_BYTES, SHARD_MAX_BYTES, tag } from './distributed-constants'
 import { relay } from './relay'
 import { getThemePref, setThemePref } from './theme'
 
@@ -40,11 +41,41 @@ export async function myDeviceId(): Promise<string> {
 /** 测试/恢复流程里换了 deviceId 时调用，清掉缓存。 */
 export function resetDeviceIdCache() { cachedDeviceId = '' }
 
-/** 会话里我们自己的 conv（文件传输助手）。与 chat.SELF_CONV 同值，避免循环依赖不 import。 */
+/** 会话里我们自己的 conv（自我副本）。与 chat.SELF_CONV 同值，避免循环依赖不 import。 */
 const SELF_CONV = 'self'
 
 // 发送失败重试节奏：与 chat.ts 的 RETRY_DELAYS 一致（1s/2s/4s）
 const RETRY_DELAYS = [1000, 2000, 4000]
+
+// ============================================================
+// 0、归属标记与分片尺寸（05 规格 §2.1.2 / §5.1）
+// ============================================================
+
+/** §4.5 合并引擎复用：按 contentHash 去重，同一内容只留一份（只增不改不删）。 */
+export async function mergeOwnership<T extends { contentHash: string }>(
+  incoming: T[], existing: Array<{ contentHash: string }>
+): Promise<T[]> {
+  const seen = new Set(existing.map(x => x.contentHash))
+  const added: T[] = []
+  for (const item of incoming) {
+    if (!item?.contentHash || seen.has(item.contentHash)) continue
+    seen.add(item.contentHash)
+    added.push(item)
+  }
+  return added
+}
+
+/** 分片尺寸硬校验：禁止 64KB/1MiB 旧上限（改为 32KiB/160KiB）。 */
+export function assertShardLimits(plainBytes: number, shardBytes: number): void {
+  if (shardBytes > SHARD_MAX_BYTES) throw new Error(`分片 ${shardBytes}B 超过 ${SHARD_MAX_BYTES}B（32 KiB）`)
+  if (plainBytes > POST_PLAINTEXT_MAX_BYTES) throw new Error(`单帖 ${plainBytes}B 超过 ${POST_PLAINTEXT_MAX_BYTES}B（160 KiB）`)
+}
+
+/** 1031/1032/1033 事件识别（同步分发用，kind 常量来自 distributed-constants 的局部表）。 */
+export function isDistributedEvent(ev: WireEvent): boolean {
+  return ev.kind === DIST_EVENT_KIND.RECOVER_REQ || ev.kind === DIST_EVENT_KIND.RECOVER_RES ||
+    ev.kind === DIST_EVENT_KIND.KEEPALIVE
+}
 
 // ============================================================
 // 一、消息副本（op:'msg' | 'note'）

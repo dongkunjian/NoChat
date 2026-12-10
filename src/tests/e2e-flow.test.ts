@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { randomSeed } from '../core/mnemonic'
 import { deriveIdentity, decryptFrom, verify } from '../core/crypto'
 import { profileCanonical, buildSignedEvent, verifyEvent, dmTags, jsonToBody, bodyToJson } from '../core/events'
+import { EVENT_KIND } from '../core/types'
 import { sign } from '../core/crypto'
 
 // 完整模拟两个陌生人从零建立信任到加密通信的全过程（不经任何中心）
@@ -31,7 +32,7 @@ describe('full E2E flow between two strangers', () => {
     const body = { v: '1', type: 'text' as const, text: '在吗？这是绝密内容', clientId: 'c1' }
     const { encryptFor } = await import('../core/crypto')
     const cipher = await encryptFor(cardB.xpub, bodyToJson(body as any))
-    const ev = await buildSignedEvent(A.edSeedHex, A.edPubHex, 1001, dmTags(B.edPubHex), cipher)
+    const ev = await buildSignedEvent(A.edSeedHex, A.edPubHex, EVENT_KIND.DM, dmTags(B.edPubHex), cipher)
 
     // 中继只看到密文：不含明文，且事件签名可验证（中继无法伪造）
     expect(ev.content).not.toContain('绝密')

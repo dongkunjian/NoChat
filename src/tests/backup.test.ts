@@ -5,10 +5,10 @@ import { randomSeed } from '../core/mnemonic'
 import { deriveIdentity, encryptFor, decryptFrom } from '../core/crypto'
 import * as db from '../core/db'
 
-// 备份的核心机制：用自己的加密公钥加密通讯录，换设备凭恢复码派生同一把密钥解密。
-// 这里验证「自加密-自解密」闭环与「恢复码还原同身份」闭环，不涉及中继网络。
+// 备份的核心机制：用自己的加密公钥加密通讯录，换设备凭身份码派生同一把密钥解密。
+// 这里验证「自加密-自解密」闭环与「身份码还原同身份」闭环，不涉及中继网络。
 describe('通讯录自备份加密闭环', () => {
-  it('用自己公钥加密的通讯录，凭恢复码还原的密钥能解开', async () => {
+  it('用自己公钥加密的通讯录，凭身份码还原的密钥能解开', async () => {
     const seed = randomSeed()
     const keys = await deriveIdentity(seed)
 
@@ -21,7 +21,7 @@ describe('通讯录自备份加密闭环', () => {
     }
     const cipher = await encryptFor(keys.xPubHex, JSON.stringify(payload))
 
-    // 设备 B：仅凭恢复码(seed)派生同一身份，解密
+    // 设备 B：仅凭身份码(seed)派生同一身份，解密
     const restored = await deriveIdentity(seed)
     expect(restored.edPubHex).toBe(keys.edPubHex)
     expect(restored.xPubHex).toBe(keys.xPubHex)

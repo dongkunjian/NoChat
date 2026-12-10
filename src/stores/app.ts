@@ -24,6 +24,9 @@ import * as handoff from '../core/handoff'
 import type { HandoffClaim, HandoffMeta } from '../core/handoff'
 import { saveAndPublishProfile } from '../core/identity'
 import { publishBackup, restoreBackupFromRelay } from '../core/backup'
+import { RELAY_PRESETS, defaultRelays, hasDomesticRelay, nextRelay, relayPoolGap, mirrorPoolGap } from '../core/config'
+import { phraseToBytes, bytesToPhrase } from '../core/mnemonic'
+import { deriveIdentity, fromHex } from '../core/crypto'
 
 export const useAppStore = defineStore('app', () => {
   const ready = ref(false)
@@ -50,11 +53,17 @@ export const useAppStore = defineStore('app', () => {
   const myNC = ref('')
   /** 退出登录的原因：自己点的 / 被移出的（UI 文案不同） */
   const logoutReason = ref<'self' | 'removed'>('self')
+  /** 界面已锁（A-3：锁界面 ≠ 删数据）。锁着的时候数据一条不动，身份还在本机。 */
+  const locked = ref(false)
+  /** 本机数据已被用户手动清空（唯一删数据入口跑过一次）。 */
+  const cleared = ref(false)
 
   const identityError = ref('')
 
   async function init() {
     identityError.value = ''
+    // 冷启动先恢复锁状态：刷新页面不能把锁"刷没"（A-3 只锁界面，但锁必须真的锁住）
+    try { locked.value = sessionStorage.getItem('nochat_locked') === '1' } catch { /* 无 sessionStorage 环境忽略 */ }
     try { await db.runMigrations() } catch { /* 迁移失败不拦截启动，UI 有字段兜底 */ }
     try { await db.purgeLegacyControlKeys() } catch { /* 旧控制密钥清理失败不影响使用 */ }
     let id
@@ -62,7 +71,7 @@ export const useAppStore = defineStore('app', () => {
       id = await db.getIdentity()
     } catch (e) {
       // 种子完整性校验失败：身份被篡改，绝不能用假身份继续。给出中文指引，让用户恢复。
-      identityError.value = '本机的身份信息好像不对劲，可能被改动过。请用恢复码找回，或在另一台设备上把这台设备添加进来。'
+      identityError.value = '本机的身份信息好像不对劲，可能被改动过。请用身份码找回，或在另一台设备上把这台设备添加进来。'
       ready.value = true
       return
     }
@@ -87,6 +96,21 @@ export const useAppStore = defineStore('app', () => {
   function configureRelay() {
     db.listRelays().then(rs => relay.configure(myPub.value, rs, contactList.value.map(c => c.pubkey)))
   }
+
+  // 国内可达（02 篇 §8.4 / 05 篇 §7.9）：「设置 → 转话站」页要展示的默认池与体检结果。
+  // 视图不许 import core，所以这几项由 store 出。
+  /** 默认转话站池（境内优先，已启用项 ≥3）。 */
+  function relayPool() { return defaultRelays() }
+  /** 默认池里是否已有可用的境内/近场路由；分布式可达，与 ICP 无关。 */
+  function domesticRelayReady() { return hasDomesticRelay() }
+  /** 当前节点挂了换下一个（不重复、不返回自己）。 */
+  function failoverRelay(currentUrl: string, tried: string[] = []) { return nextRelay(currentUrl, tried) }
+  /** 全部预置条目（含未上线的境内占位，UI 灰显用）。 */
+  function relayPresets() { return RELAY_PRESETS }
+  /** 发版体检：默认池还差什么（空数组 = 达标）。分布式口径只查路由冗余，不设 ICP 门槛。 */
+  function relayGaps() { return relayPoolGap() }
+  /** 镜像侧体检：≥3 入口、≥2 境内可达。 */
+  function mirrorGaps() { return mirrorPoolGap() }
 
   async function refresh() {
     contactList.value = await db.listContacts()
@@ -269,10 +293,89 @@ export const useAppStore = defineStore('app', () => {
     return saveAndPublishProfile(p)
   }
 
-  // 退出登录：清空本机所有数据（身份、通讯录、消息），回到首次启动欢迎页
-  async function logout(reason: 'self' | 'removed' = 'self') {
+  // ---------------------------------------------------------------------------
+  // 锁屏 / 退出 / 清数据 —— A-3 硬红线（02 篇 §3.2 第 11 条 / 04 篇 §7.2）
+  //
+  //   退出、锁屏、切号、重置：**只锁界面**。身份、通讯录、聊天记录一条都不删，
+  //   只把明文从内存里赶出去（S-7.2-1：锁屏时 DOM/内存里不许留明文）。
+  //   唯一会删数据的入口是 clearData()，只由 /settings/clear-data 调用。
+  // ---------------------------------------------------------------------------
+
+  /** 锁界面：停同步、清内存明文，落一个会话级标记给路由守卫。绝不碰 IndexedDB。 */
+  function lockUI(reason: 'self' | 'removed' = 'self') {
     try { relay.disconnect() } catch { /* 未连接时忽略 */ }
     logoutReason.value = reason
+    locked.value = true
+    // 内存里的明文全部丢掉（锁屏期间 DOM 里不许出现任何会话内容）
+    messages.value = []
+    contactList.value = []
+    groupList.value = []
+    requests.value = []
+    deviceList.value = []
+    activeConv.value = ''
+    unread.value = {}
+    syncReady.value = false
+    try {
+      sessionStorage.setItem('nochat_locked', '1')
+      // 锁上以后必须重新验证，不能沿用本次会话的刷脸豁免
+      sessionStorage.removeItem('nochat_face_bypass')
+    } catch { /* 无 sessionStorage 环境忽略 */ }
+  }
+
+  /** 退出登录：A-3 —— 只锁界面，保留记录与身份。 */
+  async function logout(reason: 'self' | 'removed' = 'self') {
+    lockUI(reason)
+  }
+
+  /** 锁屏（PC 离开工位自动锁 / 手动锁）。与 logout 同义，命名更贴语义。 */
+  function lockNow(reason: 'self' | 'removed' = 'self') {
+    lockUI(reason)
+  }
+
+  /** 解锁成功：撤掉锁标记，把数据重新读回内存。 */
+  async function markUnlocked() {
+    locked.value = false
+    try { sessionStorage.removeItem('nochat_locked') } catch { /* 忽略 */ }
+    try {
+      await refresh()
+      if (myPub.value) configureRelay()
+    } catch { /* 读回失败不阻断解锁，页面自己会重试 */ }
+  }
+
+  /**
+   * 用身份码解锁（04 篇 S-7.5-1）：只比对派生出的公钥，**绝不比对种子明文**。
+   * 返回 true = 是本号的码，已解锁。
+   */
+  async function unlockByPhrase(input: string): Promise<boolean> {
+    const want = myPub.value
+    if (!want) return false
+    let seed: Uint8Array
+    try { seed = phraseToBytes(input) } catch { return false }
+    try {
+      const keys = await deriveIdentity(seed)
+      if (keys.edPubHex !== want) return false
+    } catch {
+      return false
+    } finally {
+      seed.fill(0) // S-7.5-2：比对完立刻抹掉临时种子
+    }
+    await markUnlocked()
+    return true
+  }
+
+  /** 取本机 12 词身份码（只在已验证的页面临时显示，离开即丢）。 */
+  async function revealPhrase(): Promise<string> {
+    const id = await db.getIdentity()
+    if (!id) throw new Error('本机还没有身份')
+    return bytesToPhrase(fromHex(id.seedHex))
+  }
+
+  /**
+   * 唯一会删数据的动作（A-3）：清本机全部数据并回到首次启动状态。
+   * 调用方（ClearDataView）必须先让用户抄下 12 词身份码 + 二次确认。
+   */
+  async function clearData() {
+    try { relay.disconnect() } catch { /* 未连接时忽略 */ }
     await db.clearAll()
     sync._resetSyncQueue()
     sync.resetDeviceIdCache()
@@ -292,8 +395,11 @@ export const useAppStore = defineStore('app', () => {
     faceEnabled.value = false
     faceAvailable.value = false
     myNC.value = ''
-    // 会话级标记也要清：否则退出后重新建号会跳过刷脸门 / 显示上一个号的恢复码
+    locked.value = false
+    cleared.value = true
+    // 会话级标记也要清：否则清完重新建号会跳过刷脸门 / 显示上一个号的身份码
     try {
+      sessionStorage.removeItem('nochat_locked')
       sessionStorage.removeItem('nochat_face_bypass')
       sessionStorage.removeItem('nochat_pending_phrase')
       sessionStorage.removeItem('nochat_pair_notice')
@@ -348,6 +454,8 @@ export const useAppStore = defineStore('app', () => {
   return {
     ready, myPub, recoveryConfirmed, messages, contactList, groupList, activeConv, unread, requests,
     deviceList, deviceMe, deviceRemoved, syncReady, lastSyncAt, logoutReason,
+    // A-3：locked = 只锁了界面；cleared = 用户真的清过数据（两者语义不同，UI 别混用）
+    locked, cleared,
     // 兼容期别名：devices 与 deviceList 指向同一个 ref，旧 .vue 不会崩
     devices: deviceList,
     faceEnabled, faceAvailable, myNC, identityError,
@@ -359,9 +467,11 @@ export const useAppStore = defineStore('app', () => {
     setNCNumber, resolveNCNumber, addByNCNumber,
     directSendFile, onDirectFile, onDirectState, resetDirect, directAvailable,
     updateProfile, logout, createGroup, invite, kick, setRemark, removeFriend,
+    lockNow, markUnlocked, unlockByPhrase, revealPhrase, clearData,
     renameGroup, setGroupAnnouncement, leaveGroup, rotateGroupKey,
     requestNotifyPermission, restoreBackup,
     configureRelay,
+    relayPool, domesticRelayReady, failoverRelay, relayPresets, relayGaps, mirrorGaps,
     SELF_CONV: chat.SELF_CONV
   }
 })

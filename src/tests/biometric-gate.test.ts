@@ -41,7 +41,7 @@ describe('刷脸门禁：只用本机验证器，不弹手机摄像头', () => {
     localStorage.removeItem('biometric-credential')
   })
 
-  it('没有本机凭证时 unlockWithBiometric 返回 false（UI 会引导恢复码）', async () => {
+  it('没有本机凭证时 unlockWithBiometric 返回 false（UI 会引导身份码）', async () => {
     localStorage.removeItem('biometric-credential')
     const getMock = vi.fn(async () => ({}) as any)
     vi.stubGlobal('navigator', { credentials: { get: getMock } })
