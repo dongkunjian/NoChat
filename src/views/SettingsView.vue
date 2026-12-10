@@ -14,7 +14,7 @@
 //      不在设置页就地删。
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAppStore } from '../stores/app'
+import { useAppStore, type FontScalePref } from '../stores/app'
 import { getThemePref, setThemePref, watchSystemTheme } from '../core/theme'
 import { VERSION } from '../core/update'
 import { useI18n } from '../i18n/composables/useI18n'
@@ -102,6 +102,18 @@ function toggleTranslate(e: Event) {
 function chooseLang(l: Lang) { setTargetLang(l); showLangPicker.value = false }
 const targetLangLabel = computed(() => targetLang.value)
 
+// 字体大小：档位存 pinia + localStorage，比例写到 documentElement 的 --font-scale
+const fontScales: { value: FontScalePref; label: string }[] = [
+  { value: 'small', label: '小' },
+  { value: 'normal', label: '标准' },
+  { value: 'large', label: '大' }
+]
+const fontScaleLabel = computed(() => fontScales.find(o => o.value === store.fontScale)?.label || '标准')
+function chooseFontScale(v: FontScalePref) {
+  store.setFontScale(v)
+  flash('字体大小已调整')
+}
+
 // 开关显示的是「实际是不是深色」，所以跟随系统时也要跟着系统变
 function syncDarkState() {
   const pref = getThemePref()
@@ -155,6 +167,15 @@ onUnmounted(() => {
           <span class="nc-cell__label">{{ t('settings.language') }}</span>
           <span class="nc-cell__value">{{ localeLabel }}</span>
           <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+        <div class="nc-cell">
+          <span class="nc-cell__label">字体大小</span>
+          <span class="nc-cell__value">{{ fontScaleLabel }}</span>
+        </div>
+        <div class="nc-theme-picker">
+          <button v-for="o in fontScales" :key="o.value"
+            class="nc-theme-picker__btn" :class="{ 'nc-theme-picker__btn--on': store.fontScale === o.value }"
+            @click="chooseFontScale(o.value)">{{ o.label }}</button>
         </div>
       </div>
 

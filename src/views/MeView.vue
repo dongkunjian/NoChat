@@ -2,11 +2,10 @@
 import { ref, computed, onMounted, onUnmounted, onActivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
-import { listRelays, putRelay, getProfile, getMsgBackupEnabled, setMsgBackupEnabled } from '../core/db'
+import { listRelays, putRelay, getProfile } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
 import { probeNetworkVersion } from '../core/version-beacon'
 import type { RelayConfig } from '../core/types'
-import { getInstallState, subscribeInstall, doInstall } from '../core/install'
 import { makeNCNumber } from '../core/nc-number'
 import { relay } from '../core/relay'
 import { getThemePref, setThemePref, type ThemePref } from '../core/theme'
@@ -14,7 +13,15 @@ import { useI18n } from '../i18n/composables/useI18n'
 
 const store = useAppStore()
 const router = useRouter()
-const { t, locale } = useI18n()
+const { t, locale, setLocale } = useI18n()
+// 语言设置（提到「我」一级，原地展开，不跳三级页）
+const langOpen = ref(false)
+const langOptions: { value: 'zh-CN' | 'en'; label: string }[] = [
+  { value: 'zh-CN', label: '简体中文' },
+  { value: 'en', label: 'English' }
+]
+const langLabel = computed(() => locale.value === 'en' ? 'English' : '简体中文')
+function chooseLang(v: 'zh-CN' | 'en') { setLocale(v); langOpen.value = false }
 const relays = ref<RelayConfig[]>([])
 const newRelay = ref('')
 const relaysOpen = ref(false)
@@ -29,9 +36,6 @@ const myName = ref('')
 const myBio = ref('')
 const myAvatar = ref('')
 const notifyState = ref('')
-const faceBusy = ref(false)
-const msgBackup = ref(false)
-const msgBackupBusy = ref(false)
 const themePref = ref<ThemePref>('system')
 const themeOptions: { value: ThemePref; label: string }[] = [
   { value: 'system', label: t('welcome.theme.system') },
@@ -80,34 +84,10 @@ async function doLogout() {
   finally { logoutBusy.value = false }
 }
 
-async function toggleFace(e: Event) {
-  const on = (e.target as HTMLInputElement).checked
-  faceBusy.value = true
-  try {
-    if (on) {
-      const ok = await store.enableFace()
-      flash(ok ? t('me.faceOn') : t('me.faceFail'))
-    } else {
-      store.disableFace()
-      flash(t('me.faceOff'))
-    }
-  } finally { faceBusy.value = false }
-}
-
-async function toggleMsgBackup(e: Event) {
-  const on = (e.target as HTMLInputElement).checked
-  msgBackupBusy.value = true
-  try {
-    await setMsgBackupEnabled(on)
-    msgBackup.value = on
-    flash(on ? t('me.backupOn') : t('me.backupOff'))
-  } finally { msgBackupBusy.value = false }
-}
-
 function refreshNotifyState() {
   if (typeof Notification === 'undefined') { notifyState.value = t('me.notify.unsupportedShort'); return }
   notifyState.value = Notification.permission === 'granted' ? t('me.notify.onDevice')
-    : Notification.permission === 'denied' ? t('me.notify.browserOff') : '开启后，打开应用时能收到新消息提醒'
+    : Notification.permission === 'denied' ? t('me.notify.browserOff') : '未开启'
 }
 
 async function enableNotify() {
@@ -133,20 +113,6 @@ async function enableNotify() {
     refreshNotifyState()
     flash(t('settings.notify.permissionError'))
   }
-}
-
-// ---- PWA 安装（事件由 App.vue 全局捕获，这里读取状态） ----
-const canInstall = ref(getInstallState().prompt !== null)
-const installed = ref(getInstallState().installed)
-const installBusy = ref(false)
-let unsubInstall: (() => void) | null = null
-
-async function installApp() {
-  installBusy.value = true
-  const outcome = await doInstall()
-  installBusy.value = false
-  if (outcome === 'accepted') flash(t('me.install.busy'))
-  else if (outcome === 'none') flash(t('me.install.unsupported'))
 }
 
 function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
@@ -207,19 +173,10 @@ onMounted(() => {
   loadRelays()
   refreshNotifyState()
   loadMyProfile()
-  getMsgBackupEnabled().then(v => { msgBackup.value = v })
   themePref.value = getThemePref()
-  const s = getInstallState()
-  installed.value = s.installed
-  canInstall.value = s.prompt !== null
-  unsubInstall = subscribeInstall(() => {
-    const cur = getInstallState()
-    installed.value = cur.installed
-    canInstall.value = cur.prompt !== null
-  })
   relayTimer = setInterval(() => { relayStatus.value = relay.getStatus(); relayCounts.value = relay.getStatusCounts() }, 2000)
 })
-onUnmounted(() => { unsubInstall?.(); if (relayTimer) clearInterval(relayTimer) })
+onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
 // 从编辑页返回时刷新资料（keep-alive 场景兜底）
 onActivated(() => { loadMyProfile() })
 </script>
@@ -237,7 +194,7 @@ onActivated(() => { loadMyProfile() })
         <div class="nc-profile-hero__meta">
           <div class="nc-profile-hero__name">{{ myName || t('me.title') }}</div>
           <!-- 画布 .pid：NC号：wo.nchat（没有号时才退回签名/提示） -->
-          <div class="nc-profile-hero__id">{{ displayNC ? `NC号：${displayNC}` : (myBio || '点这里，让大家更认识你') }}</div>
+          <div class="nc-profile-hero__id">{{ displayNC ? `NC号：${displayNC}` : (myBio || t('profile.edit.title')) }}</div>
         </div>
       </div>
 
@@ -265,39 +222,7 @@ onActivated(() => { loadMyProfile() })
         <p class="nc-hint nc-add__safe">{{ t('me.nc.suffixHint') }}</p>
       </div>
 
-      <!-- 安装到桌面 -->
-      <div class="nc-u-mt-4">
-        <div v-if="installed" class="nc-install nc-install--done">
-          <span class="nc-install__icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-          </span>
-          <div class="nc-install__body">
-            <div class="nc-install__title">{{ t('welcome.installed') }}</div>
-            <div class="nc-install__desc">{{ t('me.install.desc') }}</div>
-          </div>
-        </div>
-
-        <div v-else-if="canInstall" class="nc-install">
-          <span class="nc-install__icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M12 6v8m0 0 3-3m-3 3-3-3"/></svg>
-          </span>
-          <div class="nc-install__body">
-            <div class="nc-install__title">{{ t('me.install.title') }}</div>
-            <div class="nc-install__desc">{{ t('me.install.benefit') }}</div>
-          </div>
-          <button class="nc-install__btn" :disabled="installBusy" @click="installApp">{{ installBusy ? t('me.install.installing') : t('me.install.install') }}</button>
-        </div>
-
-        <div v-else class="nc-install nc-install--manual">
-          <span class="nc-install__icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/></svg>
-          </span>
-          <div class="nc-install__body">
-            <div class="nc-install__title">{{ t('me.install.manualTitle') }}</div>
-            <div class="nc-install__desc">{{ t('me.install.manualDesc') }}</div>
-          </div>
-        </div>
-      </div>
+      <!-- 安装卡片已移除：安装引导只在首次使用的欢迎页提供 -->
 
       <div class="nc-cellgrp">
         <div class="nc-cell" @click="enableNotify" role="button" tabindex="0">
@@ -320,19 +245,28 @@ onActivated(() => { loadMyProfile() })
             class="nc-theme-picker__btn" :class="{ 'nc-theme-picker__btn--on': themePref === o.value }"
             @click="chooseTheme(o.value)">{{ o.label }}</button>
         </div>
-        <div v-if="store.faceAvailable" class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">{{ t('me.face.title') }}</span>
-          <label class="nc-switch" @click.stop>
-            <input type="checkbox" :checked="store.faceEnabled" :disabled="faceBusy" @change="toggleFace" />
-            <span class="nc-switch__track"></span>
-          </label>
+        <!-- 语言：提到一级，原地切换，避免三级菜单 -->
+        <div class="nc-cell" @click="langOpen = !langOpen" role="button" tabindex="0">
+          <span class="nc-cell__label">{{ t('settings.language') }}</span>
+          <span class="nc-cell__value">{{ langLabel }}</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </div>
-        <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">{{ t('me.backup.title') }}</span>
-          <label class="nc-switch" @click.stop>
-            <input type="checkbox" :checked="msgBackup" :disabled="msgBackupBusy" @change="toggleMsgBackup" />
-            <span class="nc-switch__track"></span>
-          </label>
+        <div v-if="langOpen" class="nc-theme-picker">
+          <button v-for="o in langOptions" :key="o.value"
+            class="nc-theme-picker__btn" :class="{ 'nc-theme-picker__btn--on': locale === o.value }"
+            @click="chooseLang(o.value)">{{ o.label }}</button>
+        </div>
+        <div class="nc-cell" @click="router.push('/me/phrase')" role="button" tabindex="0">
+          <span class="nc-cell__label">{{ t('me.identityCode') }}</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+        <div class="nc-cell" @click="router.push('/me/qr')" role="button" tabindex="0">
+          <span class="nc-cell__label">{{ t('me.myQr') }}</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+        <div class="nc-cell" @click="router.push('/add-friend/scan')" role="button" tabindex="0">
+          <span class="nc-cell__label">扫一扫</span>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </div>
         <div class="nc-cell" @click="router.push('/add-device')" role="button" tabindex="0">
           <span class="nc-cell__label">{{ t('device.title') }}</span>
@@ -373,12 +307,12 @@ onActivated(() => { loadMyProfile() })
       <!-- 升级提示 -->
       <div v-if="updateInfo" class="nc-card nc-u-mt-4">
         <template v-if="updateInfo.hasUpdate">
-          <div class="nc-u-title-primary">有新{{ t('about.version') }} v{{ updateInfo.latest }}</div>
-          <p class="nc-hint">你现在用的是 v{{ updateInfo.current }}。要不要升级，由你说了算，{{ t('me.title') }}们不会替你动手。</p>
-          <a :href="updateInfo.url" target="_blank" rel="noopener">{{ t('me.update.whatsNew') }}</a>
+          <div class="nc-u-title-primary">{{ t('about.check.available', { version: updateInfo.latest }) }}</div>
+          <p class="nc-hint">当前版本 v{{ updateInfo.current }}。</p>
+          <a :href="updateInfo.url" target="_blank" rel="noopener">{{ t('about.download', { version: updateInfo.latest }) }}</a>
         </template>
         <template v-else>
-          <div class="nc-u-success nc-u-strong">{{ t('about.check.latest') }}本（v{{ updateInfo.current }}）</div>
+          <div class="nc-u-success nc-u-strong">{{ t('about.check.latest') }}（v{{ updateInfo.current }}）</div>
         </template>
       </div>
 
@@ -409,17 +343,17 @@ onActivated(() => { loadMyProfile() })
         <div class="nc-warning-box">
           {{ t('me.identityCode.hint') }}
         </div>
-        <p class="nc-hint">用它换{{ t('device.fallbackName') }}时，<strong>只带回身份和{{ t('home.tab.contacts') }}</strong>，<strong>不带回{{ t('search.chatFallback') }}记录</strong>。聊过的字句，只留在当时那台{{ t('device.fallbackName') }}上。</p>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-2" @click="recoveryInfoOpen = false">{{ t('me.gotIt') }}</button>
+        <p class="nc-hint">换设备时只恢复身份和通讯录，不恢复聊天记录。聊天记录仅保存在原设备。</p>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-2" @click="recoveryInfoOpen = false">{{ t('common.close') }}</button>
       </div>
     </div>
 
     <!-- 关于 -->
     <div v-if="aboutOpen" class="nc-overlay" @click.self="aboutOpen = false">
       <div class="nc-sheet nc-u-center">
-        <div class="nc-onboard__brand nc-u-title-primary">{{ t('me.about.tagline') }}</div>
+        <div class="nc-onboard__brand nc-u-title-primary">{{ t('settings.about') }}</div>
         <p class="nc-hint">{{ t('about.version') }} {{ VERSION }}</p>
-        <p class="nc-hint">只和自己认识的人自由{{ t('search.chatFallback') }}。<br/>没人能审你、管你、拿走你的关系。</p>
+        <p class="nc-hint">{{ t('about.e2ee') }} · {{ t('about.e2ee.desc') }}</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-2" @click="aboutOpen = false">{{ t('common.close') }}</button>
       </div>
     </div>
@@ -429,13 +363,12 @@ onActivated(() => { loadMyProfile() })
       <div class="nc-sheet nc-u-center">
         <div class="nc-sheet__title">{{ t('me.logout.confirmTitle') }}</div>
         <div class="nc-warning-box nc-u-mb-4">
-          退出只锁界面，不删{{ t('device.thisDevice') }}数据；身份、{{ t('home.tab.contacts') }}和{{ t('search.chatFallback') }}记录都保留在{{ t('grant.thisDevice') }}上。
-          再次进入需刷脸，或输入当初抄{{ t('common.ok') }} 12 词{{ t('security.identityCode.label') }}验证。
+          退出仅锁定本机界面，不删除数据。身份、通讯录和聊天记录均保留在本机；再次进入需验证身份。
         </div>
         <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="logoutBusy" @click="doLogout">
           {{ logoutBusy ? t('lock.logout.busy') : t('lock.logout.confirm') }}
         </button>
-        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" :disabled="logoutBusy" @click="logoutOpen = false">{{ t('me.logout.stay') }}</button>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" :disabled="logoutBusy" @click="logoutOpen = false">{{ t('common.cancel') }}</button>
       </div>
     </div>
 

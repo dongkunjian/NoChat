@@ -62,14 +62,6 @@ onMounted(() => {
           <span class="nc-cell__label">{{ t('me.nc.label') }}</span>
           <span class="nc-cell__value">{{ displayNC }}</span>
         </div>
-        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/me/phrase')">
-          <span class="nc-cell__label">{{ t('me.identityCode') }}</span>
-          <span class="nc-cell__chev">›</span>
-        </div>
-        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/me/qr')">
-          <span class="nc-cell__label">{{ t('me.myQr') }}</span>
-          <span class="nc-cell__chev">›</span>
-        </div>
       </div>
     </div>
 

@@ -47,13 +47,13 @@ describe('群钥匙版本号单调递增', () => {
   })
 })
 
-describe('聊天记录自备份开关（默认关）', () => {
-  it('默认关闭，显式打开后为 true，可再关掉', async () => {
+describe('聊天记录自备份开关（默认恒开，不可关闭）', () => {
+  it('默认开启且不可关闭：clearAll 后为 true，set(false) 仍为 true', async () => {
     await db.clearAll()
-    expect(await db.getMsgBackupEnabled()).toBe(false) // 默认关，守默认隐私
+    expect(await db.getMsgBackupEnabled()).toBe(true) // 默认都要备份，无关闭选项
     await db.setMsgBackupEnabled(true)
     expect(await db.getMsgBackupEnabled()).toBe(true)
     await db.setMsgBackupEnabled(false)
-    expect(await db.getMsgBackupEnabled()).toBe(false)
+    expect(await db.getMsgBackupEnabled()).toBe(true) // 兼容调用方，但关不掉
   })
 })

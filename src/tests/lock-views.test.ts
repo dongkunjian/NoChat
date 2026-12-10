@@ -64,20 +64,20 @@ describe('锁屏页 · 说人话，不吓人，不撒谎', () => {
   it('明说记录还在、锁屏不是加密（S-7.2-2）', async () => {
     const w = await mountRoute(LockView, '/lock', 'lock')
     const text = w.text()
-    expect(text).toContain('记录还在本机')
-    expect(text).toContain('没有被加密')
+    expect(text).toContain('记录保留在本机')
+    expect(text).toContain('数据未加密')
     // 绝不能出现"已加密"这种误导
     expect(text).not.toContain('已加密')
     expect(text).not.toContain('聊天记录已删除')
   })
 
-  it('三条唤醒路都摆出来了（S-7.2-3）', async () => {
+  it('身份码与扫码唤醒路都摆出来了（S-7.2-3）', async () => {
     const w = await mountRoute(LockView, '/lock', 'lock')
     const text = w.text()
     expect(text).toContain('身份码')
     expect(text).toContain('手机扫码唤醒')
-    // 没开刷脸时不该显示刷脸按钮，但要有说明
-    expect(text).toContain('没开刷脸')
+    // 刷脸已下线：文案要明确说明本设备未启用人脸验证
+    expect(text).toContain('未启用人脸验证')
   })
 
   it('词数不对时直接拦下，不调解锁接口', async () => {
@@ -86,7 +86,7 @@ describe('锁屏页 · 说人话，不吓人，不撒谎', () => {
     await w.find('.nc-btn--secondary').trigger('click')
     await flushPromises()
     expect(unlockByPhrase).not.toHaveBeenCalled()
-    expect(w.text()).toContain('要 12 个词')
+    expect(w.text()).toContain('请输入 12 个词')
   })
 
   it('输错码后输入框立刻清空（S-7.5-2）', async () => {
@@ -101,7 +101,7 @@ describe('锁屏页 · 说人话，不吓人，不撒谎', () => {
   it('退出确认页写明"保留不删除"，确认才真退出', async () => {
     const w = await mountRoute(LockView, '/logout', 'logout', { action: 'logout' })
     const text = w.text()
-    expect(text).toContain('退出登录')
+    expect(text).toContain('退出后本机聊天记录保留')
     expect(text).toContain('保留，不删除')
     expect(text).toContain('清除本机数据')
     await w.find('.nc-btn--primary').trigger('click')
@@ -116,7 +116,7 @@ describe('锁屏页 · 说人话，不吓人，不撒谎', () => {
     expect(w.find('.nc-qr--lock').exists()).toBe(true)
     expect(w.text()).toContain('有效')
     // 明确告诉用户码里没有身份码
-    expect(w.text()).toContain('没有你的身份码')
+    expect(w.text()).toContain('不含身份码')
   })
 })
 
@@ -137,7 +137,7 @@ describe('身份码门禁页 · 先验证再显示', () => {
     await w.find('.nc-btn--secondary').trigger('click')
     await flushPromises()
     expect(unlockByPhrase).not.toHaveBeenCalled()
-    expect(w.text()).toContain('要 12 个词')
+    expect(w.text()).toContain('请输入 12 个词')
   })
 })
 
@@ -227,8 +227,8 @@ describe('清数据页 · 抄码 + 二次确认，缺一不可', () => {
     await danger.trigger('click')
     await flushPromises()
     expect(clearData).toHaveBeenCalledOnce()
-    // 页面上要明确指出"退出登录"不删数据
-    expect(w.text()).toContain('退出登录')
-    expect(w.text()).toContain('一条记录都不删')
+    // 页面上要明确指出「退出」不删数据
+    expect(w.text()).toContain('可使用「退出」')
+    expect(w.text()).toContain('不删除任何记录')
   })
 })

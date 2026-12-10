@@ -43,23 +43,23 @@ export const en = {
   // ── common · Phase 1 (honest / clipboard / phrase / busy) ─────────
   'common.clipboard.empty': 'Nothing on the clipboard',
   'common.clipboard.blocked':
-    'The browser blocked clipboard access. Press and hold the field to paste manually.',
-  'common.honest.lead': 'First, be clear:',
+    'Clipboard access is blocked. Long-press the input field and paste manually.',
+  'common.honest.lead': 'Note:',
   'common.honest.contactsSynced':
-    'Once restored, your contacts come with you — <strong>chat history doesn\'t</strong>. Those messages stay on the device where you had them.',
+    'Once connected, <strong>contacts sync but chat history does not</strong> — past messages stay on the original device.',
   'common.honest.loseWarning':
-    'These 12 words are your account. Lose them and the contacts on that account are gone for good — nobody can help, including us.',
-  'common.phrase.countShort': 'You need 12 words, separated by spaces. Not one fewer.',
-  'common.phrase.faceFail': "That didn't match. Try again, or use your Identity Code below.",
+    'These 12 words are your account. If lost, the contacts on that account cannot be recovered — nobody can help, including us.',
+  'common.phrase.countShort': 'Enter 12 words separated by spaces. All are required.',
+  'common.phrase.faceFail': "Verification failed. Try again, or use your Identity Code below.",
   'common.phrase.wrongDevice':
-    "These 12 words aren't the account on this device. Check them again.",
-  'common.phrase.recheck': "That didn't match. Check them again.",
+    "These 12 words don't match this device. Check them and try again.",
+  'common.phrase.recheck': "Verification failed. Check the words and try again.",
   'common.busy.recognizing': 'Verifying…',
   'common.busy.verifying': 'Verifying…',
 
   // ── welcome ──────────────────────────────────────────────────
   'welcome.tagline': 'A quieter way to chat',
-  'welcome.claim': 'Chat freely. Stay free.',
+  'welcome.claim': 'Chat freely, without limits',
   'welcome.install': 'Install NoChat',
   'welcome.open': 'Open NoChat',
   'welcome.installed': 'Installed on this device',
@@ -69,7 +69,7 @@ export const en = {
   'welcome.sellingPoint.noCensor': 'Friends talk without a censor',
   'welcome.sellingPoint.noBan': 'One account, never banned',
   'welcome.create.cta': 'Create my identity',
-  'welcome.create.busy': 'Getting things ready…',
+  'welcome.create.busy': 'Preparing…',
   'welcome.create.have': 'I already have an identity — add this device',
 
   // ── identity ─────────────────────────────────────────────────
@@ -88,14 +88,14 @@ export const en = {
   'identity.code.enter': 'Enter NoChat',
   'identity.code.gateHint': 'Verify with face or fingerprint first',
   'identity.code.notShared':
-    "Don't screenshot it. Don't send it to anyone — it is your identity.",
+    "Don't screenshot it or send it to anyone — it is your identity.",
   'identity.import.title': 'Restore an existing identity',
   'identity.import.scan': 'Scan Identity Code',
   'identity.import.manual': 'Enter Identity Code',
   'identity.import.paste': 'Paste code',
   'identity.import.submit': 'Restore identity',
   'identity.import.fail':
-    "That code doesn't match. Check the 12 words you wrote down and try again.",
+    "That code doesn't match. Check the 12 words you recorded and try again.",
   'identity.fingerprint': 'Identity fingerprint',
   'identity.restored': 'Identity restored',
 
@@ -104,7 +104,7 @@ export const en = {
     'An identity already exists on this device. To view your Identity Code, go to Me → My Identity Code.',
   'identity.create.generateFail': "Couldn't create an identity. Try again.",
   'identity.code.lead':
-    'These 12 words are the <b>only way</b> back to your identity. Shown once — write them down, screenshot, or copy them.',
+    'These 12 words are the <b>only way</b> back to your identity. Shown once — write them down or copy them.',
   'identity.code.copySuccess': 'Identity Code copied',
   'identity.code.copyFail': "Couldn't copy. Write them down by hand.",
   'identity.code.enterFail': "Couldn't enter. Try again.",
@@ -123,12 +123,12 @@ export const en = {
   'identity.scan.manualFallback': "Can't scan? Enter Identity Code",
   'identity.input.wordCount':
     'You need 12 words, but there are only {n}. Separate them with spaces.',
-  'identity.input.badWord': "Word {n} isn't in the word list. Check that one.",
+  'identity.input.badWord': "Word {n} isn't in the word list. Check it.",
   'identity.input.restoredBoth': 'Restored {contacts} contacts and {groups} groups',
   'identity.input.restoredContacts': 'Restored {contacts} contacts',
-  'identity.input.unrecognized': "That didn't match. Check the 12 words.",
+  'identity.input.unrecognized': "Verification failed. Check the 12 words.",
   'identity.input.lead':
-    'Nobody memorizes 12 words. Just paste the Identity Code you saved in your notes.',
+    'Paste the Identity Code you saved in your notes here.',
   'identity.input.pastePlaceholder': 'Paste here, or type the 12 words (separated by spaces)',
   'identity.input.connecting': 'Connecting…',
   'identity.version': 'NoChat v{version}',
@@ -137,7 +137,7 @@ export const en = {
   'phrase.gate.noFace':
     'No face verification is available on this device. Use your Identity Code below.',
   'phrase.gate.tooManyFails':
-    'Still wrong. Check the 12 words you wrote down, or use face verification on this device.',
+    'Verification failed. Check the 12 words you recorded, or use face verification on this device.',
   'phrase.gate.lead':
     'These 12 words are your account — anyone who sees them can take it. Confirm it\'s you first.',
   'phrase.gate.noFaceHint':
@@ -148,7 +148,7 @@ export const en = {
   'phrase.gate.localOnly':
     'Verification happens only on this device. <strong>Your Identity Code is never sent anywhere</strong>, and no network is used.',
   'phrase.gate.saveHint':
-    'Once you\'ve seen it, write it on paper. Don\'t screenshot it, don\'t paste it into chats, and don\'t send it to anyone — not even "support".',
+    'Once you\'ve seen it, write it on paper. Don\'t screenshot it, paste it into chats, or send it to anyone — not even "support".',
 
   // ── phrase.show (temporary reveal) ─────────────────────────────────
   'phrase.show.readFail': "Couldn't read your Identity Code. Go back and try again.",
@@ -157,12 +157,12 @@ export const en = {
   'phrase.show.autoHide':
     'Write them on paper, in order, without mistakes. Hides automatically in {n} seconds.',
   'phrase.show.reading': 'Reading…',
-  'phrase.show.copiedHint': 'Copied! Write it on paper now',
+  'phrase.show.copiedHint': 'Copied. Write it on paper now.',
   'phrase.show.copyWarning':
     "Copying isn't enough: write it on paper or save it offline, not just in the clipboard.",
   'phrase.show.hideNow': 'Done viewing — hide now',
   'phrase.show.saveNote':
-    'Write it on paper, or store it offline. <strong>Don\'t screenshot it, don\'t paste it into chats, and don\'t send it to anyone</strong> — not even "support".',
+    'Write it on paper, or store it offline. <strong>Don\'t screenshot it, paste it into chats, or send it to anyone</strong> — not even "support".',
   'phrase.show.saveNoteTitle': 'Save note:',
   'phrase.show.loseWarning':
     'Lose these 12 words and the contacts on this account are gone for good — nobody can help, including us.',
@@ -171,7 +171,7 @@ export const en = {
 
   // ── qr (my QR code) ────────────────────────────────────────────────
   'qr.buildFail': "Couldn't generate the code. Try again.",
-  'qr.notReady': "The code isn't ready yet. Hang on.",
+  'qr.notReady': "The code isn't ready yet. Please wait.",
   'qr.saved': 'Saved to photos',
   'qr.ncLabel': 'NC ID: {nc}',
   'qr.noNcYet': 'No NC ID set yet',
@@ -182,7 +182,7 @@ export const en = {
   // ── nc (set NC ID) ─────────────────────────────────────────────────
   'nc.validate.empty': 'Enter a new NC ID',
   'nc.validate.space': "An NC ID can't contain spaces",
-  'nc.validate.chars': 'Letters and numbers only — no symbols or Chinese characters',
+  'nc.validate.chars': 'Letters and digits only — no symbols or Chinese characters.',
   'nc.validate.tooShort': 'At least 2 characters',
   'nc.validate.tooLong': 'At most 16 characters',
   'nc.sameAsCurrent': "That's your current NC ID",
@@ -218,7 +218,7 @@ export const en = {
     'You can also type your Identity Code instead: tap "Enter Identity Code" below.',
   'device.reject.done': 'You rejected this add request.',
   'device.reject.hint':
-    "If you're sure it's your device, just scan again. If it doesn't match, stop — someone may be impersonating you.",
+    "If you're sure it's your device, scan again. If it doesn't match, stop — someone may be impersonating you.",
   'device.sas.computeFail': "Couldn't compute the verification code.",
   'device.sas.computeFailNoId':
     "This device has no identity set, or the new device's code is incomplete. Refresh the QR code and scan again.",
@@ -262,7 +262,7 @@ export const en = {
   'device.approve.targetLabel': "Which device you're authorizing",
   'device.approve.targetValue': 'The new device (the one that scanned this code)',
   'device.approve.timeLabel': 'Code generated at',
-  'device.approve.point1': 'Once added, both devices can send and receive for the same account',
+  'device.approve.point1': 'Once added, both devices can send and receive messages for this number.',
   'device.approve.point2': 'Contacts sync automatically',
   'device.approve.point3': "Chat history doesn't sync",
   'device.approve.aside': 'Only do this for your own devices.',
@@ -298,7 +298,7 @@ export const en = {
   'recovery.progress':
     'Restore {percent}% · Contacts {contacts} · Groups {groups} · Posts {posts} · Messages {messages}',
   'recovery.scanning':
-    "Waiting for your other device to scan. No worries if it doesn't — after 30 seconds it switches to entering your Identity Code.",
+    "Waiting for your other device to scan. After 30 seconds it switches to entering your Identity Code.",
   'recovery.skipScan': 'Enter Identity Code directly',
   'recovery.honest.last': "Don't enter it on someone else's device, and don't give it to anyone.",
 
@@ -306,10 +306,10 @@ export const en = {
   'lock.faceUnavailable':
     'No face verification is available on this device. Use your Identity Code below.',
   'lock.tooManyFails':
-    'Still wrong. Check the 12 words you wrote down, or use face verification on this device.',
-  'lock.logoutFlash': 'Logged out. Your chat history is still on this device.',
+    'Verification failed. Check the 12 words you wrote down, or use face verification on this device.',
+  'lock.logoutFlash': 'Signed out. Your chat history is still on this device.',
   'lock.logout.lead':
-    'Logging out keeps your chat history on this device — <strong>nothing is deleted</strong>.<br />To get back in, verify with face or Identity Code.',
+    'Signing out keeps your chat history on this device — <strong>nothing is deleted</strong>.<br />To get back in, verify with your Identity Code.',
   'lock.logout.clearHint':
     'To delete your history too, go to Settings → Clear Local Data.',
   'lock.logout.confirm': 'Log out',
@@ -319,10 +319,10 @@ export const en = {
   'lock.wake.valid': 'Valid for {time}. A new one is generated automatically when it expires.',
   'lock.wake.refresh': 'Get a new code',
   'lock.wake.hint':
-    'This is a one-time wake request. It contains no Identity Code. Until phone support ships, enter with face verification or your Identity Code.',
+    'This is a one-time wake request with no Identity Code. Until phone support ships, enter with face verification or your Identity Code.',
   'lock.wake.fallback': 'Use face / Identity Code instead',
   'lock.locked.lead':
-    'Chat content is hidden. Nothing was deleted — your history is still here.<br />Get back in with face verification, your Identity Code, or your phone.',
+    'Chat content is hidden. Nothing was deleted — your history is still here.<br />Get back in with your Identity Code or your phone.',
   'lock.locked.faceButton': 'Wake with face',
   'lock.locked.noFaceHint':
     "Face verification isn't set up on this device. Use your Identity Code below.",
@@ -359,7 +359,7 @@ export const en = {
   'friend.add.send': 'Send request',
   'friend.wait.title': 'Request sent',
   'friend.wait.desc': "Once they accept, they'll show up in your contacts.",
-  'friend.wait.soft': 'No rush.',
+  'friend.wait.soft': 'Please wait.',
   'friend.scan.title': 'Scan',
   'friend.scan.hint': 'Fit their identity QR code in the frame',
   'friend.scan.fail':
@@ -434,7 +434,7 @@ export const en = {
   'me.nickname': 'Name',
   'me.avatar': 'Photo',
   'me.qrSave': 'Save image',
-  'me.logout': 'Log out',
+  'me.logout': 'Sign out',
   'me.logoutDesc':
     'Logging out only locks this device. Your chat history stays and is never deleted.',
 
@@ -444,7 +444,7 @@ export const en = {
   'settings.darkMode': 'Dark Mode',
   'settings.theme.light': 'Light',
   'settings.theme.dark': 'Dark',
-  'settings.theme.system': 'Match system',
+  'settings.theme.system': 'Follow system',
   'settings.language': 'Language',
   'settings.language.zhCN': '简体中文',
   'settings.language.en': 'English',
@@ -468,11 +468,11 @@ export const en = {
   'settings.darkMode.off': 'Dark mode off',
   'settings.translate.on': 'Message translation on',
   'settings.translate.off': 'Message translation off',
-  'settings.translate.neverHint': 'Identity codes, NC numbers and system notices are never translated.',
+  'settings.translate.neverHint': 'Identity Code / NC ID / system notices are never translated.',
 
   // ── security ─────────────────────────────────────────────────
   'security.viewGate': "Verify it's you",
-  'security.faceOrFinger': 'Face or fingerprint',
+  'security.faceOrFinger': 'Face or fingerprint verification',
   'security.locked': 'NoChat is locked',
   'security.wakeByScan': 'Unlock with your phone',
   'security.qrTtl': 'Code expires in 3 minutes. Refresh to regenerate.',
@@ -510,11 +510,11 @@ export const en = {
   // security
   'security.identityCode.label': 'Identity Code',
   'security.identityCode.recheckHint': 'Verification needed to view again',
-  'security.device.label': 'Signed-in Devices',
+  'security.device.label': 'Linked devices',
   'security.device.count': '{count} devices',
-  'security.device.verifyRequired': 'Verify new device sign-ins',
-  'security.device.verifyOn': 'New device sign-ins now require verification',
-  'security.device.verifyOff': 'New device sign-ins no longer require verification — proceed at your own risk',
+  'security.device.verifyRequired': 'Verify new linked devices',
+  'security.device.verifyOn': 'New linked devices require verification',
+  'security.device.verifyOff': 'New linked devices no longer require verification — proceed at your own risk',
 
   // privacy
   'privacy.searchable.label': 'Let others find me by NC ID',
@@ -586,7 +586,7 @@ export const en = {
     'Without these 12 words, the account is gone for good after clearing: no friends or groups can be recovered, and no one can help you restore it.',
   'clear.step1.reading': 'Reading…',
   'clear.step1.reveal': 'Show my 12-word Identity Code',
-  'clear.step1.later': "I haven't written it down. Don't delete yet",
+  'clear.step1.later': "Not written down. Don't delete yet",
   'clear.step2.lead': 'Write down the 12 words, then confirm once more',
   'clear.step2.copyHint':
     'Copy them in order onto paper. Then check the box below and type "{confirmWord}" to confirm.',
@@ -604,7 +604,7 @@ export const en = {
   'clear.honest.otherDevices': "Other devices are unaffected; this device won't receive new messages either.",
   'clear.honest.return':
     'To come back, use the 12 words you just wrote down and restore from "I already have one" — contacts come back, chat history doesn\'t.',
-  'clear.honest.logout': 'Just stepping away? Log out instead: it only locks the screen and deletes nothing.',
+  'clear.honest.logout': 'Just stepping away? Sign out instead: it only locks the screen and deletes nothing.',
 
   // settings / welcome
   'settings.language.zhTW': 'Traditional Chinese',
@@ -618,9 +618,9 @@ export const en = {
   'invite.networkError': "You're offline. Try again later.",
   'invite.title': 'Send friend request',
   'invite.loading': "Reading your friend's card…",
-  'invite.sending': "Sending… No confirmation needed — it'll go out in a moment.",
-  'invite.greeting.label': 'Who I am (optional — leave blank)',
-  'invite.greeting.placeholder': "e.g. It's me, Xiaozhang",
+  'invite.sending': "Sending…",
+  'invite.greeting.label': 'Who I am (optional)',
+  'invite.greeting.placeholder': "e.g. Xiaozhang",
   'invite.greeting.hint': 'Add a note above if you like. It sends either way.',
   'invite.done': 'Friend request sent to {name}. Waiting for them to accept.',
   'invite.done.hint': "You'll appear in each other's contacts once they accept.",
@@ -640,7 +640,7 @@ export const en = {
   'device.neverOnline': 'Never seen online',
   'device.remove': 'Remove',
   'device.add': 'Add device',
-  'device.honest.sync': 'All these devices share your one account. Messages and contacts sync between them.',
+  'device.honest.sync': 'These devices all use this number. Messages and contacts sync between them.',
   'device.honest.noServer':
     'NoChat has no server, so Remove only stops new messages from syncing — old ones stay on that device. To fully disconnect, you must reset your identity, which means re-adding everyone in your contacts.',
   'device.remove.confirmTitle': 'Remove this device?',
@@ -677,7 +677,7 @@ export const en = {
   'grant.approve': 'All match — authorize this device',
   'grant.notMine': "This isn't my device",
   'grant.foot.synced':
-    "Once authorized, the new device can send and receive messages for the same account. Contacts sync; chat history doesn't.",
+    "Once authorized, the new device can send and receive messages for this number. Contacts sync; chat history does not.",
   'grant.foot.warning':
     'If either string differs anywhere, someone is impersonating — tap "This isn\'t my device".',
   'grant.boundary':
@@ -715,7 +715,7 @@ export const en = {
   'pair.reject': "They don't match — cancel",
   'pair.doneDetail': "Contacts will sync automatically; chat history won't.",
   'pair.doneHint':
-    "Once authorized, this new device can send and receive messages for the same account. Contacts sync; chat history doesn't.",
+    "Once authorized, the new device can send and receive messages for this number. Contacts sync; chat history does not.",
   'pair.failed': "Couldn't complete pairing",
   'pair.rescan': 'Scan again',
 
@@ -723,7 +723,7 @@ export const en = {
   'welcome.install.noPrompt': "Your browser didn't offer to install. Open its menu and choose Add to Home Screen.",
   'welcome.install.dismissed': 'Installation cancelled. Tap again if you want to install.',
   'welcome.install.installing': 'Installing…',
-  'welcome.install.tip': 'Once installed, it opens with one tap. Use the home screen icon next time.',
+  'welcome.install.tip': 'Once installed, it can be opened quickly from the home screen.',
 
   // group + circle · Phase 1 append (128)
   'group.chat.nameUpdated': 'Group name updated',
@@ -854,7 +854,7 @@ export const en = {
   'circle.detail.commentToast': 'Comments are only local for now; they sync after comment event 1020 is connected',
   'circle.detail.noComments': 'No comments yet. Say the first thing.',
   'circle.detail.commentPlaceholder': 'Comment…',
-  'chat.trans.neverTranslate': "Identity Code / NC ID and system notices aren't translated",
+  'chat.trans.neverTranslate': "Identity Code / NC ID / system notices are not translated",
   'chat.trans.cannot': "This message can't be translated",
   'chat.trans.cloud': "Translated (cloud)",
   'chat.trans.cloudConsent': "Cloud translation sends message text to a third-party service (data leaves your device). Only enable it when on-device translation isn't available; you can turn it off anytime. Agree?",
@@ -866,7 +866,7 @@ export const en = {
   'chat.direct.connecting': "Connecting…",
   'chat.direct.connected': "Connected",
   'chat.direct.failed': "Failed",
-  'chat.hello.default': "Hi, are you there?",
+  'chat.hello.default': "Hello.",
   'chat.send.failed': "Couldn't send. Try again",
   'chat.image.failed': "Couldn't send image",
   'chat.file.selfSaved': "Saved here — your other devices can see it too ({n})",
@@ -887,8 +887,8 @@ export const en = {
   'chat.self.onlyYou': "Only you can see these; they sync across your devices",
   'chat.empty.title': "No messages yet",
   'chat.self.fileHint': "Files you send to yourself are private.<br/>Text, images, PDFs and spreadsheets all work.",
-  'chat.self.startHint': "A simple hello starts the chat.<br/>What you say stays on these two devices.",
-  'chat.tryFile': "Try sending a file",
+  'chat.self.startHint': "A simple hello starts the chat.<br />What you say stays on these two devices.",
+  'chat.tryFile': "Send a file",
   'chat.direct.unsupported': "Direct transfer isn't supported in this browser",
   'chat.sayHello': "Say hello",
   'chat.goAddFriend': "Add a friend",
@@ -902,7 +902,7 @@ export const en = {
   'chat.file.placeholder': "[File]",
   'chat.msg.placeholder': "[Message]",
   'chat.recording.hint': "Recording {n}s · tap again to send",
-  'chat.input.placeholder': "Say something…",
+  'chat.input.placeholder': "Type a message…",
   'chat.direct.desc': "Direct over the same Wi-Fi — no size limit, no server in between.",
   'chat.direct.noDevice': "No other devices yet",
   'chat.direct.addDeviceHint': "First add another phone or computer under Me → My Devices.",
@@ -920,9 +920,9 @@ export const en = {
   'msg.relay.switch': "Switch Relay Station",
   'msg.search.placeholder': "Search contacts, groups or messages",
   'msg.noOne': "Add someone first",
-  'msg.empty.guide': "No strangers on NoChat.<br/>Add people you know to start chatting.",
+  'msg.empty.guide': "No strangers on NoChat.<br />Add people you know to start chatting.",
   'msg.addFirst': "Add your first friend",
-  'msg.createGroup': "Try creating a group",
+  'msg.createGroup': "Create a group",
   'msg.myDevices': "My Devices",
   'msg.noResult': "No matching people or chats",
   'msg.tryAnother': "Try another word.",
@@ -1002,7 +1002,7 @@ export const en = {
   'friend.add.cardLabel': "Their invite link or card code",
   'friend.add.pastePlaceholder': "Paste a link (#/invite?c=…) or card code",
   'friend.add.whoLabel': "Who I am (optional, they'll see it)",
-  'friend.add.whoPlaceholder': "e.g. I'm Xiaozhang",
+  'friend.add.whoPlaceholder': "e.g. Xiaozhang",
   'friend.add.sendRequest': "Send request",
   'friend.safety': "Never share your Identity Code with anyone.",
   'friend.byNC.title': "Add by NC ID",
@@ -1036,7 +1036,7 @@ export const en = {
   'friend.wait.afterAccept': "Once they accept, they'll appear in your contacts.",
   'friend.wait.busy': "Sending…",
   'friend.wait.boundary': "Only after they accept will you both appear in each other's contacts.",
-  'friend.wait.doneDesc': "Once they accept, they'll appear in your contacts.<br />No rush.",
+  'friend.wait.doneDesc': "Once they accept, they'll appear in your contacts.<br />Please wait.",
   'friend.wait.back': "Back to messages",
   'friend.scan.noCamera': "No camera permission. Allow camera access in your system settings, or enter an NC ID below.",
   'friend.scan.unsupported': "This device/browser can't scan QR codes automatically. Enter an NC ID instead.",
@@ -1066,7 +1066,7 @@ export const en = {
   'requests.greeting': "Message: {greeting}",
   'requests.wants': "Wants to add you as a friend",
   'search.chatFallback': "Chat",
-  'search.loading': "Loading...",
+  'search.loading': "Loading…",
   'search.placeholder': "Search contacts, groups and messages",
   'search.lead': "Enter a name, group name, or something you said",
   'search.localOnly': "Everything is searched on this device only; cloud backups aren't searched.",
@@ -1098,9 +1098,9 @@ export const en = {
   'me.nc.publishFail': "Couldn't publish it. Check your network or Relay Station",
   'me.nc.copied': "NC ID copied",
   'me.logoutFail': "Couldn't sign out. Try again",
-  'me.faceOn': "Face unlock on",
-  'me.faceFail': "Face unlock failed. Try again later",
-  'me.faceOff': "Face unlock off",
+  'me.faceOn': "Face verification on",
+  'me.faceFail': "Face verification failed. Try again later",
+  'me.faceOff': "Face verification off",
   'me.backupOn': "Chat backup on — switching devices later will bring your chats",
   'me.backupOff': "Chat backup off",
   'me.notify.unsupportedShort': "This browser doesn't support notifications",
@@ -1114,31 +1114,31 @@ export const en = {
   'me.relay.added': "Relay Station added",
   'me.network.status': "User network ({n} seed confirmations)",
   'me.myNC': "My NC ID",
-  'me.nc.desc': "Share this ID and people can request to add you; you decide whether to accept.",
-  'me.nc.nameLabel': "Pick a name (2–16 letters or digits)",
+  'me.nc.desc': "Share this number so others can send a request; you decide whether to accept.",
+  'me.nc.nameLabel': "Set a name (2–16 letters or digits)",
   'me.nc.namePlaceholder': "e.g. XIAOWANG",
   'me.nc.publishing': "Publishing…",
   'me.nc.setCta': "Set my ID",
   'me.nc.copy': "Copy my ID",
-  'me.nc.suffixHint': "The suffix comes from your identity and can't be changed; only you decide who adds you.",
-  'me.install.desc': "Open from your home screen, just like an app",
+  'me.nc.suffixHint': "The suffix is derived from your identity and cannot be changed; you decide whether to accept requests.",
+  'me.install.desc': "Can be opened from the home screen and works like an app.",
   'me.install.title': "Install on this device",
-  'me.install.benefit': "Keep it handy — one tap to open, works offline",
+  'me.install.benefit': "Add to the home screen for quick access and offline use.",
   'me.install.installing': "Installing",
   'me.install.install': "Install",
   'me.install.manualTitle': "Add to your home screen",
   'me.install.manualDesc': "Open NoChat in your browser, tap Share → Add to Home Screen, just like installing an app.",
   'me.notify.title': "Turn on notifications",
   'me.devices.title': "My Devices",
-  'me.devices.desc': "See which devices use this ID",
+  'me.devices.desc': "View the devices using this number.",
   'me.theme.title': "Appearance",
-  'me.theme.desc': "Light, dark, or follow system",
-  'me.face.title': "Face unlock",
+  'me.theme.desc': "Light, dark, or follow system.",
+  'me.face.title': "Face verification",
   'me.backup.title': "Chat backup",
   'me.about.identityCode': "About Identity Code",
   'me.update.check': "Check for updates",
   'me.logout.title': "Sign out of this device",
-  'me.logout.lead': "Signing out only locks the screen; nothing is deleted. Local chat history stays. Sign back in with face unlock or your 12-word Identity Code.",
+  'me.logout.lead': "Signing out only locks the screen; nothing is deleted. Local chat history stays. Sign back in with your 12-word Identity Code.",
   'me.update.desc': "You're on v{n}. Whether to upgrade is up to you — we won't do it for you.",
   'me.update.whatsNew': "See what's new →",
   'me.update.latest': "You're on the latest version (v{n})",
@@ -1146,15 +1146,15 @@ export const en = {
   'me.relay.honest': "Messages are locked on your phone; Relay Stations only relay them and can't see the content.",
   'me.relay.disabled': "Disabled",
   'me.relay.custom': "Add your own Relay Station (wss address)",
-  'me.identityCode.hint': "Your Identity Code is shown only once and never again. Keep the words you wrote down safe.",
+  'me.identityCode.hint': "Your Identity Code is shown only once and never again. Keep the 12 words you recorded safe.",
   'me.identityCode.synced': "When switching devices, it brings <strong>only your identity and contacts</strong>, <strong>not chat history</strong>. Your messages stay on the original device.",
-  'me.gotIt': "Got it",
-  'me.about.tagline': "NoChat is boring",
+  'me.gotIt': "Understood",
+  'me.about.tagline': "NoChat · private messaging with end-to-end encryption",
   'me.about.version': "Version {version}",
   'me.about.desc': "Chat freely with people you know.<br/>Nobody can censor you, manage you, or take your relationships.",
   'me.logout.confirmTitle': "Sign out of this device?",
-  'me.logout.lead2': "Signing out only locks the screen; nothing on this device is deleted. Your identity, contacts and chat history all stay here. Sign back in with face unlock or the 12-word Identity Code you wrote down.",
-  'me.logout.stay': "Not yet",
+  'me.logout.lead2': "Signing out only locks the screen; nothing on this device is deleted. Your identity, contacts and chat history remain here. Sign back in with your 12-word Identity Code.",
+  'me.logout.stay': "Cancel",
   'profile.imageFail': "Can't open this image. Try another",
   'profile.cropped': "Avatar cropped",
   'profile.saved': "Profile saved",

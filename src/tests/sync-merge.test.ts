@@ -158,9 +158,10 @@ describe('同步包合并', () => {
 
   it('setting msgBackupEnabled：rev 大者赢，stale 忽略', async () => {
     await me()
-    await db.setMsgBackupEnabled(false)
-    expect(await sync.mergeSetting({ op: 'setting', key: 'msgBackupEnabled', value: true, rev: 500, device: PEER })).toBe(true)
+    // 备份恒开：老设备发来的「关闭」包仍可推进水位，但本地读取恒为 true
+    expect(await sync.mergeSetting({ op: 'setting', key: 'msgBackupEnabled', value: false, rev: 500, device: PEER })).toBe(true)
     expect(await db.getMsgBackupEnabled()).toBe(true)
+    // 更旧 rev 被拒（连水位都不推进）
     expect(await sync.mergeSetting({ op: 'setting', key: 'msgBackupEnabled', value: false, rev: 100, device: PEER })).toBe(false)
     expect(await db.getMsgBackupEnabled()).toBe(true)
   })

@@ -2,6 +2,7 @@
 // 身份码只恢复 identity / contacts / groups / relays；messages 不进身份码。
 import { openDB, DBSchema, IDBPDatabase } from 'idb'
 import { sha256Hex } from './crypto'
+import { defaultRelays } from './config'
 import type { IdentityKeys, Contact, Group, Message, RelayConfig, Profile, FriendRequest, DeviceInfo, SyncOp } from './types'
 
 export interface StoredIdentity extends IdentityKeys {
@@ -110,8 +111,10 @@ export async function setKV<T>(key: string, value: T): Promise<void> {
   await (await db()).put('kv', value, key)
 }
 
-export async function setMsgBackupEnabled(enabled: boolean): Promise<void> { (await db()).put('kv', enabled, 'msg-backup-enabled') }
-export async function getMsgBackupEnabled(): Promise<boolean> { return !!(await (await db()).get('kv', 'msg-backup-enabled')) }
+// 聊天记录备份默认开启且不可关闭（老板口径：默认都是要备份的）。
+// 保留 setMsgBackupEnabled 以兼容既有调用方，但读取恒为 true。
+export async function setMsgBackupEnabled(_enabled: boolean): Promise<void> { void _enabled }
+export async function getMsgBackupEnabled(): Promise<boolean> { return true }
 
 // 清理旧版主副设备模型留下的控制密钥类数据（三端平等后不再需要）。
 // 只删 kv 里的遗留键，不动身份/通讯录/消息；幂等，可每次启动调用。
@@ -249,18 +252,19 @@ export async function markSeen(convId: string, key: string): Promise<boolean> {
 }
 
 // --- relays ---
-// 国内默认可用铁律：默认列表全部经过实测，含多条独立备用线路。
-// 用户自定义/身份码里的列表优先；老用户的旧默认（全是国外不可达节点）会自动补入新线路。
-export const DEFAULT_RELAYS: RelayConfig[] = [
-  { url: 'wss://relay.nostr.info', enabled: true },     // 实测国内可达
-  { url: 'wss://relay.damus.io', enabled: true },        // 备用（部分地区可达）
-  { url: 'wss://nos.lol', enabled: true },               // 备用
-  { url: 'wss://relay.nostr.band', enabled: true }       // 备用
-]
+// 国内默认可用铁律：默认列表全部是真实、公开、免费的公共中继，含多条独立备用线路。
+// 单一真源：与 UI「转话站」展示池同源（core/config.ts 的 defaultRelays()），
+// 避免"界面显示 14 条、实际只连 4 条"的假修复。
+// .example 是"人人可自建"的占位模板，不是能连的节点，不放进真实连接池（也避免死 socket 反复重试）。
+export const DEFAULT_RELAYS: RelayConfig[] = defaultRelays()
+  .filter(r => !r.url.includes('.example'))
+  .map(r => ({ url: r.url, enabled: r.enabled }))
 
-// 最初的四个纯国外默认节点——老用户库里若只有这些，视为"没更新过默认"，需要补新线路
+// 历史默认节点——老用户库里若只有这些，视为"没更新过默认"，需要补入新线路。
+// 注意必须包含 db 旧默认里的 relay.nostr.info（早期漏在集合外，导致老用户迁移不触发）。
 const LEGACY_DEFAULTS = new Set([
-  'wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.nostr.band', 'wss://nostr.wine'
+  'wss://relay.nostr.info', 'wss://relay.damus.io', 'wss://nos.lol',
+  'wss://relay.nostr.band', 'wss://nostr.wine'
 ])
 
 export async function listRelays(): Promise<RelayConfig[]> {

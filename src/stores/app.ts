@@ -28,6 +28,31 @@ import { RELAY_PRESETS, defaultRelays, hasDomesticRelay, nextRelay, relayPoolGap
 import { phraseToBytes, bytesToPhrase } from '../core/mnemonic'
 import { deriveIdentity, fromHex } from '../core/crypto'
 
+// ---- 本地偏好（localStorage，读写全程容错，无存储环境静默降级） ----
+const FONT_SCALE_KEY = 'nochat_font_scale'
+const NC_NAME_KEY = 'nochat_nc_name'
+
+export type FontScalePref = 'small' | 'normal' | 'large'
+/** 三档档位 → CSS 变量值；theme.css 已用 --font-scale 缩放整站字号。 */
+export const FONT_SCALE_VALUES: Record<FontScalePref, string> = {
+  small: '0.9',
+  normal: '1',
+  large: '1.15'
+}
+
+function readLocal(key: string): string {
+  try { return typeof localStorage !== 'undefined' ? (localStorage.getItem(key) || '') : '' } catch { return '' }
+}
+function writeLocal(key: string, value: string): void {
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, value) } catch { /* 无存储环境忽略 */ }
+}
+function removeLocal(key: string): void {
+  try { if (typeof localStorage !== 'undefined') localStorage.removeItem(key) } catch { /* 忽略 */ }
+}
+function normalizeFontScale(raw: string): FontScalePref {
+  return raw === 'small' || raw === 'large' ? raw : 'normal'
+}
+
 export const useAppStore = defineStore('app', () => {
   const ready = ref(false)
   const myPub = ref('')
@@ -57,11 +82,25 @@ export const useAppStore = defineStore('app', () => {
   const locked = ref(false)
   /** 本机数据已被用户手动清空（唯一删数据入口跑过一次）。 */
   const cleared = ref(false)
+  /** 字体大小偏好：只存档位，实际缩放由 documentElement 上的 --font-scale 承担。 */
+  const fontScale = ref<FontScalePref>(normalizeFontScale(readLocal(FONT_SCALE_KEY)))
+
+  /** 把当前档位应用到根节点；App.vue 启动时经 store.init() 调用即可，无需改 App.vue。 */
+  function applyFontScale() {
+    if (typeof document === 'undefined') return
+    document.documentElement.style.setProperty('--font-scale', FONT_SCALE_VALUES[fontScale.value])
+  }
+  function setFontScale(v: FontScalePref) {
+    fontScale.value = normalizeFontScale(v)
+    writeLocal(FONT_SCALE_KEY, fontScale.value)
+    applyFontScale()
+  }
 
   const identityError = ref('')
 
   async function init() {
     identityError.value = ''
+    applyFontScale()
     // 冷启动先恢复锁状态：刷新页面不能把锁"刷没"（A-3 只锁界面，但锁必须真的锁住）
     try { locked.value = sessionStorage.getItem('nochat_locked') === '1' } catch { /* 无 sessionStorage 环境忽略 */ }
     try { await db.runMigrations() } catch { /* 迁移失败不拦截启动，UI 有字段兜底 */ }
@@ -78,6 +117,11 @@ export const useAppStore = defineStore('app', () => {
     if (id) {
       myPub.value = id.edPubHex
       recoveryConfirmed.value = id.recoveryConfirmed
+      // NC号刷新后回显：号码本身可由「名字 + 身份公钥」确定性重建，本地只存名字。
+      const savedNcName = readLocal(NC_NAME_KEY)
+      if (savedNcName && /^[A-Za-z0-9]{2,16}$/.test(savedNcName)) {
+        myNC.value = ncnum.makeNCNumber(savedNcName, myPub.value)
+      }
     }
     await refresh()
     if (id) configureRelay()
@@ -273,7 +317,14 @@ export const useAppStore = defineStore('app', () => {
   async function unlockFace() { return biometric.unlockWithBiometric() }
 
   // NC号：设置并公布我的号；别人按号找到我后发请求，通过与否我说了算。
-  async function setNCNumber(name: string) { const n = await ncnum.publishNCNumber(name); myNC.value = n; return n }
+  async function setNCNumber(name: string) {
+    const n = await ncnum.publishNCNumber(name)
+    myNC.value = n
+    // 只存用户选的名字（2-16 位字母数字），完整号码刷新后按身份重建
+    const clean = name.trim()
+    if (/^[A-Za-z0-9]{2,16}$/.test(clean)) writeLocal(NC_NAME_KEY, clean)
+    return n
+  }
   async function resolveNCNumber(input: string) { return ncnum.resolveNCNumber(input) }
   async function addByNCNumber(input: string, greeting = '') {
     const r = await ncnum.resolveNCNumber(input)
@@ -395,6 +446,7 @@ export const useAppStore = defineStore('app', () => {
     faceEnabled.value = false
     faceAvailable.value = false
     myNC.value = ''
+    removeLocal(NC_NAME_KEY)
     locked.value = false
     cleared.value = true
     // 会话级标记也要清：否则清完重新建号会跳过刷脸门 / 显示上一个号的身份码
@@ -459,6 +511,7 @@ export const useAppStore = defineStore('app', () => {
     // 兼容期别名：devices 与 deviceList 指向同一个 ref，旧 .vue 不会崩
     devices: deviceList,
     faceEnabled, faceAvailable, myNC, identityError,
+    fontScale, setFontScale, applyFontScale,
     init, refresh, loadMessages, startListening, send, myCard,
     sendFriendRequest, acceptRequest, ignoreRequest,
     announceDevice, removeDevice, revokeDevice, renameDevice,

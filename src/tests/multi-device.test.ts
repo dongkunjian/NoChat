@@ -322,7 +322,8 @@ describe('多端同步 T1-T14', () => {
     expect(await sync.receiveSyncPacket({ op: 'group', act: 'put', entry: g, rev, device: 'dev-phone' })).toBe(true)
     expect((await db.getGroup('g-sync'))?.name).toBe('同步来的群')
 
-    expect(await sync.receiveSyncPacket({ op: 'setting', key: 'msgBackupEnabled', value: true, rev, device: 'dev-phone' })).toBe(true)
+    // 备份恒开：别端「关闭」包会被接收并消费水位，但本地读取仍恒为 true
+    expect(await sync.receiveSyncPacket({ op: 'setting', key: 'msgBackupEnabled', value: false, rev, device: 'dev-phone' })).toBe(true)
     expect(await db.getMsgBackupEnabled()).toBe(true)
 
     // 自己发的包不会被自己应用（防回环）

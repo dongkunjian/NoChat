@@ -93,19 +93,12 @@ function syncInstall() {
   isInstalled.value = s.installed
 }
 
-// 首启页的愤怒清单：老板逐字定稿，PC 左栏与手机卡片用同一份
-const grievances = [
-  '某些平台，动不动就封号、禁言。',
-  '这不能说，那不能做。',
-  '这不能发，那不能转。',
-  '聊个天——凭什么要看别人的脸色？'
-]
 const tutorial = [
-  { title: '它是什么', body: '这 12 个词就是你的 NoChat 身份。换设备、重装应用，全靠它把你带回来。' },
-  { title: '怎么抄、怎么存', body: '抄在纸上，或拍下来离线存在本机相册。别只靠脑子记，也别复制完就关掉页面。' },
-  { title: '丢了会怎样', body: '这个身份的通讯录将永久消失，身份也无法找回，没有人能帮你——包括我们。' },
-  { title: '换手机怎么用', body: '在新设备上点「我已经有身份，添加这台设备」→ 扫老设备出的码；老设备不在手边就点「输入身份码」，输入这 12 个词。身份和通讯录自动带回；聊天记录不带回。' },
-  { title: '三不要', body: '不要发给任何人；不要发到任何群聊；不要截图存网盘。' }
+  { title: '关于身份码', body: '这 12 个词是你的 NoChat 身份凭证。更换设备或重装应用时，用它恢复身份。' },
+  { title: '保存方式', body: '请抄写在纸上，或离线保存在本机相册。请勿仅凭记忆，也不要复制后不保存就关闭页面。' },
+  { title: '遗失后果', body: '身份码遗失后，该身份的通讯录将无法恢复，任何人都无法代为找回。' },
+  { title: '更换设备', body: '在新设备选择「添加这台设备」，扫描旧设备显示的二维码；旧设备不在身边时，选择「输入身份码」并填入这 12 个词。身份与通讯录将自动恢复，聊天记录不会转移。' },
+  { title: '安全须知', body: '请勿将身份码告知他人、发送至群聊或上传至网盘。' }
 ]
 
 const tabs = [
@@ -140,7 +133,9 @@ const showGrant = computed(() => route.path.startsWith('/add-device') && !!route
 // 全屏独立壳（02 篇 §3.2 形态 B）：锁屏 / 唤醒 / 退出 / 通话，不套主壳、不带侧栏与 TabBar。
 // 锁屏路由必须能在没有身份的冷启动下直接渲染，否则守卫跳过来会撞成白屏。
 const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true)
-const showFaceGate = computed(() => !forceInstallGuide.value && !bareShell.value && !!store.myPub && store.recoveryConfirmed && store.faceEnabled && store.faceAvailable && !showRecovery.value && !showGrant.value && sessionStorage.getItem('nochat_face_bypass') !== '1')
+// 刷脸门禁：假功能，已按老板要求彻底关闭（手机本就在用户手中，无需刷脸）。
+// 保留 doUnlock 等函数仅为兼容历史数据，永不进入该门禁。
+const showFaceGate = computed(() => false)
 // 主界面需要：有身份 + 已确认身份码（或恢复流程已走完）
 const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showRecovery.value))
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
@@ -247,7 +242,11 @@ onMounted(async () => {
     showGlobalToast(`收到直连文件：${meta?.name || '文件'}`)
   })
   try {
+    // 手机本机无需门禁：清除上一会话可能遗留的锁屏标志，确保冷启动直达聊天页。
+    try { sessionStorage.removeItem('nochat_locked'); sessionStorage.removeItem('nochat_face_bypass') } catch { /* 忽略 */ }
     await store.init()
+    // init 可能从历史数据恢复 locked，这里无条件复位，任何情况下都不进锁屏。
+    if (store.locked) await store.markUnlocked()
     if (store.myPub) {
       try { myAvatar.value = (await getProfile(store.myPub))?.avatar || '' } catch { /* 还没资料 */ }
     }
@@ -281,24 +280,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
 <template>
   <div v-if="booting" class="nc-loading">正在打开…</div>
 
-  <!-- 已确认身份的设备：刷脸门禁（刷脸失败可用身份码兜底，避免死锁） -->
-  <div v-else-if="showFaceGate" class="nc-lock">
-    <img class="nc-lock__logo" :src="logoSrc" alt="NoChat" />
-    <div class="nc-lock__card">
-      <div class="nc-lock__face-icon">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 10h.01M15 10h.01M9.5 15c1.5 1.2 3.5 1.2 5 0"/></svg>
-      </div>
-      <div class="nc-lock__title">刷脸进入 NoChat</div>
-      <p class="nc-lock__lead">脸只用来打开这台设备，不会改掉你的身份。</p>
-      <p v-if="faceError" class="nc-hint nc-warn">{{ faceError }}</p>
-      <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="faceBusy" @click="doUnlock">
-        {{ faceBusy ? '正在识别…' : '刷脸进入' }}
-      </button>
-      <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.push('/recovery')">
-        刷不出来？用身份码进入
-      </button>
-    </div>
-  </div>
+  <!-- 刷脸门禁已移除：手机本机无需刷脸解锁 -->
 
   <!-- 全屏独立壳（形态 B）：锁屏 / 唤醒 / 退出 / 通话。不套主壳，没有侧栏和 TabBar -->
   <router-view v-else-if="bareShell" v-slot="{ Component }">
@@ -311,7 +293,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
     <div class="nc-onboard__grid"></div>
 
     <div class="nc-welcome" :class="isPhone ? 'nc-welcome--phone' : 'nc-welcome--wide'">
-      <span class="nc-welcome__chip">手机/PC/平板 · 三端均可使用</span>
+      <span class="nc-welcome__chip">手机 · 电脑 · 平板</span>
       <img class="nc-onboard__logo" :src="logoSrc" alt="NoChat" />
 
       <!-- 已安装：三端一律只有「打开 NoChat」（扫码进来的强制引导场景除外） -->
@@ -342,10 +324,10 @@ function onRoleButtonKey(e: KeyboardEvent) {
         <p class="nc-welcome__guide">手机相机或浏览器 → 扫一扫 → 打开链接 → 添加到桌面（添加到主屏幕）</p>
         <p v-if="showInstallHelp" class="nc-welcome__tip">用浏览器菜单里的「添加到主屏幕」即可安装；iPhone 请用 Safari 的点分享 → 添加到主屏幕。</p>
         <ol class="nc-welcome__steps">
-          <li>① 安装NoChat到手机桌面</li>
-          <li>② 打开NoChat创建身份</li>
-          <li>③ 保存/输入身份码</li>
-          <li>④ 畅快聊天</li>
+          <li>① 安装 NoChat 到手机桌面</li>
+          <li>② 打开 NoChat 创建身份</li>
+          <li>③ 保存或输入身份码</li>
+          <li>④ 开始使用</li>
         </ol>
         </template>
       </template>
@@ -364,10 +346,10 @@ function onRoleButtonKey(e: KeyboardEvent) {
         </button>
         <p class="nc-welcome__guide">手机相机或浏览器 → 扫一扫 → 打开链接 → 添加到桌面（添加到主屏幕）</p>
         <ol class="nc-welcome__steps">
-          <li>① 安装NoChat到手机桌面</li>
-          <li>② 打开NoChat创建身份</li>
-          <li>③ 保存/输入身份码</li>
-          <li>④ 畅快聊天</li>
+          <li>① 安装 NoChat 到手机桌面</li>
+          <li>② 打开 NoChat 创建身份</li>
+          <li>③ 保存或输入身份码</li>
+          <li>④ 开始使用</li>
         </ol>
       </template>
 
@@ -430,7 +412,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
 
         <!-- §6.3 逐字：身份码页底部 -->
         <p class="nc-dev-foot nc-u-mt-4">
-          这 12 个词只出现这一次。丢了它，这个号上的通讯录就再也找不回来，没有人能帮你——包括我们。
+          这 12 个词仅显示一次。遗失后，该身份的通讯录将无法恢复，任何人都无法代为找回。
         </p>
 
         <p v-if="store.identityError" class="nc-warning-line nc-warn">{{ store.identityError }}</p>
@@ -438,8 +420,8 @@ function onRoleButtonKey(e: KeyboardEvent) {
       </div>
       <div class="nc-onboard__manifesto">
         <div class="nc-onboard__manifesto-title">关于 NoChat</div>
-        <p>没有主人，也没有中心。它装在每台用它的设备上，由使用它的人共同撑起来——没有谁能关掉它，或拿走你的关系。</p>
-        <p>消息离开你的手机前就已锁好，中途只传密文。完整代码公开在 github.com/dongkunjian/NoChat，谁都能查看。</p>
+        <p>NoChat 没有中心，也不依附任何机构。它运行在每台使用它的设备上，由使用者共同维护，任何人无法将其关闭或接管他人的关系。</p>
+        <p>消息在离开发送设备前即完成加密，传输过程中始终为密文。完整代码公开于 github.com/dongkunjian/NoChat，可供查阅。</p>
       </div>
     </div>
   </div>
@@ -477,7 +459,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
           <span>{{ t.label }}</span>
         </button>
       </div>
-      <div class="nc-nav-rail__foot">想聊就聊<br/>去中心化 永不封号</div>
+      <div class="nc-nav-rail__foot">去中心化通讯<br/>由使用者共同维护</div>
     </nav>
 
     <!-- 中栏：会话 / 通讯录 / 设置导航（手机隐藏） -->
@@ -527,8 +509,8 @@ function onRoleButtonKey(e: KeyboardEvent) {
         <div class="nc-empty__icon">
           <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
         </div>
-        <div class="nc-empty__title">选一个会话，开始聊</div>
-        <p class="nc-empty__desc">这里没有陌生人，只有你请进来的人。</p>
+        <div class="nc-empty__title">选择会话</div>
+        <p class="nc-empty__desc">仅显示你添加的联系人的消息。</p>
       </div>
     </div>
 

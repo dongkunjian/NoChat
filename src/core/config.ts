@@ -169,7 +169,7 @@ export function isInstallScan(href: string): boolean {
 export const APP_ORIGIN = DEFAULT_ORIGIN
 
 // ---------------------------------------------------------------------------
-// 中继默认池（国内优先，≥3 条；境外只作兜底）
+// 中继默认池（国内优先，13 条真实公开中继 + 1 条自建占位；全球兜底）
 // ---------------------------------------------------------------------------
 
 /** 境内节点的示例地址与可选展示信息（ICP 有则显示，没有照常用，绝不作为启用门槛）。 */
@@ -198,15 +198,32 @@ export const MIN_RELAY_POOL = 3
 export const MIN_DOMESTIC_RELAYS = 1
 
 /**
- * 默认中继清单（顺序即优先序）。
- * 国内可达靠"多路由 + 用户自助添加 + 公共种子中继"实现，不靠任何主体备案。
- * 所有预置条目默认 enabled=true；ICP 只是可选展示，绝不参与启用判断。
+ * 默认中继清单（数组顺序即 failover 优先序，priority 越小越先）。
+ * 国内可达靠"多路由 + 用户自助添加 + 公共种子中继"实现，不靠任何主体备案：
+ *   · region='cn'：境内/近场可达候选（1 条自建占位 + 1 条公开社区中继），优先尝试；
+ *   · region='global'：真实、公开、免费的公共 nostr 中继，按对国内可达经验排序兜底。
+ * 全部 wss://、全部 enabled=true。连接层并发连接所有启用项（见 core/relay.ts），
+ * 任一节点挂掉由其余节点顶上（nextRelay / 指数退避重连），不存在单点。
+ * ICP 只是可选展示，绝不参与启用判断。新增条目标 verified=false＝尚未在本地实测，
+ * 不虚报"已验证"；verified 不参与启用与连接排序。
  */
 export const RELAY_PRESETS: RelayPreset[] = [
+  // 境内 / 近场优先（region=cn）
   { url: DOMESTIC_RELAY.url, region: 'cn', icp: DOMESTIC_RELAY.icp, verified: false, enabled: true, priority: 1 },
+  { url: 'wss://relay.f7z.io', region: 'cn', icp: '', verified: false, enabled: true, priority: 2 },
+  // 全球公共中继兜底（region=global）——真实公开免费，按对国内可达经验排序
   { url: 'wss://relay.nostr.info', region: 'global', icp: '', verified: true, enabled: true, priority: 10 },
   { url: 'wss://relay.damus.io', region: 'global', icp: '', verified: true, enabled: true, priority: 20 },
-  { url: 'wss://nos.lol', region: 'global', icp: '', verified: true, enabled: true, priority: 30 }
+  { url: 'wss://nos.lol', region: 'global', icp: '', verified: true, enabled: true, priority: 30 },
+  { url: 'wss://relay.nostr.band', region: 'global', icp: '', verified: false, enabled: true, priority: 40 },
+  { url: 'wss://nostr.wine', region: 'global', icp: '', verified: false, enabled: true, priority: 50 },
+  { url: 'wss://offchain.pub', region: 'global', icp: '', verified: false, enabled: true, priority: 60 },
+  { url: 'wss://nostr.bitcoiner.social', region: 'global', icp: '', verified: false, enabled: true, priority: 70 },
+  { url: 'wss://relay.snort.social', region: 'global', icp: '', verified: false, enabled: true, priority: 80 },
+  { url: 'wss://relay.primal.net', region: 'global', icp: '', verified: false, enabled: true, priority: 90 },
+  { url: 'wss://relay.nostr.net', region: 'global', icp: '', verified: false, enabled: true, priority: 100 },
+  { url: 'wss://nostr.mom', region: 'global', icp: '', verified: false, enabled: true, priority: 110 },
+  { url: 'wss://relay.nostr.bg', region: 'global', icp: '', verified: false, enabled: true, priority: 120 }
 ]
 
 /** 实际启用的默认池（≥MIN_RELAY_POOL 条）。用户添加的中继由 store 另行并入。 */
