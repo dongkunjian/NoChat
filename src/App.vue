@@ -139,6 +139,13 @@ const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showR
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
 
 async function start() {
+  // 铁律：手机是身份唯一源头。PC/平板无身份时绝不能创建身份，
+  // 必须进「手机扫码连接」页（新设备出码 → 手机扫码批准），否则就会出现
+  // "PC 装完 PWA 一打开就让其抄 12 个词"的错误逻辑（老板 2026-12-10 判例）。
+  if (!isPhone) {
+    router.push('/add-device')
+    return
+  }
   if (creating.value) return
   creating.value = true
   error.value = ''

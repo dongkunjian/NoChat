@@ -120,8 +120,35 @@ export function inviteUrl(cardJson: string, base?: string): string {
  * 离线种子是 file://，手机打不开，回退到种子清单里**最该推荐的那一个**（06 篇 §3.4(e)：国内首选）。
  * 「最该推荐」= verified 优先、priority 次之；今天等于 GitHub，境内镜像上线并实测通过后会自动变成境内节点。
  */
+/**
+ * 「可被手机扫的基址」：邀请/安装/添加设备的二维码都用它。
+ * 铁律：二维码必须指向公网可信 HTTPS 地址。本地开发地址（127.0.0.1 / localhost /
+ * 局域网 192.168/10/172.16-31）手机扫不开，或命中自签证书告警（"此连接非私人连接"），
+ * 一律回退到种子清单里最该推荐的公网入口（今天 = GitHub Pages，可信证书手机能扫）。
+ * 在线 fork / 自定义域名（含 localhost 以外的任意 host）保持「跟随当前站点」不变。
+ */
+export function scannableBase(): string {
+  // 原始完整 URL（去 hash/query）：http(s) 下取目录基址，file:// 下保留文件路径语义
+  const href = (typeof window !== 'undefined' && window.location && window.location.href)
+    ? window.location.href.split('#')[0].split('?')[0]
+    : DEFAULT_ORIGIN
+  // file:// 等非 http(s) 交给调用方既有兜底（installUrl 回退种子入口；createClaim 保留原路径）
+  if (!/^https?:\/\//i.test(href)) return href
+  try {
+    const u = new URL(href)
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+    const local = h === 'localhost' || h === '::1'
+      || /^127\./.test(h)
+      || /^10\./.test(h)
+      || /^192\.168\./.test(h)
+      || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    if (local) return DEFAULT_ORIGIN
+  } catch { /* 解析失败按公网处理，保持原样 */ }
+  return href.slice(0, href.lastIndexOf('/') + 1)
+}
+
 export function installUrl(base?: string): string {
-  let origin = base || currentOrigin()
+  let origin = base || scannableBase()
   if (!/^https?:\/\//i.test(origin)) origin = suggestedMirrors()[0]?.url || MIRRORS[0]
   return origin.replace(/\/$/, '') + '/'
 }

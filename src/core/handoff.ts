@@ -30,6 +30,7 @@ import type { WireEvent, DeviceInfo } from './types'
 import { relay } from './relay'
 import { getIdentity, getDeviceId, listDevices, saveDevices } from './db'
 import { syncDevice } from './sync'
+import { scannableBase } from './config'
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -139,9 +140,9 @@ function b64urlToHex(s: string): string {
 }
 
 function currentBase(): string {
-  const href = (typeof window !== 'undefined' && window.location)
-    ? window.location.href.split('#')[0].split('?')[0] : 'https://dongkunjian.github.io/NoChat/'
-  return href.replace(/\/$/, '')
+  // 二维码必须手机能扫：本地/回环/局域网地址回退到公网可信入口（GitHub Pages），
+  // fork/在线域名保持跟随当前站点（抗封铁律）。
+  return scannableBase().replace(/\/$/, '')
 }
 
 // 新设备：生成一次性密钥对与扫码地址。
