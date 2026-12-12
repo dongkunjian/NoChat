@@ -20,6 +20,7 @@ import {
   RECOVER_RATE_LIMIT_LONG_MAX, tag
 } from './distributed-constants'
 import { relay } from './relay'
+import { randomUuid } from './capabilities'
 
 /** §4.4 恢复状态。 */
 export type RecoverState =
@@ -60,7 +61,7 @@ export interface BackupPayload {
 }
 
 const newSession = (): RecoverSession => ({
-  id: crypto.randomUUID(), ownerPub: '', epoch: 1, startedAt: Date.now(), state: 'idle', rounds: 0,
+  id: randomUuid(), ownerPub: '', epoch: 1, startedAt: Date.now(), state: 'idle', rounds: 0,
   nextRoundAt: 0, pagesAsked: 0, received: { events: 0, bytes: 0, holders: [] },
   merged: { contacts: 0, groups: 0, posts: 0, messages: 0 }
 })

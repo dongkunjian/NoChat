@@ -27,6 +27,7 @@ import type {
 import { DIST_EVENT_KIND, POST_PLAINTEXT_MAX_BYTES, SHARD_MAX_BYTES, tag } from './distributed-constants'
 import { relay } from './relay'
 import { getThemePref, setThemePref } from './theme'
+import { randomUuid } from './capabilities'
 
 /** 本机 deviceId 的内存缓存（同步包里几乎每条都要带 device 字段）。 */
 let cachedDeviceId = ''
@@ -262,7 +263,7 @@ export async function publishSyncPacket(packet: SyncOp | SyncSnapshot): Promise<
   const deviceId = await myDeviceId()
   const payload = JSON.stringify(packet)
   const content = await encryptFor(id.xPubHex, payload)
-  const sid = crypto.randomUUID()
+  const sid = randomUuid()
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.SELF_SYNC,
     [['p', id.edPubHex], ['v', '1'], ['d', deviceId], ['sid', sid]], content)
   return relay.publish(ev)

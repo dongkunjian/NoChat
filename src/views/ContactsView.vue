@@ -101,7 +101,7 @@ onMounted(() => store.refresh())
     <template v-else>
       <header class="nc-header nc-header--top">
         <span class="nc-header__title">{{ t('home.tab.contacts') }}</span>
-        <button class="nc-icon-btn" :aria-label="t('aria.addFriend')" @click="router.push('/add-friend')">
+        <button class="nc-icon-btn" :aria-label="t('aria.addFriend')" @click="router.push('/add-friend/no')">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
         </button>
       </header>
@@ -135,7 +135,7 @@ onMounted(() => store.refresh())
           </div>
           <div class="nc-empty__title">{{ t('contacts.empty.title') }}</div>
           <p class="nc-empty__desc" v-html="t('contacts.empty.desc')"></p>
-          <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend')">
+          <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend/no')">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
             {{ t('contacts.addFirst') }}
           </button>

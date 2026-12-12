@@ -210,25 +210,43 @@ export const MIN_DOMESTIC_RELAYS = 1
  * ICP 只是可选展示，绝不参与启用判断。新增条目标 verified=false＝尚未在本地实测，
  * verified=false 表示尚未实测；仅作展示与降级候选筛选，不影响启用与并发连接。
  */
+/**
+ * 默认中继清单（数组顺序即 failover 优先序，priority 越小越先）。
+ * 国内可达靠"多路由 + 用户自助添加 + 公共种子中继"实现，不靠任何主体备案：
+   ·   region='cn'：境内/近场可达候选（自建占位 + 华人社区中继 + CF Workers 自建参考）；实测通过的节点紧随其后优先兜底；
+ *   · region='global'：真实、公开、免费的公共 nostr 中继，按对国内可达经验排序兜底。
+ * 全部 wss://、全部 enabled=true。连接层并发连接所有启用项（见 core/relay.ts），
+ * 任一节点挂掉由其余节点顶上（nextRelay / 指数退避重连），不存在单点。
+ * ICP 只是可选展示，绝不参与启用判断。verified=false 表示尚未实测或实测被墙，仅作展示与降级候选筛选。
+ *
+ * 2026-12-13 国内网络实测（程序员WB/relay-health.mjs，WSS 握手 + REQ 回帧 + EVENT 发布路径三测）：
+ *   ✅ verified=true 共 5 条全功能可用：siamstr(1.6s) / minibolt(1.4s) / highlighter(1.1s)
+ *      / nostr.net(1.7s) / nostr.info(0.9~5s)。此前 10 条境外节点（damus/nos.lol/snort/primal 等）
+ *      全部握手黑洞——这正是"NC 号加好友跑不通"的 P0 根因，国内节点现已前置。
+ *   ⚠️ relays.diggoo.com：CF Workers 自建样例（zhoupingxiao/nostr-relay-proxy），握手 2s 可通，
+ *      但 REQ/EVENT 均要求 AUTH（NIP-42），匿名加好友跑不通 → 留作自建参考，不标 verified。
+ */
 export const RELAY_PRESETS: RelayPreset[] = [
   // 境内 / 近场优先（region=cn）：自建模板保留首位（不进运行时连接池，见 db.ts）
   { url: DOMESTIC_RELAY.url, region: 'cn', icp: DOMESTIC_RELAY.icp, verified: false, enabled: true, priority: 1 },
-  // 2026-12-11 本机实测：WebSocket 握手 + Nostr REQ/EOSE 均通过，前置为首选兜底
-  { url: 'wss://relay.nostr.info', region: 'global', icp: '', verified: true, enabled: true, priority: 2 },
-  { url: 'wss://relay.nostr.net', region: 'global', icp: '', verified: true, enabled: true, priority: 3 },
-  // 境内公共候选：TLS 可通但本机 WS 握手失败，标未实测，不虚报 verified
-  { url: 'wss://relay.f7z.io', region: 'cn', icp: '', verified: false, enabled: true, priority: 4 },
-  // 全球公共中继兜底（region=global）——公开免费候选，未在当前网络实测的一律 verified=false
-  { url: 'wss://relay.damus.io', region: 'global', icp: '', verified: false, enabled: true, priority: 10 },
-  { url: 'wss://nos.lol', region: 'global', icp: '', verified: false, enabled: true, priority: 20 },
-  { url: 'wss://relay.nostr.band', region: 'global', icp: '', verified: false, enabled: true, priority: 30 },
-  { url: 'wss://nostr.wine', region: 'global', icp: '', verified: false, enabled: true, priority: 40 },
-  { url: 'wss://offchain.pub', region: 'global', icp: '', verified: false, enabled: true, priority: 50 },
-  { url: 'wss://nostr.bitcoiner.social', region: 'global', icp: '', verified: false, enabled: true, priority: 60 },
-  { url: 'wss://relay.snort.social', region: 'global', icp: '', verified: false, enabled: true, priority: 70 },
-  { url: 'wss://relay.primal.net', region: 'global', icp: '', verified: false, enabled: true, priority: 80 },
-  { url: 'wss://nostr.mom', region: 'global', icp: '', verified: false, enabled: true, priority: 90 },
-  { url: 'wss://relay.nostr.bg', region: 'global', icp: '', verified: false, enabled: true, priority: 100 }
+  // 2026-12-13 本机（国内网络）实测：WSS 握手 1.6s + REQ 回 EVENT 1.6s + EVENT 发布路径开放，泰国华人社区中继
+  { url: 'wss://relay.siamstr.com', region: 'cn', icp: '', verified: true, enabled: true, priority: 2 },
+  // CF Workers 自建参考实例：握手可通但 REQ/EVENT 要求 AUTH（NIP-42），加好友走不通，仅证明自建路线国内可达
+  { url: 'wss://relays.diggoo.com', region: 'cn', icp: '', verified: false, enabled: true, priority: 3 },
+  // —— 全球实测可用（2026-12-13 国内网络三测通过，verified=true）——
+  { url: 'wss://relay.minibolt.info', region: 'global', icp: '', verified: true, enabled: true, priority: 4 },
+  { url: 'wss://relay.highlighter.com', region: 'global', icp: '', verified: true, enabled: true, priority: 5 },
+  { url: 'wss://relay.nostr.net', region: 'global', icp: '', verified: true, enabled: true, priority: 6 },
+  { url: 'wss://relay.nostr.info', region: 'global', icp: '', verified: true, enabled: true, priority: 7 },
+  // —— 全球兜底：2026-12-13 实测被墙（握手黑洞）或未实测，verified=false，留着做失效兜底与海外用户 ——
+  { url: 'wss://nos.lol', region: 'global', icp: '', verified: false, enabled: true, priority: 10 },
+  { url: 'wss://relay.damus.io', region: 'global', icp: '', verified: false, enabled: true, priority: 11 },
+  { url: 'wss://relay.nostr.band', region: 'global', icp: '', verified: false, enabled: true, priority: 12 },
+  { url: 'wss://offchain.pub', region: 'global', icp: '', verified: false, enabled: true, priority: 13 },
+  { url: 'wss://nostr.wine', region: 'global', icp: '', verified: false, enabled: true, priority: 14 },
+  { url: 'wss://nostr.bitcoiner.social', region: 'global', icp: '', verified: false, enabled: true, priority: 15 },
+  { url: 'wss://relay.snort.social', region: 'global', icp: '', verified: false, enabled: true, priority: 16 },
+  { url: 'wss://relay.primal.net', region: 'global', icp: '', verified: false, enabled: true, priority: 17 }
 ]
 /** 实际启用的默认池（≥MIN_RELAY_POOL 条）。用户添加的中继由 store 另行并入。 */
 export function defaultRelays(): RelayPreset[] {

@@ -149,8 +149,13 @@ export function isKnownKind(kind: number): kind is EventKind {
 }
 
 /** kind 值 → 常量名（日志/审计/测试可读性用，**不要**拿它做业务分支） */
+// 低版本 iOS 兼容：Object.fromEntries 在 iOS 12 不存在，改等价循环（无运行时差异）。
 export const EVENT_KIND_NAME: Readonly<Record<number, keyof typeof EVENT_KIND>> = Object.freeze(
-  Object.fromEntries(Object.entries(EVENT_KIND).map(([name, value]) => [value, name])) as Record<number, keyof typeof EVENT_KIND>
+  (() => {
+    const out = {} as Record<number, keyof typeof EVENT_KIND>
+    for (const [name, value] of Object.entries(EVENT_KIND)) out[value as number] = name as keyof typeof EVENT_KIND
+    return out
+  })()
 )
 
 /** kind 值 → 常量名；未登记返回 undefined（不抛错：未知 kind 必须能安全忽略） */

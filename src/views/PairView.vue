@@ -13,6 +13,7 @@ import type { HandoffApproval } from '../core/handoff'
 import { getIdentity } from '../core/db'
 import { fromHex } from '../core/crypto'
 import { bytesToPhrase } from '../core/mnemonic'
+import { useQrScanner } from '../core/qrScan'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
@@ -20,10 +21,10 @@ const store = useAppStore()
 const { t, locale } = useI18n()
 
 type Stage = 'scan' | 'confirm' | 'done' | 'error'
-type CamState = 'idle' | 'starting' | 'scanning' | 'denied' | 'unsupported' | 'failed'
 
 const stage = ref<Stage>('scan')
-const cam = ref<CamState>('idle')
+const video = ref<HTMLVideoElement | null>(null)
+/** 手动输入/扫到无关码时的提示（状态类提示由 scanner state 派生） */
 const camMsg = ref('')
 const manual = ref('')
 const manualOpen = ref(false)
@@ -42,9 +43,6 @@ const agreeSas = ref(false)
 let approval: HandoffApproval | null = null
 let deadline = 0
 let tick: ReturnType<typeof setInterval> | null = null
-let stream: MediaStream | null = null
-let raf = 0
-const video = ref<HTMLVideoElement | null>(null)
 
 const countdown = computed(() => {
   const s = Math.max(0, Math.ceil(remaining.value / 1000))
@@ -57,15 +55,28 @@ const sasParts = computed(() => {
 })
 const canApprove = computed(() => agreeSas.value && !expired.value && !busy.value && !!approval)
 
-function stopCam() {
-  if (raf) { cancelAnimationFrame(raf); raf = 0 }
-  stream?.getTracks().forEach(t => t.stop())
-  stream = null
-}
+// ---- 相机扫码（统一走 useQrScanner：BarcodeDetector 缺失自动落 jsQR，iOS 全系可用）----
+const { state: cam, start: startCam, stop: stopCam } = useQrScanner({
+  video,
+  intervalMs: 200,
+  onCode(raw) {
+    const parsed = parseClaim(String(raw || ''))
+    if (parsed) { void beginConfirm(parsed.s, parsed.x); return }
+    // 扫到无关二维码：与旧实现一致不中断，提示后继续扫（scanner 解码成功即停，这里重启）
+    camMsg.value = t('pair.cam.wrongCode')
+    void startCam()
+  },
+  onError() { /* 状态机已落到 denied/failed */ }
+})
 
-function stopTick() {
-  if (tick) { clearInterval(tick); tick = null }
-}
+/** 相机状态 → 提示文案（状态类）；camMsg 保留给"扫到无关码"这类即时提示 */
+const camWarn = computed(() => {
+  if (camMsg.value) return camMsg.value
+  if (cam.value === 'denied') return t('pair.cam.denied')
+  if (cam.value === 'failed') return t('pair.cam.failed')
+  if (cam.value === 'unsupported') return t('pair.cam.noCamera')
+  return ''
+})
 
 /** 从扫到的文本里取出 s / x（兼容 #/add-device?s=..&x=.. 与 ?s=..&x=.. 两种写法） */
 function parseClaim(raw: string): { s: string; x: string } | null {
@@ -128,52 +139,8 @@ async function beginConfirm(s: string, x: string) {
   }
 }
 
-/** 有 BarcodeDetector 就真扫；没有就只给取景框 + 手动输入（不假成功） */
-async function startCam() {
-  cam.value = 'starting'
-  camMsg.value = ''
-  const hasDetector = typeof (window as any).BarcodeDetector !== 'undefined'
-  if (!navigator.mediaDevices?.getUserMedia) {
-    cam.value = 'unsupported'
-    camMsg.value = t('pair.cam.noCamera')
-    return
-  }
-  if (!hasDetector) {
-    cam.value = 'unsupported'
-    camMsg.value = t('pair.cam.noDetector')
-    return
-  }
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-    cam.value = 'scanning'
-    if (video.value) {
-      video.value.srcObject = stream
-      await video.value.play().catch(() => { /* 自动播放被拦就等用户点 */ })
-    }
-    loop()
-  } catch (e) {
-    const name = e instanceof Error ? e.name : ''
-    cam.value = name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'failed'
-    camMsg.value = cam.value === 'denied' ? t('pair.cam.denied') : t('pair.cam.failed')
-  }
-}
-
-function loop() {
-  const detector = new (window as any).BarcodeDetector({ formats: ['qr_code'] })
-  const step = async () => {
-    if (cam.value !== 'scanning' || stage.value !== 'scan' || !video.value) return
-    try {
-      const codes = await detector.detect(video.value)
-      const raw = codes?.[0]?.rawValue
-      if (typeof raw === 'string' && raw.trim()) {
-        const parsed = parseClaim(raw)
-        if (parsed) { void beginConfirm(parsed.s, parsed.x); return }
-        camMsg.value = t('pair.cam.wrongCode')
-      }
-    } catch { /* 单帧失败继续扫 */ }
-    raf = requestAnimationFrame(() => void step())
-  }
-  void step()
+function stopTick() {
+  if (tick) { clearInterval(tick); tick = null }
 }
 
 function submitManual() {
@@ -224,7 +191,7 @@ function reject() {
   msg.value = ''
   detail.value = ''
   camMsg.value = ''
-  void startCam()
+  void startCam()   // 回到扫码阶段，相机重新拉起（jsQR 回退路径）
 }
 
 function back() {
@@ -259,7 +226,7 @@ onUnmounted(() => { stopCam(); stopTick() })
 
         <div class="pr__tip">{{ cam === 'starting' ? t('pair.cam.starting') : t('pair.cam.align') }}</div>
 
-        <p v-if="camMsg" class="nc-warning-box pr__warn">{{ camMsg }}</p>
+        <p v-if="camWarn" class="nc-warning-box pr__warn">{{ camWarn }}</p>
         <button v-if="cam === 'denied' || cam === 'failed'" class="pr__retry" @click="startCam">{{ t('pair.cam.retry') }}</button>
 
         <button class="pr__ghost" @click="manualOpen = !manualOpen">

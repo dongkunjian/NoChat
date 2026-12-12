@@ -2,7 +2,9 @@
 // 我的设备（方案 §1.2 路径 E / U2-3）
 //
 // 任何一端都能进——不再有「只有主设备才能管设备」。
-// 两个动作：「添加设备」→ /add-device；「移出」→ 二次确认弹层。
+// 老板 2026-12-12：「05-添加设备」这一页废除，没有「添加设备」这个功能，只有扫一扫。
+// 所以本页不再有「添加新设备」入口，只留说明：在 PC/平板上打开 NoChat，用本机扫一扫扫它的登录码。
+// 唯一动作：「移出」→ 二次确认弹层。
 //
 // 口径铁律（§6.3，逐字，不许软化）：
 //   无中心架构下「移出」= 不再给这台设备同步，不是远程销毁。
@@ -70,9 +72,6 @@ onMounted(async () => {
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
       </button>
       <span class="nc-header__title">{{ t('me.devices.title') }}</span>
-      <button class="nc-icon-btn" aria-label="添加设备" @click="router.push('/add-device')">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-      </button>
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
@@ -101,9 +100,12 @@ onMounted(async () => {
         </div>
       </div>
 
-      <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-device')">
-        {{ t('device.add') }}
-      </button>
+      <!-- 老板 2026-12-12：没有「添加设备」这个功能，只有扫一扫。
+           这里只留说明——去 PC/平板打开 NoChat 出登录码，再用本机扫一扫扫它。 -->
+      <div class="nc-honest nc-u-mt-4">
+        <p class="nc-honest__lead">{{ t('device.scanToAdd.title') }}</p>
+        <p>{{ t('device.scanToAdd.desc') }}</p>
+      </div>
 
       <!-- §6.3 逐字：/devices 页底部固定说明 -->
       <div class="nc-honest nc-u-mt-5">

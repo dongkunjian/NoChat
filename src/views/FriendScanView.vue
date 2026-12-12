@@ -1,202 +1,341 @@
 <script setup lang="ts">
-// 扫一扫（画布 #friend-scan，01 篇 S17）
-// 画布口径：navbar「扫一扫」+ 右上加号 → 280×280 取景框（2px 品牌色描边、radius 14、margin 60 auto）
-// → 框里一枚二维码示意图 + 一条扫描线 → 提示「把朋友的身份二维码放进框里」
-// → 两个描边按钮「扫到好友码」「扫不到码」。
-// 真机走 getUserMedia + BarcodeDetector；不给相机就退回手动输入NC号，别留死路（S17）。
-import { ref, onMounted, onUnmounted } from 'vue'
+// 扫一扫 · 全屏扫码相机（老板 2026-12-13 定稿口径）
+//
+// 老板原话：「14-扫一扫 应该是一个全屏扫码相机，其他按钮文字，都不需要。
+// 扫到好友的NC二维码，就加好友。扫到PC、平板端的登录码，就让这两端登录，其他没有了。」
+//
+// 所以这一屏只做三件事，别的一律不做：
+//   1) 相机画面铺满全屏（fixed inset:0 + object-fit:cover）：没有标题栏、没有返回键、没有加号、
+//      没有说明文字、没有任何按钮。退出只靠系统返回手势 / 返回键。
+//   2) 扫到「设备登录码」（#/add-device?s=<32位hex>&x=<base64url>）→ 先关相机 → 跳 /add-device，
+//      由 AddDeviceView 走它自己的批准流程（本屏不碰设备逻辑，也不改那个文件）。
+//   3) 扫到「好友名片码」（?c=<名片JSON> 或裸 JSON，且带 p.pubkey / p.xpub）→ 发好友请求；
+//      成功盖一层对勾 + 一行「已发送好友请求」，1.2s 后返回上一页。
+//   4) 其余任何码（WiFi、网址、纯文本、别人家的码）→ 什么都不做，继续扫，不弹窗不报错不留字。
+//
+// 唯一允许出现的文字：相机打不开时的一行提示（点屏幕重试），以及上面那一行结果。
+// 复用 core/qrScan 的统一扫码能力（BarcodeDetector 快路径 + 内置 jsQR 兜底），不自己写 getUserMedia。
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQrScanner } from '../core/qrScan'
-import { parseCard } from '../core/friend'
-import type { Profile } from '../core/types'
-import FriendScanResultView from './FriendScanResultView.vue'
+import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
-const { t, locale } = useI18n()
+const store = useAppStore()
+const { t } = useI18n()
 
-type ResultState = 'ok' | 'fail'
+/** scan=正常取景；ok=好友请求已发出；fail=码像名片但验签不过 */
+type Phase = 'scan' | 'ok' | 'fail'
 
-const result = ref<ResultState | null>(null)
-const peer = ref<Profile | null>(null)
-const peerNC = ref('')
-const failReason = ref('')
-
-// 名片里不带NC号（见 core/types 的 Profile），号码存在本机号码表里；查得到就显示，查不到就不显示
-function lookupNC(pub: string): string {
-  try {
-    const raw = localStorage.getItem('nochat-nc-map')
-    const map = raw ? JSON.parse(raw) as Record<string, string> : {}
-    return map[pub] || ''
-  } catch { return '' }
-}
-
+const phase = ref<Phase>('scan')
 const videoEl = ref<HTMLVideoElement | null>(null)
-// 先请求相机权限，再选解码器：BarcodeDetector 缺失（iOS Safari）也能打开相机，
-// 由本地 jsQR 兜底；权限被拒/相机占用/无相机 API 的状态直接驱动提示与手动输入入口。
+/** 一次只处理一个码：正在发请求/正在跳转时忽略后续解码结果 */
+const busy = ref(false)
+/** 防止相机重启叠加（qrScan 在回调前会自己 stop，继续扫必须重新 start） */
+let restarting = false
+let hold: ReturnType<typeof setTimeout> | null = null
+
 const { state, start, stop } = useQrScanner({ video: videoEl, onCode })
 
-// 扫到的内容先验签：签名对不上就是被改过的码，按「不是名片码」处理
-async function onCode(text: string) {
-  if (result.value) return
+/** 相机不可用（被拒 / 无 API / 打开失败）：这是本屏唯一允许出现提示文字的情况 */
+const camError = computed(
+  () => state.value === 'denied' || state.value === 'unsupported' || state.value === 'failed'
+)
+/** 只有真在扫的时候才画扫描线，别在相机没开时假装在扫 */
+const lineVisible = computed(
+  () => phase.value === 'scan' && (state.value === 'starting' || state.value === 'scanning')
+)
+
+function clearHold() {
+  if (hold) { clearTimeout(hold); hold = null }
+}
+
+/**
+ * 记一笔「已发出的申请」：FriendProfileView 靠 `nochat-sent-requests` 显示「等待对方验证」，
+ * 扫码加好友和输入NC号加好友必须写同一本账，否则同一个人两种入口看到的状态不一样。
+ * 存不下不影响主流程。
+ */
+const SENT_KEY = 'nochat-sent-requests'
+function rememberSent(pubkey: string, name: string) {
   try {
-    const p = await parseCard(text)
-    stop()
-    peer.value = p
-    peerNC.value = lookupNC(p.pubkey)
-    failReason.value = ''
-    result.value = 'ok'
-  } catch {
-    stop()
-    failReason.value = 'tampered'
-    result.value = 'fail'
+    const raw = localStorage.getItem(SENT_KEY)
+    const map = raw ? JSON.parse(raw) as Record<string, unknown> : {}
+    map[pubkey] = { ts: Date.now(), name }
+    localStorage.setItem(SENT_KEY, JSON.stringify(map))
+  } catch { /* 存不下不影响加好友 */ }
+}
+
+/** 退出：优先回上一页；直接深链进来没有上一页时落到消息页，别把用户卡在全屏相机里 */
+function leave() {
+  const back = (window.history.state as { back?: string } | null)?.back
+  if (back) router.back()
+  else void router.replace('/messages')
+}
+
+/**
+ * 从扫到的文本里取出 s / x（与 AddDeviceView.parseClaim 同一口径）：
+ * 兼容 `https://…/#/add-device?s=..&x=..`、`#/add-device?s=..&x=..`、裸 `?s=..&x=..`。
+ * s = 32 位 hex（sessionId），x = base64url 无填充公钥（≥20 字符）。
+ */
+function parseClaim(raw: string): { s: string; x: string } | null {
+  const text = String(raw || '').trim()
+  if (!text) return null
+  const qs = text.includes('?') ? text.slice(text.indexOf('?') + 1).split('#')[0] : text
+  let params: URLSearchParams
+  try { params = new URLSearchParams(qs) } catch { return null }
+  const s = (params.get('s') || '').trim()
+  const x = (params.get('x') || '').trim()
+  if (!/^[0-9a-f]{32}$/i.test(s) || !/^[A-Za-z0-9_-]{20,}$/.test(x)) return null
+  return { s, x }
+}
+
+/** 好友名片码：`?c=<encodeURIComponent(名片JSON)>` 链接，或直接是裸 JSON 文本 */
+function extractCard(raw: string): string {
+  const text = String(raw || '').trim()
+  if (!text) return ''
+  const looksLikeLink = /^https?:\/\//i.test(text) || text.startsWith('#') || text.includes('?c=')
+  if (looksLikeLink && text.includes('?')) {
+    const qs = text.slice(text.indexOf('?') + 1).split('#')[0]
+    try {
+      const c = new URLSearchParams(qs).get('c') || ''
+      if (c) return c
+    } catch { /* 不是标准 query，往下按裸 JSON 再试一次 */ }
   }
+  if (text.startsWith('{')) return text
+  return ''
 }
 
-
-// 「扫不到码」：不是名片码 / 太模糊 / 被改过，共用一张失败页，文案不同（S19）
-function manualFail() {
-  stop()
-  failReason.value = 'unreadable'
-  result.value = 'fail'
+/**
+ * 只做形状判断：名片必须是 { p: { pubkey, xpub, … } }。
+ * 形状不对 = 别人家的码 / 网址 / 文本 → 静默继续扫（老板要求：其他什么都没有）。
+ * 形状对但签名验不过 → 交给 store 抛错，那一层才提示「不是有效的NC二维码」。
+ */
+function isCardShape(json: string): boolean {
+  try {
+    const obj = JSON.parse(json) as { p?: { pubkey?: unknown; xpub?: unknown } }
+    const p = obj?.p
+    return typeof p?.pubkey === 'string' && p.pubkey.length > 0
+      && typeof p?.xpub === 'string' && p.xpub.length > 0
+  } catch { return false }
 }
 
+/**
+ * 继续取景。qrScan 在把码交给 onCode 之前会自己 stop()（省电 + 防重复解码），
+ * 所以「没结果」之后必须重新 start() 才继续扫；这里加锁，避免相机被并发重启。
+ */
+async function resume() {
+  if (restarting) return
+  restarting = true
+  try { await start() } finally { restarting = false }
+}
+
+/** 相机打不开时点屏幕重试（成功扫到码时不做任何事） */
 function retry() {
-  result.value = null
-  peer.value = null
-  peerNC.value = ''
-  failReason.value = ''
-  state.value = 'idle'
+  if (!camError.value) return
+  void resume()
 }
 
-function backToInput() { router.push('/add-friend/no') }
+async function onCode(raw: string) {
+  if (busy.value || phase.value !== 'scan') return
+  const text = String(raw || '').trim()
+  if (!text) return
 
-onMounted(() => { /* 让用户主动点「扫到好友码」才开相机，避免一进页面就弹授权 */ })
-onUnmounted(stop)
+  // ① 设备登录码（PC / 平板出的码）：让那一端登录
+  const claim = parseClaim(text)
+  if (claim) {
+    busy.value = true
+    stop()
+    try {
+      await router.replace({ path: '/add-device', query: { s: claim.s, x: claim.x } })
+    } catch {
+      busy.value = false
+      void resume()
+    }
+    return
+  }
+
+  // ② 好友名片码：加好友（store 内部会 parseCard 验签，本屏不重复实现验签）
+  const card = extractCard(text)
+  if (card && isCardShape(card)) {
+    busy.value = true
+    stop()
+    try {
+      const peer = await store.sendFriendRequest(card, '')
+      rememberSent(peer.pubkey, peer.displayName || '')
+      phase.value = 'ok'
+      clearHold()
+      hold = setTimeout(leave, 1200)
+    } catch {
+      // 码长得像名片但签名对不上：说一句，然后继续扫（不退出、不弹窗）
+      phase.value = 'fail'
+      clearHold()
+      hold = setTimeout(() => {
+        phase.value = 'scan'
+        busy.value = false
+        void resume()
+      }, 1600)
+    }
+    return
+  }
+
+  // ③ 其他任何码：静默继续（不提示、不弹窗、不留字），重新开相机接着扫
+  void resume()
+}
+
+onMounted(() => { void resume() })
+onUnmounted(() => {
+  clearHold()
+  stop()
+})
 </script>
 
 <template>
-  <section class="nc-page nc-page--form">
-    <!-- 结果页：识别成功 / 没识别到，共用一张页面，只换图标和文案 -->
-    <FriendScanResultView
-      v-if="result"
-      :state="result"
-      :profile="peer"
-      :nc="peerNC"
-      :reason="failReason"
-      @retry="retry"
-      @back="backToInput"
-    />
+  <!-- 全屏相机：fixed inset:0 盖住整个视口（含底部 tabbar），z-index 高于现有最高层 80 -->
+  <div class="nc-scan" @click="retry">
+    <video ref="videoEl" class="nc-scan__video" playsinline muted></video>
 
-    <template v-else>
-      <header class="nc-header nc-header--center">
-        <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
-        </button>
-        <span class="nc-header__title">{{ t('friend.scan.title') }}</span>
-        <button class="nc-icon-btn" aria-label="按NC号加好友" @click="backToInput">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
-        </button>
-      </header>
+    <!-- 取景框：只有四角 + 一条扫描线，一个字都没有 -->
+    <div v-if="phase === 'scan'" class="nc-scan__frame" aria-hidden="true">
+      <span class="nc-scan__corner nc-scan__corner--tl"></span>
+      <span class="nc-scan__corner nc-scan__corner--tr"></span>
+      <span class="nc-scan__corner nc-scan__corner--bl"></span>
+      <span class="nc-scan__corner nc-scan__corner--br"></span>
+      <div v-if="lineVisible" class="nc-scan__line"></div>
+    </div>
 
-      <div class="nc-page__body nc-page__scroll">
-        <!-- 画布 .scan-frame：280×280、2px --brand 描边、radius 14、margin 60 auto -->
-        <div class="nc-scan__frame">
-          <video v-show="state === 'scanning'" ref="videoEl" class="nc-scan__video" playsinline muted></video>
+    <!-- 相机不可用：唯一允许的一行提示，点屏幕重试 -->
+    <p v-if="state === 'denied'" class="nc-scan__err">{{ t('friend.scan.noCamera') }}</p>
+    <p v-else-if="state === 'unsupported'" class="nc-scan__err">{{ t('friend.scan.unsupported') }}</p>
+    <p v-else-if="state === 'failed'" class="nc-scan__err">{{ t('friend.scan.camFailed') }}</p>
 
-          <!-- 未开相机时的二维码示意图（画布同款装饰块） -->
-          <svg v-if="state !== 'scanning'" class="nc-scan__ghost" viewBox="0 0 200 200" aria-hidden="true">
-            <rect width="200" height="200" fill="var(--bg)" />
-            <g fill="var(--text-tertiary)" opacity=".38">
-              <rect x="24" y="24" width="44" height="44" rx="4" />
-              <rect x="36" y="36" width="20" height="20" rx="2" fill="var(--surface)" />
-              <rect x="132" y="24" width="44" height="44" rx="4" />
-              <rect x="144" y="36" width="20" height="20" rx="2" fill="var(--surface)" />
-              <rect x="24" y="132" width="44" height="44" rx="4" />
-              <rect x="36" y="144" width="20" height="20" rx="2" fill="var(--surface)" />
-              <rect x="86" y="26" width="10" height="10" /><rect x="106" y="26" width="10" height="10" />
-              <rect x="86" y="46" width="10" height="10" /><rect x="106" y="46" width="10" height="10" />
-              <rect x="26" y="86" width="10" height="10" /><rect x="46" y="86" width="10" height="10" />
-              <rect x="66" y="86" width="10" height="10" /><rect x="86" y="86" width="10" height="10" />
-              <rect x="106" y="86" width="10" height="10" /><rect x="126" y="86" width="10" height="10" />
-              <rect x="146" y="86" width="10" height="10" /><rect x="166" y="86" width="10" height="10" />
-              <rect x="86" y="106" width="10" height="10" /><rect x="126" y="106" width="10" height="10" />
-              <rect x="166" y="106" width="10" height="10" />
-              <rect x="86" y="126" width="10" height="10" /><rect x="106" y="126" width="10" height="10" />
-              <rect x="146" y="126" width="10" height="10" /><rect x="166" y="126" width="10" height="10" />
-              <rect x="86" y="146" width="10" height="10" /><rect x="126" y="146" width="10" height="10" />
-              <rect x="86" y="166" width="10" height="10" /><rect x="106" y="166" width="10" height="10" />
-              <rect x="146" y="166" width="10" height="10" />
-            </g>
-          </svg>
+    <!-- 好友请求已发出：对勾 + 一行字，1.2s 后自动返回 -->
+    <div v-if="phase === 'ok'" class="nc-scan__done">
+      <svg class="nc-scan__ico nc-scan__ico--ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" />
+        <path d="m8 12 3 3 5-6" />
+      </svg>
+      <p class="nc-scan__tip">{{ t('friend.scan.sent') }}</p>
+    </div>
 
-          <!-- 扫描线：画布 .scan-line，left/right 20、高 2、品牌色 + 微光 -->
-          <div v-if="state !== 'denied' && state !== 'unsupported' && state !== 'failed'" class="nc-scan__line"></div>
-        </div>
-
-        <p class="nc-scan__tip">{{ t('friend.scan.hint') }}</p>
-
-        <p v-if="state === 'denied'" class="nc-hint nc-warn nc-u-mx-4">{{ t('friend.scan.noCamera') }}</p>
-        <p v-else-if="state === 'unsupported'" class="nc-hint nc-warn nc-u-mx-4">{{ t('friend.scan.unsupported') }}</p>
-        <p v-else-if="state === 'failed'" class="nc-hint nc-warn nc-u-mx-4">{{ t('identity.scan.cameraBusy') }}</p>
-
-        <div class="nc-scan__acts">
-          <button class="nc-btn nc-btn--secondary nc-btn--block" :disabled="state === 'starting'" @click="start">
-            {{ state === 'scanning' ? t('friend.scan.scanning') : state === 'starting' ? t('identity.scan.openingCamera') : (state === 'denied' || state === 'failed') ? t('pair.cam.retry') : t('friend.scan.found') }}
-          </button>
-          <button class="nc-btn nc-btn--secondary nc-btn--block" @click="manualFail">{{ t('friend.scan.notFound') }}</button>
-        </div>
-
-        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="backToInput">{{ t('friend.scan.byNC') }}</button>
-      </div>
-    </template>
-  </section>
+    <!-- 码像名片但验签不过：一行字，1.6s 后自动回到取景继续扫 -->
+    <div v-else-if="phase === 'fail'" class="nc-scan__done">
+      <svg class="nc-scan__ico nc-scan__ico--err" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" />
+        <path d="m9 9 6 6M15 9l-6 6" />
+      </svg>
+      <p class="nc-scan__tip">{{ t('friend.scan.invalid') }}</p>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-/* 画布 .scan-frame：280×280、2px 品牌色描边、radius 14、margin 60 auto */
-.nc-scan__frame {
-  position: relative;
-  width: 280px;
-  height: 280px;
-  margin: 60px auto;
-  border: 2px solid var(--primary);
-  border-radius: 14px;
+/* 全屏铺满：脱离 .nc-shell__detail 的文档流，盖住 tabbar / 顶部栏。
+   相机底色永远是黑的，与主题无关，所以这一层的文字统一用白色（不跟 --text 走）。 */
+.nc-scan {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--bg);
+  background: #000;
+  -webkit-tap-highlight-color: transparent;
 }
-.nc-scan__ghost { width: 200px; height: 200px; border-radius: var(--radius-sm); }
-.nc-scan__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-/* 画布 .scan-line */
+.nc-scan__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+/* 取景框：居中正方形，四角白色 3px 描边，无边框无底色 */
+.nc-scan__frame {
+  --scan-size: min(64vmin, 300px);
+  position: relative;
+  width: var(--scan-size);
+  height: var(--scan-size);
+}
+
+.nc-scan__corner {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #fff;
+  border-radius: 2px;
+  opacity: .92;
+}
+.nc-scan__corner--tl { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
+.nc-scan__corner--tr { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }
+.nc-scan__corner--bl { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 8px; }
+.nc-scan__corner--br { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 8px 0; }
+
+/* 扫描线：品牌色 + 微光，上下扫 */
 .nc-scan__line {
   position: absolute;
-  left: 20px;
-  right: 20px;
-  top: 50%;
+  left: 8%;
+  right: 8%;
+  top: 8%;
   height: 2px;
   background: var(--primary);
-  box-shadow: 0 0 8px var(--primary);
-  animation: nc-scan-sweep 2.4s ease-in-out infinite;
+  box-shadow: 0 0 10px var(--primary);
+  animation: nc-scan-sweep 2.2s ease-in-out infinite;
 }
 @keyframes nc-scan-sweep {
-  0%, 100% { transform: translateY(-96px); }
-  50% { transform: translateY(96px); }
+  0%, 100% { top: 8%; }
+  50% { top: 90%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nc-scan__line { animation: none; }
+  .nc-scan__line { animation: none; top: 50%; }
 }
 
-/* 画布 .scan-tip：13 号 --text-2、margin-bottom 20 */
-.nc-scan__tip {
-  margin: 0 16px 20px;
-  font-size: 13px;
+/* 相机不可用：底部一行，白字 + 半透明压暗底，保证任何画面上都读得清 */
+.nc-scan__err {
+  position: absolute;
+  left: 50%;
+  bottom: calc(48px + var(--safe-bottom));
+  transform: translateX(-50%);
+  max-width: min(84vw, 420px);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .58);
+  color: #fff;
+  font-size: var(--font-sm);
+  line-height: 1.4;
   text-align: center;
-  color: var(--text-secondary);
 }
 
-.nc-scan__acts { display: flex; flex-direction: column; gap: 10px; padding: 0 16px; }
+/* 结果层：压暗整屏，居中图标 + 一行字 */
+.nc-scan__done {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: rgba(0, 0, 0, .66);
+  animation: nc-scan-fade .16s ease-out;
+}
+@keyframes nc-scan-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.nc-scan__ico { width: 72px; height: 72px; }
+.nc-scan__ico--ok { color: var(--success); }
+.nc-scan__ico--err { color: var(--danger); }
+
+.nc-scan__tip {
+  margin: 0;
+  padding: 0 24px;
+  color: #fff;
+  font-size: var(--font-md);
+  font-weight: 600;
+  text-align: center;
+}
 </style>

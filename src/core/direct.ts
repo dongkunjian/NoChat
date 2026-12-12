@@ -9,6 +9,7 @@ import { buildSignedEvent } from './events'
 import { EVENT_KIND } from './types'
 import type { WireEvent } from './types'
 import { relay } from './relay'
+import { randomUuid } from './capabilities'
 
 const CHUNK = 16 * 1024
 
@@ -91,7 +92,7 @@ export async function directSend(file: Blob & { name?: string }, toDeviceId: str
   const from = await getDeviceId()
   if (!id || !from) throw new Error('no identity')
   const connection = rtc()
-  mySession = crypto.randomUUID()
+  mySession = randomUuid()
   state('connecting')
 
   const channel = connection.createDataChannel('nochat-file', { ordered: true })
@@ -108,7 +109,13 @@ export async function directSend(file: Blob & { name?: string }, toDeviceId: str
     state('connected')
     const meta: DirectFile = { name: file.name || 'file', mime: file.type || 'application/octet-stream', size: file.size }
     channel.send(JSON.stringify(meta))
-    const buf = await file.arrayBuffer()
+    // 低版本 iOS 兼容：Blob.arrayBuffer() 是 iOS 14+ 才有，iOS 13 及以下用 FileReader（全版本可用）
+    const buf = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const fr = new FileReader()
+      fr.onload = () => resolve(fr.result as ArrayBuffer)
+      fr.onerror = () => reject(fr.error || new Error('read file failed'))
+      fr.readAsArrayBuffer(file)
+    })
     for (let off = 0; off < buf.byteLength; off += CHUNK) {
       // 简单流控：缓冲过大就等 drains
       while (channel.bufferedAmount > 2 * 1024 * 1024) await new Promise(r => setTimeout(r, 20))

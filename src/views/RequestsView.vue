@@ -59,7 +59,7 @@ async function ignore(r: FriendRequest) {
         </div>
         <div class="nc-empty__title">{{ t('requests.empty.title') }}</div>
         <p class="nc-empty__desc">{{ t('requests.empty.desc') }}</p>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend')">{{ t('requests.add') }}</button>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend/no')">{{ t('requests.add') }}</button>
       </div>
 
       <template v-else>

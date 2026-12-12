@@ -32,7 +32,8 @@ export default defineConfig({
   ],
   build: {
     outDir: 'dist-seed',
-    target: 'es2022',
+    // 与主构建一致：es2018 覆盖 iOS Safari 12+（老 iPhone 离线种子也要能跑）
+    target: 'es2018',
     assetsInlineLimit: 100000000, // 图标等资源全部内联成 data URI
     cssCodeSplit: false,
     rollupOptions: {

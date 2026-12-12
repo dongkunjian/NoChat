@@ -112,7 +112,7 @@
   --space-7: 40px;
   --space-8: 56px;
 
-  /* 字号与字重：统一阶梯，用户可通过 --font-scale 整体缩放（0.9/1/1.15） */
+  /* 字号与字重：统一阶梯，用户可通过 --font-scale 整体缩放（7 档 0.80–1.45，真源 core/font-size.ts） */
   --font-scale: 1;
   --font-xs: calc(12px * var(--font-scale));
   --font-sm: calc(13px * var(--font-scale));

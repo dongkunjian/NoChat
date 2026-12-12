@@ -13,6 +13,7 @@ import { buildSignedEvent, circlePostTags, circleChunkTags, parseShardTag } from
 import { encodeShards, decodeShards, ERASURE_K, ERASURE_N, SHARD_MAX_BYTES, POST_PLAINTEXT_MAX_BYTES } from './erasure'
 import { EVENT_KIND, TAGS, firstTag, type WireEvent } from './types'
 import { relay, type AckResult } from './relay'
+import { randomUuid } from './capabilities'
 
 /** 公共中继是 7 天接力仓（03 §7.1/§7.8）；本机缓存不因 TTL 自动删除。 */
 export const CIRCLE_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -374,7 +375,7 @@ export async function addCircleComment(q: string, text: string, replyTo?: string
   if (!id || !post || !postKey) return null
   const ts = Date.now()
   const comment: CircleComment = {
-    id: crypto.randomUUID(), q, from: id.edPubHex, text: text.slice(0, 500), ts,
+    id: randomUuid(), q, from: id.edPubHex, text: text.slice(0, 500), ts,
     ...(replyTo ? { replyTo } : {}),
     sig: await sign(id.edSeedHex, [q, id.edPubHex, text, String(ts)].join('|'))
   }

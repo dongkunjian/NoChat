@@ -17,7 +17,6 @@ import { parseCard, makeMyCard } from '../core/friend'
 import * as friendReq from '../core/friend-request'
 import * as device from '../core/device'
 import * as ncnum from '../core/nc-number'
-import * as biometric from '../core/biometric'
 import * as direct from '../core/direct'
 import * as sync from '../core/sync'
 import * as handoff from '../core/handoff'
@@ -25,32 +24,28 @@ import type { HandoffClaim, HandoffMeta } from '../core/handoff'
 import { saveAndPublishProfile } from '../core/identity'
 import { publishBackup, restoreBackupFromRelay } from '../core/backup'
 import { RELAY_PRESETS, defaultRelays, hasDomesticRelay, nextRelay, relayPoolGap, mirrorPoolGap } from '../core/config'
-import { phraseToBytes, bytesToPhrase } from '../core/mnemonic'
-import { deriveIdentity, fromHex } from '../core/crypto'
+import { bytesToPhrase } from '../core/mnemonic'
+import { fromHex } from '../core/crypto'
+import {
+  FONT_SCALE_KEY,
+  FONT_SCALE_ORDER,
+  FONT_SCALE_VALUE,
+  applyFontScale as applyCoreFontScale,
+  getFontScalePref,
+  setFontScalePref,
+  type FontScale,
+} from '../core/font-size'
 
 // ---- 本地偏好（localStorage，读写全程容错，无存储环境静默降级） ----
-const FONT_SCALE_KEY = 'nochat_font_scale'
-const NC_NAME_KEY = 'nochat_nc_name'
+/** 旧三档键：一次性迁移到 core 的 nochat-font-scale（档名 small/normal/large 在 7 档里仍合法，照搬即可）。 */
+const LEGACY_FONT_SCALE_KEY = 'nochat_font_scale'
 
-export type FontScalePref = 'small' | 'normal' | 'large'
-/** 三档档位 → CSS 变量值；theme.css 已用 --font-scale 缩放整站字号。 */
-export const FONT_SCALE_VALUES: Record<FontScalePref, string> = {
-  small: '0.9',
-  normal: '1',
-  large: '1.15'
-}
+export type FontScalePref = FontScale
+/** 档位 → --font-scale 缩放系数（真源 core/font-size.ts：7 档 0.80–1.45）。 */
+export const FONT_SCALE_VALUES = FONT_SCALE_VALUE
 
-function readLocal(key: string): string {
-  try { return typeof localStorage !== 'undefined' ? (localStorage.getItem(key) || '') : '' } catch { return '' }
-}
-function writeLocal(key: string, value: string): void {
-  try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, value) } catch { /* 无存储环境忽略 */ }
-}
-function removeLocal(key: string): void {
-  try { if (typeof localStorage !== 'undefined') localStorage.removeItem(key) } catch { /* 忽略 */ }
-}
 function normalizeFontScale(raw: string): FontScalePref {
-  return raw === 'small' || raw === 'large' ? raw : 'normal'
+  return (FONT_SCALE_ORDER as readonly string[]).includes(raw) ? (raw as FontScalePref) : 'normal'
 }
 
 export const useAppStore = defineStore('app', () => {
@@ -78,31 +73,39 @@ export const useAppStore = defineStore('app', () => {
   const myNC = ref('')
   /** 退出登录的原因：自己点的 / 被移出的（UI 文案不同） */
   const logoutReason = ref<'self' | 'removed'>('self')
-  /** 界面已锁（A-3：锁界面 ≠ 删数据）。锁着的时候数据一条不动，身份还在本机。 */
-  const locked = ref(false)
   /** 本机数据已被用户手动清空（唯一删数据入口跑过一次）。 */
   const cleared = ref(false)
-  /** 字体大小偏好：只存档位，实际缩放由 documentElement 上的 --font-scale 承担。 */
-  const fontScale = ref<FontScalePref>(normalizeFontScale(readLocal(FONT_SCALE_KEY)))
+  /** 字体大小偏好：只存档位，实际缩放由 documentElement 上的 --font-scale 承担（真源 core/font-size.ts）。 */
+  const fontScale = ref<FontScalePref>(getFontScalePref())
 
-  /** 把当前档位应用到根节点；App.vue 启动时经 store.init() 调用即可，无需改 App.vue。 */
+  /** 旧三档键一次性迁移到 core 键；读写全程容错，无存储环境静默跳过。 */
+  function migrateLegacyFontScale() {
+    try {
+      if (typeof localStorage === 'undefined') return
+      if (localStorage.getItem(FONT_SCALE_KEY) === null) {
+        const legacy = localStorage.getItem(LEGACY_FONT_SCALE_KEY)
+        if (legacy) localStorage.setItem(FONT_SCALE_KEY, legacy)
+      }
+      localStorage.removeItem(LEGACY_FONT_SCALE_KEY)
+    } catch { /* 无存储环境忽略 */ }
+  }
+
+  /** 把当前档位应用到根节点；委托 core（无 document 环境它自己静默跳过）。 */
   function applyFontScale() {
-    if (typeof document === 'undefined') return
-    document.documentElement.style.setProperty('--font-scale', FONT_SCALE_VALUES[fontScale.value])
+    applyCoreFontScale()
   }
   function setFontScale(v: FontScalePref) {
     fontScale.value = normalizeFontScale(v)
-    writeLocal(FONT_SCALE_KEY, fontScale.value)
-    applyFontScale()
+    setFontScalePref(fontScale.value) // core：落盘 nochat-font-scale 并立即写 --font-scale
   }
 
   const identityError = ref('')
 
   async function init() {
     identityError.value = ''
+    migrateLegacyFontScale()
+    fontScale.value = getFontScalePref() // 迁移后重新对齐真值（ref 建立时可能尚未迁移）
     applyFontScale()
-    // 冷启动先恢复锁状态：刷新页面不能把锁"刷没"（A-3 只锁界面，但锁必须真的锁住）
-    try { locked.value = sessionStorage.getItem('nochat_locked') === '1' } catch { /* 无 sessionStorage 环境忽略 */ }
     try { await db.runMigrations() } catch { /* 迁移失败不拦截启动，UI 有字段兜底 */ }
     try { await db.purgeLegacyControlKeys() } catch { /* 旧控制密钥清理失败不影响使用 */ }
     let id
@@ -117,20 +120,15 @@ export const useAppStore = defineStore('app', () => {
     if (id) {
       myPub.value = id.edPubHex
       recoveryConfirmed.value = id.recoveryConfirmed
-      // NC号刷新后回显：号码本身可由「名字 + 身份公钥」确定性重建，本地只存名字。
-      const savedNcName = readLocal(NC_NAME_KEY)
-      if (savedNcName && /^[A-Za-z0-9]{2,16}$/.test(savedNcName)) {
-        myNC.value = ncnum.makeNCNumber(savedNcName, myPub.value)
-      }
+      // NC号 v2：号码是身份公钥的密码学指纹，无本地状态，随时确定性重建。
+      ncnum.makeNCNumber(myPub.value).then(n => { myNC.value = n })
     }
     await refresh()
-    if (id) configureRelay()
+    if (id) { configureRelay(); announceNCWhenConnected() }
     if (id) {
       const me = await device.initMyDevice()
       deviceMe.value = me.id
       deviceRemoved.value = await device.amIRemoved()
-      faceEnabled.value = biometric.biometricEnabled()
-      faceAvailable.value = await biometric.biometricAvailable()
       lastSyncAt.value = await db.getLastSyncAt()
       await refresh()
     }
@@ -312,19 +310,21 @@ export const useAppStore = defineStore('app', () => {
     return handoff.waitForHandoff(claim.sessionId, claim.xSeedHex, cb)
   }
 
-  async function enableFace() { const ok = await biometric.enableBiometric(); faceEnabled.value = ok; return ok }
-  function disableFace() { biometric.disableBiometric(); faceEnabled.value = false }
-  async function unlockFace() { return biometric.unlockWithBiometric() }
-
-  // NC号：设置并公布我的号；别人按号找到我后发请求，通过与否我说了算。
-  async function setNCNumber(name: string) {
-    const n = await ncnum.publishNCNumber(name)
+  // NC号 v2：号码由密码学自算（身份公钥指纹），发布声明让别人按号找到我；通过与否我说了算。
+  async function setNCNumber() {
+    const n = await ncnum.publishNCNumber()
     myNC.value = n
-    // 只存用户选的名字（2-16 位字母数字），完整号码刷新后按身份重建
-    const clean = name.trim()
-    if (/^[A-Za-z0-9]{2,16}$/.test(clean)) writeLocal(NC_NAME_KEY, clean)
     return n
   }
+  /** 首次联网自动公布声明：NC号没有中心目录，声明不常驻中继别人就查不到（后进站补投递）。 */
+  let ncAnnounced = false
+  function announceNCWhenConnected() {
+    if (ncAnnounced || !myPub.value) return
+    ncAnnounced = true
+    ncnum.publishNCNumber().then(n => { myNC.value = n }).catch(() => { ncAnnounced = false })
+  }
+  // 中继握手成功就补发声明：断线重连/换站后 NC号 声明不丢（加好友跑得通的前提）。
+  relay.onOpen(() => announceNCWhenConnected())
   async function resolveNCNumber(input: string) { return ncnum.resolveNCNumber(input) }
   async function addByNCNumber(input: string, greeting = '') {
     const r = await ncnum.resolveNCNumber(input)
@@ -345,19 +345,18 @@ export const useAppStore = defineStore('app', () => {
   }
 
   // ---------------------------------------------------------------------------
-  // 锁屏 / 退出 / 清数据 —— A-3 硬红线（02 篇 §3.2 第 11 条 / 04 篇 §7.2）
+  // 退出登录 / 清数据 —— 老板 2026-12-12 定案：锁屏机制整体废除。
   //
-  //   退出、锁屏、切号、重置：**只锁界面**。身份、通讯录、聊天记录一条都不删，
-  //   只把明文从内存里赶出去（S-7.2-1：锁屏时 DOM/内存里不许留明文）。
-  //   唯一会删数据的入口是 clearData()，只由 /settings/clear-data 调用。
+  //   退出登录 = 回到身份/入口流程（手机 /identity，PC/平板 /add-device），
+  //   身份、通讯录、聊天记录一条都不删；唯一会删数据的入口是 clearData()，
+  //   只由 /settings/clear-data 调用。
   // ---------------------------------------------------------------------------
 
-  /** 锁界面：停同步、清内存明文，落一个会话级标记给路由守卫。绝不碰 IndexedDB。 */
-  function lockUI(reason: 'self' | 'removed' = 'self') {
-    try { relay.disconnect() } catch { /* 未连接时忽略 */ }
+  /** 退出登录：停同步、清内存明文，回到身份入口流程。绝不碰 IndexedDB。 */
+  function logout(reason: 'self' | 'removed' = 'self') {
     logoutReason.value = reason
-    locked.value = true
-    // 内存里的明文全部丢掉（锁屏期间 DOM 里不许出现任何会话内容）
+    try { relay.disconnect() } catch { /* 未连接时忽略 */ }
+    // 内存里的明文全部丢掉（回到入口后由 init()/refresh() 从本地库重新读回）
     messages.value = []
     contactList.value = []
     groupList.value = []
@@ -366,52 +365,6 @@ export const useAppStore = defineStore('app', () => {
     activeConv.value = ''
     unread.value = {}
     syncReady.value = false
-    try {
-      sessionStorage.setItem('nochat_locked', '1')
-      // 锁上以后必须重新验证，不能沿用本次会话的刷脸豁免
-      sessionStorage.removeItem('nochat_face_bypass')
-    } catch { /* 无 sessionStorage 环境忽略 */ }
-  }
-
-  /** 退出登录：A-3 —— 只锁界面，保留记录与身份。 */
-  async function logout(reason: 'self' | 'removed' = 'self') {
-    lockUI(reason)
-  }
-
-  /** 锁屏（PC 离开工位自动锁 / 手动锁）。与 logout 同义，命名更贴语义。 */
-  function lockNow(reason: 'self' | 'removed' = 'self') {
-    lockUI(reason)
-  }
-
-  /** 解锁成功：撤掉锁标记，把数据重新读回内存。 */
-  async function markUnlocked() {
-    locked.value = false
-    try { sessionStorage.removeItem('nochat_locked') } catch { /* 忽略 */ }
-    try {
-      await refresh()
-      if (myPub.value) configureRelay()
-    } catch { /* 读回失败不阻断解锁，页面自己会重试 */ }
-  }
-
-  /**
-   * 用身份码解锁（04 篇 S-7.5-1）：只比对派生出的公钥，**绝不比对种子明文**。
-   * 返回 true = 是本号的码，已解锁。
-   */
-  async function unlockByPhrase(input: string): Promise<boolean> {
-    const want = myPub.value
-    if (!want) return false
-    let seed: Uint8Array
-    try { seed = phraseToBytes(input) } catch { return false }
-    try {
-      const keys = await deriveIdentity(seed)
-      if (keys.edPubHex !== want) return false
-    } catch {
-      return false
-    } finally {
-      seed.fill(0) // S-7.5-2：比对完立刻抹掉临时种子
-    }
-    await markUnlocked()
-    return true
   }
 
   /** 取本机 12 词身份码（只在已验证的页面临时显示，离开即丢）。 */
@@ -443,15 +396,10 @@ export const useAppStore = defineStore('app', () => {
     deviceRemoved.value = false
     syncReady.value = false
     lastSyncAt.value = 0
-    faceEnabled.value = false
-    faceAvailable.value = false
     myNC.value = ''
-    removeLocal(NC_NAME_KEY)
-    locked.value = false
+    ncAnnounced = false
     cleared.value = true
-    // 会话级标记也要清：否则清完重新建号会跳过刷脸门 / 显示上一个号的身份码
     try {
-      sessionStorage.removeItem('nochat_locked')
       sessionStorage.removeItem('nochat_face_bypass')
       sessionStorage.removeItem('nochat_pending_phrase')
       sessionStorage.removeItem('nochat_pair_notice')
@@ -506,21 +454,19 @@ export const useAppStore = defineStore('app', () => {
   return {
     ready, myPub, recoveryConfirmed, messages, contactList, groupList, activeConv, unread, requests,
     deviceList, deviceMe, deviceRemoved, syncReady, lastSyncAt, logoutReason,
-    // A-3：locked = 只锁了界面；cleared = 用户真的清过数据（两者语义不同，UI 别混用）
-    locked, cleared,
+    cleared,
     // 兼容期别名：devices 与 deviceList 指向同一个 ref，旧 .vue 不会崩
     devices: deviceList,
-    faceEnabled, faceAvailable, myNC, identityError,
+    myNC, identityError,
     fontScale, setFontScale, applyFontScale,
     init, refresh, loadMessages, startListening, send, myCard,
     sendFriendRequest, acceptRequest, ignoreRequest,
     announceDevice, removeDevice, revokeDevice, renameDevice,
     addDeviceClaim, approveAddDevice, waitAddDevice,
-    enableFace, disableFace, unlockFace,
-    setNCNumber, resolveNCNumber, addByNCNumber,
+    setNCNumber, resolveNCNumber, addByNCNumber, announceNCWhenConnected,
     directSendFile, onDirectFile, onDirectState, resetDirect, directAvailable,
     updateProfile, logout, createGroup, invite, kick, setRemark, removeFriend,
-    lockNow, markUnlocked, unlockByPhrase, revealPhrase, clearData,
+    revealPhrase, clearData,
     renameGroup, setGroupAnnouncement, leaveGroup, rotateGroupKey,
     requestNotifyPermission, restoreBackup,
     configureRelay,

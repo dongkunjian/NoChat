@@ -2,12 +2,17 @@ import { createRouter, createWebHashHistory, type RouteRecordRaw, type RouteLoca
 import { useAppStore } from './stores/app'
 
 /**
- * 首启落地分家（纯函数，便于确定性单测）：无身份→欢迎页；有身份按微信式三端分流——
- * 手机进两栏消息壳 /messages，平板进平板整页 /tablet，桌面进 PC 三栏 /pc。
+ * 首启落地分家（纯函数，便于确定性单测）：
+ * 无身份：手机→身份页（创建/恢复）；PC/平板→登录码页（手机扫一扫把身份传过来，唯一登录方式）。
+ * 有身份按微信式三端分流——手机进两栏消息壳 /messages，平板进平板整页 /tablet，桌面进 PC 三栏 /pc。
  * UA 判定与 core/device.ts::deviceType 保持一致（iPad/Tablet 优先于 Mobile）。
  */
 export function resolveLanding(hasIdentity: boolean, ua: string, touchTablet = false): string {
-  if (!hasIdentity) return '/welcome'
+  if (!hasIdentity) {
+    if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || touchTablet) return '/add-device'
+    if (/Android|iPhone|iPod|Mobile/i.test(ua)) return '/identity'
+    return '/add-device'
+  }
   if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || touchTablet) return '/tablet'
   if (/Android|iPhone|iPod|Mobile/i.test(ua)) return '/messages'
   return '/pc'
@@ -59,20 +64,18 @@ export interface RouteSpec {
  * 59 条路由的唯一真源（顺序与 02 篇 §3.2 表一致），测试直接断言这张表。
  */
 export const ROUTE_SPECS: RouteSpec[] = [
-  // ---- 1–11 onboarding / 门禁 ----
-  { name: 'welcome', path: '/welcome', shell: 'O', component: () => import('./views/WelcomeView.vue') },
+  // ---- 1–11 onboarding ----
+  // 老板 2026-12-12：00-欢迎、02-身份扫码、05-添加设备（手机端）、34-锁定 全部废除。
+  // 手机唯一身份源头：/identity 创建或恢复；PC/平板 /add-device 只出登录码等手机扫。
+  // 加好友只留两路：面对面扫码（/add-friend/scan 全屏相机）+ NC号（/add-friend/no）。
   { name: 'identity', path: '/identity', shell: 'O', component: () => import('./views/IdentityView.vue') },
   { name: 'identity-create', path: '/identity/create', shell: 'O', component: () => import('./views/IdentityCreateView.vue') },
   // 第二波没有产出 IdentityRestoreView：恢复入口仍由 recovery 页承担（identity-restore 只做路径别名）
   { name: 'identity-restore', path: '/identity/restore', shell: 'O', redirectTo: '/recovery', pending: 'IdentityRestoreView' },
-  { name: 'identity-scan', path: '/identity/scan', shell: 'O', component: () => import('./views/IdentityScanView.vue') },
   { name: 'identity-input', path: '/identity/input', shell: 'O', component: () => import('./views/IdentityInputView.vue') },
+  // 设备登录码页：PC/平板无身份时的唯一登录形态（全屏出码）；?s=&x= 时=手机批准端。
   { name: 'add-device', path: '/add-device', shell: 'O', component: () => import('./views/AddDeviceView.vue') },
   { name: 'recovery', path: '/recovery', shell: 'O', component: () => import('./views/RecoveryView.vue') },
-  { name: 'lock', path: '/lock', shell: 'B', component: () => import('./views/LockView.vue'), meta: { fullscreen: true } },
-  { name: 'unlock', path: '/unlock', shell: 'B', component: () => import('./views/LockView.vue'), meta: { fullscreen: true } },
-  // 退出：只锁界面、保留记录（A-3）。LockView 见到 meta.action='logout' 就先执行 store.logout()
-  { name: 'logout', path: '/logout', shell: 'B', component: () => import('./views/LockView.vue'), meta: { fullscreen: true, action: 'logout' } },
 
   // ---- 12–18 主壳：消息 / 搜索 / 圈子 / 通讯录 ----
   { name: 'messages', path: '/messages', shell: 'M', component: () => import('./views/MessagesView.vue'), meta: { tab: 'messages', pane: 'list' } },
@@ -87,20 +90,23 @@ export const ROUTE_SPECS: RouteSpec[] = [
   // ---- 19–25 我 / 资料 / 身份码门禁 ----
   { name: 'me', path: '/me', shell: 'M', component: () => import('./views/MeView.vue'), meta: { tab: 'me' } },
   { name: 'me-qr', path: '/me/qr', shell: 'M', component: () => import('./views/MyQrView.vue') },
+  // 老板 2026-12-12：20-身份码展示门禁与 19-我的身份码 重复，废除 reveal 路由。
   { name: 'me-phrase', path: '/me/phrase', shell: 'M', component: () => import('./views/MyPhraseView.vue') },
-  { name: 'me-phrase-reveal', path: '/me/phrase/reveal', shell: 'M', component: () => import('./views/MyPhraseShowView.vue') },
   // 画布 #my-profile（L1437）：我的资料展示屏，与 #me 个人中心是两张不同屏；第二波补齐
   { name: 'my-profile', path: '/me/profile', shell: 'M', component: () => import('./views/MyProfileView.vue') },
   { name: 'profile-edit', path: '/profile/edit', shell: 'M', component: () => import('./views/ProfileEditView.vue') },
   { name: 'friend-profile', path: '/contacts/:pub', shell: 'M', component: () => import('./views/FriendProfileView.vue') },
 
   // ---- 26–32 加好友 / 新的朋友 ----
-  { name: 'add-friend', path: '/add-friend', shell: 'M', component: () => import('./views/AddFriendView.vue') },
+  // 老板 2026-12-12：12-加好友汇聚页废除（第三方必屏蔽邀请链接，加好友只剩
+  // 面对面扫码 + NC号两条路）。老链接兜底重定向到 NC号加人页。
+  { name: 'add-friend', path: '/add-friend', shell: 'M', redirectTo: '/add-friend/no' },
   // AddFriendNoView 自己把「输入NC号 → 查找结果 → 发送申请 → 已发出」串成一页三态，
   // 所以 add-friend-search / add-friend-send 这两条没有独立组件，仍按 02 篇保留路径别名。
   { name: 'add-friend-no', path: '/add-friend/no', shell: 'M', component: () => import('./views/AddFriendNoView.vue') },
-  { name: 'add-friend-search', path: '/add-friend/search', shell: 'M', redirectTo: to => ({ path: '/add-friend', query: { nc: String(to.query.nc || '') } }), pending: 'FriendSearchView' },
-  { name: 'add-friend-send', path: '/add-friend/send', shell: 'M', redirectTo: to => ({ path: '/add-friend', query: { pub: String(to.query.pub || '') } }), pending: 'FriendAddView' },
+  // 老链接别名：search/send 落到 NC号加人页（12-加好友汇聚页已废除）。
+  { name: 'add-friend-search', path: '/add-friend/search', shell: 'M', redirectTo: to => ({ path: '/add-friend/no', query: to.query.nc ? { nc: String(to.query.nc) } : {} }), pending: 'FriendSearchView' },
+  { name: 'add-friend-send', path: '/add-friend/send', shell: 'M', redirectTo: '/add-friend/no', pending: 'FriendAddView' },
   // 等待同意 / 对方视角由 FriendProfileView 的 pending 态承担（见 01 篇 S21），列表页落回 /requests
   { name: 'add-friend-pending', path: '/add-friend/pending', shell: 'M', redirectTo: '/requests', pending: 'FriendPendingView' },
   { name: 'add-friend-scan', path: '/add-friend/scan', shell: 'M', component: () => import('./views/FriendScanView.vue') },
@@ -136,6 +142,8 @@ export const ROUTE_SPECS: RouteSpec[] = [
   { name: 'settings-nc', path: '/settings/nc', shell: 'M', component: () => import('./views/NcEditView.vue') },
   // 老板反馈问题12/14：外观（主题+字体号）独立二级页，不在「我」一级铺开
   { name: 'settings-appearance', path: '/settings/appearance', shell: 'M', component: () => import('./views/AppearanceView.vue') },
+  // ⑧⑨ 字体大小 7 档滑块页（font-page 成员交付），从设置页字体格进入
+  { name: 'settings-font', path: '/settings/font', shell: 'M', component: () => import('./views/FontSizeView.vue') },
   { name: 'settings-network', path: '/settings/network', shell: 'M', component: () => import('./views/NetworkView.vue') },
   { name: 'about', path: '/about', shell: 'M', component: () => import('./views/AboutView.vue') },
   { name: 'account-security', path: '/account/security', shell: 'M', component: () => import('./views/AccountSecurityView.vue') },
@@ -159,17 +167,12 @@ function groupRedirect(from: string) {
  * i18n 模块接管后，把这里换成 t(titleKey) 即可，59 行结构一行都不用动。
  */
 export const ROUTE_TITLES: Record<string, string> = {
-  welcome: 'NoChat', // 欢迎页标签纯 NoChat（拼接处对等于 DEFAULT_TITLE 的标题不再加后缀）
   identity: '你的身份',
   'identity-create': '创建身份',
   'identity-restore': '找回身份',
-  'identity-scan': '扫码找回',
   'identity-input': '输入身份码',
-  'add-device': '添加这台设备',
+  'add-device': '登录这台设备',
   recovery: '输入身份码',
-  lock: '已锁定',
-  unlock: '扫码唤醒',
-  logout: '退出登录',
 
   messages: '消息',
   search: '搜索',
@@ -182,17 +185,16 @@ export const ROUTE_TITLES: Record<string, string> = {
   me: '我',
   'me-qr': '我的二维码',
   'me-phrase': '我的身份码',
-  'me-phrase-reveal': '我的身份码',
   'my-profile': '我的资料',
   'profile-edit': '编辑资料',
   'friend-profile': '联系人资料',
 
   'add-friend': '加好友',
   'add-friend-no': '加好友',
-  'add-friend-search': '按 NC号查找',
+  'add-friend-search': '按NC号查找',
   'add-friend-send': '发送好友请求',
   'add-friend-pending': '等待通过',
-  'add-friend-scan': '扫码加好友',
+  'add-friend-scan': '扫一扫',
   requests: '新的朋友',
 
   chat: '聊天',
@@ -217,7 +219,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   devices: '设备与安全',
   settings: '设置',
   'settings-language': '语言',
-  'settings-nc': '我的 NC号',
+  'settings-nc': '我的NC号',
+  'settings-font': '字体大小',
   'settings-appearance': '外观',
   'settings-network': '网络与转话站',
   about: '关于 NoChat',
@@ -279,17 +282,6 @@ export const routes: RouteRecordRaw[] = [...ROUTE_SPECS.map(toRecord), ...deskto
 const router = createRouter({
   history: createWebHashHistory(),
   routes
-})
-
-// 锁屏门禁（A-3）：锁着的时候只有 /lock /unlock /logout 能进，其余一律回锁屏页——
-// 注意这里**只挡界面**，不碰任何数据（数据仍在 IndexedDB，S-7.2-2）。
-// 带 ?next= 记住原目标，解锁后回跳（§3.1 守卫第 4 步）。
-router.beforeEach((to) => {
-  const locked = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('nochat_locked') === '1'
-  if (!locked) return true
-  if (to.name === 'lock' || to.name === 'unlock' || to.name === 'logout') return true
-  // 目标是锁屏自己时不再套 next，否则解锁后会绕回锁屏
-  return { name: 'lock', query: { next: to.fullPath } }
 })
 
 // 浏览器标题跟随路由（02 篇 §3.1 titleKey）。i18n 接管后这里改成按 titleKey 取词条即可。

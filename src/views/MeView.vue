@@ -15,8 +15,6 @@ const checking = ref(false)
 const updateInfo = ref<UpdateInfo | null>(null)
 const toast = ref('')
 const aboutOpen = ref(false)
-const logoutOpen = ref(false)
-const logoutBusy = ref(false)
 const myName = ref('')
 const myBio = ref('')
 const myAvatar = ref('')
@@ -35,16 +33,6 @@ const relayStatusText = computed(() => {
   if (s === 'connecting') return t('network.status.connecting')
   return t('network.status.offline')
 })
-
-async function doLogout() {
-  logoutBusy.value = true
-  try {
-    await store.logout()
-    logoutOpen.value = false
-    router.replace('/')
-  } catch { flash(t('me.logoutFail')) }
-  finally { logoutBusy.value = false }
-}
 
 function refreshNotifyState() {
   if (typeof Notification === 'undefined') { notifyState.value = t('me.notify.unsupportedShort'); return }
@@ -159,10 +147,6 @@ onActivated(() => { loadMyProfile() })
           <span class="nc-cell__value">{{ notifyState }}</span>
           <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </div>
-        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/add-device')">
-          <span class="nc-cell__label">{{ t('device.add') }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
-        </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/add-friend/scan')">
           <span class="nc-cell__label">{{ t('friend.scan.title') }}</span>
           <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
@@ -200,13 +184,6 @@ onActivated(() => { loadMyProfile() })
         </div>
       </div>
 
-      <!-- 分组四：退出 -->
-      <div class="nc-cellgrp">
-        <div class="nc-cell nc-cell--danger" role="button" tabindex="0" @click="logoutOpen = true">
-          <span class="nc-cell__label">{{ t('me.logout.title') }}</span>
-        </div>
-      </div>
-
       <!-- 检查结果：只在有结果时出现，不再铺长文 -->
       <div v-if="updateInfo" class="nc-card nc-u-mt-4">
         <template v-if="updateInfo.hasUpdate">
@@ -224,18 +201,6 @@ onActivated(() => { loadMyProfile() })
         <p class="nc-hint">{{ t('about.version') }} {{ VERSION }}</p>
         <p class="nc-hint">{{ t('about.e2ee') }} · {{ t('about.e2ee.desc') }}</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-2" @click="aboutOpen = false">{{ t('common.close') }}</button>
-      </div>
-    </div>
-
-    <!-- 退出确认 -->
-    <div v-if="logoutOpen" class="nc-overlay" @click.self="logoutOpen = false">
-      <div class="nc-sheet nc-u-center">
-        <div class="nc-sheet__title">{{ t('me.logout.confirmTitle') }}</div>
-        <p class="nc-hint">{{ t('me.logoutDesc') }}</p>
-        <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="logoutBusy" @click="doLogout">
-          {{ logoutBusy ? t('lock.logout.busy') : t('lock.logout.confirm') }}
-        </button>
-        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" :disabled="logoutBusy" @click="logoutOpen = false">{{ t('common.cancel') }}</button>
       </div>
     </div>
 

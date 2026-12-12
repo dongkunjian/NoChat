@@ -60,7 +60,7 @@ async function doClear() {
     words.value = []
     await store.clearData()
     flash(t('clear.done'))
-    router.replace('/welcome')
+    router.replace('/identity')
   } catch (e) {
     error.value = e instanceof Error ? e.message : t('clear.fail')
   } finally { busy.value = false }

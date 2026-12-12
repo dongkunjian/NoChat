@@ -1,14 +1,27 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { ROUTE_SPECS, ROUTE_TITLES, routes, resolveLanding } from '../router'
 import router from '../router'
 
-// 路由契约测试（02 篇 §3.2 / §3.1）。
-// 路由表是"屏幕的唯一真源"：原 59 条契约 + 2026-12-11 新增「外观」二级页 1 条 = 60 条；
-// 名字与路径不能重，锁屏守卫必须只挡界面，兼容重定向不能挤进这 60 条里。
-describe('路由总表 · 60 条契约', () => {
-  it('恰好 60 条（59 条原契约 + 外观二级页）', () => {
-    expect(ROUTE_SPECS.length).toBe(60)
+// 路由契约测试。
+// 老板 2026-12-12 定案：欢迎页、锁屏三兄弟（lock/unlock/logout）、identity-scan、
+// me-phrase-reveal 全部废除；加好友汇聚页改成直接落 NC号页。
+// 原始 59 条契约 − 6 条废除 + settings-font 字体页 = 55 条；
+// 名字与路径不能重，兼容重定向不挤进契约里。
+describe('路由总表 · 55 条契约', () => {
+  it('恰好 55 条（55 = 59 原契约 − 6 废除 + 字体页）', () => {
+    expect(ROUTE_SPECS.length).toBe(55)
+  })
+
+  it('废除路由确实不存在（welcome/lock/unlock/logout/identity-scan/me-phrase-reveal）', () => {
+    const names = new Set(ROUTE_SPECS.map(s => s.name))
+    for (const dead of ['welcome', 'lock', 'unlock', 'logout', 'identity-scan', 'me-phrase-reveal']) {
+      expect(names.has(dead), `${dead} 应已废除`).toBe(false)
+    }
+    const paths = new Set(ROUTE_SPECS.map(s => s.path))
+    for (const deadPath of ['/welcome', '/lock', '/unlock', '/logout', '/identity/scan', '/me/phrase/reveal']) {
+      expect(paths.has(deadPath), `${deadPath} 应已废除`).toBe(false)
+    }
   })
 
   it('name 不重复', () => {
@@ -45,22 +58,20 @@ describe('路由总表 · 60 条契约', () => {
 describe('路由总表 · 关键路由口径', () => {
   const byName = (n: string) => ROUTE_SPECS.find(s => s.name === n)!
 
-  it('锁屏三兄弟都是全屏独立壳（形态 B）', () => {
-    for (const n of ['lock', 'unlock', 'logout']) {
-      expect(byName(n).shell, n).toBe('B')
-    }
-  })
-
-  it('退出路由带 action=logout，LockView 据此走"只锁界面"分支', () => {
-    expect(byName('logout').meta?.action).toBe('logout')
-  })
-
-  it('身份码两条：门禁页 + 临时显示页，路径分开', () => {
+  it('身份码只留一条：/me/phrase 直接显示，reveal 门禁已废除', () => {
     expect(byName('me-phrase').path).toBe('/me/phrase')
-    expect(byName('me-phrase-reveal').path).toBe('/me/phrase/reveal')
+    expect(byName('me-phrase').component).toBeTruthy()
   })
 
-  it('clear-data 是唯一带 danger 标记的路由（A-3 唯一删数据入口）', () => {
+  it('加好友两条正路：NC号页（唯一汇聚落点）+ 面对面扫码', () => {
+    expect(byName('add-friend-no').path).toBe('/add-friend/no')
+    expect(byName('add-friend-no').component).toBeTruthy()
+    expect(byName('add-friend-scan').path).toBe('/add-friend/scan')
+    // 汇聚页 /add-friend 只作重定向，不再有自己的组件
+    expect(byName('add-friend').redirectTo).toBe('/add-friend/no')
+  })
+
+  it('clear-data 是唯一带 danger 标记的路由（唯一删数据入口）', () => {
     const danger = ROUTE_SPECS.filter(s => s.meta?.danger)
     expect(danger.map(s => s.name)).toEqual(['clear-data'])
     expect(byName('clear-data').path).toBe('/settings/clear-data')
@@ -70,13 +81,20 @@ describe('路由总表 · 关键路由口径', () => {
     const tabs = ROUTE_SPECS.filter(s => s.meta?.tab).map(s => s.name).sort()
     expect(tabs).toEqual(['circle', 'contacts', 'me', 'messages'])
   })
+
+  it('字体大小 7 档页已注册（font-page 成员交付）', () => {
+    const s = byName('settings-font')
+    expect(s.path).toBe('/settings/font')
+    expect(s.component).toBeTruthy()
+    expect(ROUTE_TITLES['settings-font']).toBeTruthy()
+  })
 })
 
 describe('实际注册的路由表', () => {
-  it('兼容重定向不占 59 条，但确实注册了兜底', () => {
-    // 59 条 + 5 条 PC/平板整页路由 + 兼容重定向（/、/claim、/pair、/grant、通配）
-    expect(routes.length).toBeGreaterThanOrEqual(59)
-    expect(routes.length).toBeLessThanOrEqual(59 + 8 + 5)
+  it('兼容重定向不占契约条数，但确实注册了兜底', () => {
+    // 55 条 + 5 条 PC/平板整页路由 + 兼容重定向（/、/claim、/pair、/grant、通配）
+    expect(routes.length).toBeGreaterThanOrEqual(55)
+    expect(routes.length).toBeLessThanOrEqual(55 + 8 + 5)
   })
 
   it('PC/平板 5 条专用整页路由已接入（画布桌面三栏孤儿 view 不再零引用）', () => {
@@ -97,8 +115,7 @@ describe('实际注册的路由表', () => {
     expect(routes.some(r => String(r.path).includes(':pathMatch'))).toBe(true)
   })
 
-  it('5 条剩余 pending 的兜底落点都指向真实已注册路由（不留隐形白屏）', () => {
-    // contacts-groups / my-profile 两条已在第二波补齐为真实组件，不再计入 pending
+  it('5 条 pending 的兜底落点都指向真实已注册路由（不留隐形白屏）', () => {
     const registeredPaths = new Set(routes.map(r => String(r.path)))
     const pending = ROUTE_SPECS.filter(s => s.pending)
     expect(pending).toHaveLength(5)
@@ -116,8 +133,8 @@ describe('实际注册的路由表', () => {
         expect(registeredPaths.has(s.redirectTo), `${s.name} → ${s.redirectTo} 不存在`).toBe(true)
       }
     }
-    // 函数型 redirect（add-friend-search/send、group-leave）的目标路径前缀也必须在表内
-    expect(registeredPaths.has('/add-friend')).toBe(true)
+    // 函数型 redirect（add-friend-search）的目标 /add-friend/no 必须在表内
+    expect(registeredPaths.has('/add-friend/no')).toBe(true)
     expect(registeredPaths.has('/group/:gid')).toBe(true)
   })
 
@@ -143,64 +160,36 @@ describe('实际注册的路由表', () => {
     }
   })
 
-  it('59 条 spec 的标题表全覆盖，没有一条掉到兜底', () => {
+  it('55 条 spec 的标题表全覆盖，没有一条掉到兜底', () => {
     for (const s of ROUTE_SPECS) {
       expect(ROUTE_TITLES[s.name], s.name).toBeTruthy()
     }
   })
 })
 
-// 锁屏门禁（A-3）：锁着的时候只有 /lock /unlock /logout 能进，其余一律回锁屏页。
-// 关键点：守卫**只挡界面**，不碰任何数据（数据不动由 logout-semantics.test.ts 保证）。
-describe('锁屏守卫 · 只挡界面', () => {
-  const ss = new Map<string, string>()
-  beforeEach(() => {
-    ss.clear()
-    vi.stubGlobal('sessionStorage', {
-      getItem: (k: string) => (ss.has(k) ? ss.get(k)! : null),
-      setItem: (k: string, v: string) => { ss.set(k, v) },
-      removeItem: (k: string) => { ss.delete(k) },
-      clear: () => ss.clear()
-    })
+describe('锁屏已废除 · 死路由全部落地到身份入口', () => {
+  it('router 上没有锁守卫行为：无 sessionStorage 标记也能进所有主壳路由', async () => {
+    await router.push('/messages').catch(() => {})
+    expect(String(router.currentRoute.value.name)).toBe('messages')
   })
-  afterEach(() => { vi.unstubAllGlobals() })
 
-  async function goto(path: string) {
-    // 每次都从锁屏页起步，避免「重复导航」被 vue-router 直接忽略而不跑守卫
-    await router.replace('/lock').catch(() => {})
-    await router.push(path).catch(() => { /* 重定向/中止都算守卫生效 */ })
-    return router.currentRoute.value.name
-  }
-
-  it('没锁的时候正常进消息页', async () => {
-    expect(await goto('/messages')).toBe('messages')
+  it('访问 /lock /unlock /logout /welcome 一律落到身份入口，不留空白页', async () => {
+    for (const dead of ['/lock', '/unlock', '/logout', '/welcome']) {
+      await router.replace(dead).catch(() => {})
+      await router.push(dead).catch(() => { /* 重定向/中止都算落地 */ })
+      const name = String(router.currentRoute.value.name || '')
+      // PC 环境（jsdom 默认 UA）无身份落地 /add-device；绝不残留锁屏
+      expect(['add-device', 'identity', 'pc-main', 'tablet-chat', 'messages']).toContain(name)
+    }
   }, 20000)
-
-  it('锁着的时候进消息页被挡回锁屏', async () => {
-    ss.set('nochat_locked', '1')
-    expect(await goto('/messages')).toBe('lock')
-  })
-
-  it('锁着的时候三条解锁/退出路由仍然放行（否则会死锁）', async () => {
-    ss.set('nochat_locked', '1')
-    expect(await goto('/unlock')).toBe('unlock')
-    expect(await goto('/logout')).toBe('logout')
-    expect(await goto('/lock')).toBe('lock')
-  })
-
-  it('解锁后（标记清掉）又能回到消息页', async () => {
-    ss.set('nochat_locked', '1')
-    expect(await goto('/messages')).toBe('lock')
-    ss.delete('nochat_locked')
-    expect(await goto('/messages')).toBe('messages')
-  })
 })
 
-describe('首启落地分家 · 微信式三端', () => {
-  it('无身份一律回欢迎页（不裸落空壳）', () => {
-    expect(resolveLanding(false, '')).toBe('/welcome')
-    expect(resolveLanding(false, 'Mozilla/5.0 (iPhone)')).toBe('/welcome')
-    expect(resolveLanding(false, 'Mozilla/5.0 (Windows NT 10.0)')).toBe('/welcome')
+describe('首启落地分家 · 老板 2026-12-12 定案', () => {
+  it('无身份：手机 → 创建/恢复身份页，PC/平板 → 设备登录页（不再有欢迎页）', () => {
+    expect(resolveLanding(false, '')).toBe('/add-device')
+    expect(resolveLanding(false, 'Mozilla/5.0 (iPhone)')).toBe('/identity')
+    expect(resolveLanding(false, 'Mozilla/5.0 (Windows NT 10.0)')).toBe('/add-device')
+    expect(resolveLanding(false, 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)')).toBe('/add-device')
   })
 
   it('有身份手机 → 两栏消息壳 /messages', () => {

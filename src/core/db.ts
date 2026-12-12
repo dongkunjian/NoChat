@@ -262,9 +262,14 @@ export const DEFAULT_RELAYS: RelayConfig[] = defaultRelays()
 
 // 历史默认节点——老用户库里若只有这些，视为"没更新过默认"，需要补入新线路。
 // 注意必须包含 db 旧默认里的 relay.nostr.info（早期漏在集合外，导致老用户迁移不触发）。
+// 2026-12-13 补全：把 12-11 版 13 条默认池（net/f7z/offchain/bitcoiner/snort/primal/mom/bg）也并入，
+// 否则那批老用户不会被迁移，拿不到新前置的国内可达节点（siamstr 等）。
 const LEGACY_DEFAULTS = new Set([
   'wss://relay.nostr.info', 'wss://relay.damus.io', 'wss://nos.lol',
-  'wss://relay.nostr.band', 'wss://nostr.wine'
+  'wss://relay.nostr.band', 'wss://nostr.wine',
+  'wss://relay.nostr.net', 'wss://relay.f7z.io', 'wss://offchain.pub',
+  'wss://nostr.bitcoiner.social', 'wss://relay.snort.social',
+  'wss://relay.primal.net', 'wss://nostr.mom', 'wss://relay.nostr.bg'
 ])
 
 export async function listRelays(): Promise<RelayConfig[]> {

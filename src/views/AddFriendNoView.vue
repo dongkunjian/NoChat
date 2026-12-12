@@ -46,7 +46,7 @@ function remember(key: string, pub: string, value: string | number | Record<stri
 
 // NC号校验按 01 篇 S13：3–20 位字母/数字/下划线（大小写不敏感，空格和短横线按书写习惯忽略）。
 const cleaned = computed(() => nc.value.trim().toUpperCase().replace(/[\s-]/g, ''))
-const wellFormed = computed(() => /^[A-Z0-9_]{3,20}$/.test(cleaned.value))
+const wellFormed = computed(() => /^[A-Z0-9]{6,20}$/.test(cleaned.value))
 const canSearch = computed(() => !!cleaned.value && !busy.value)
 
 const peerName = computed(() => peer.value?.displayName || t('friendProfile.fallback'))

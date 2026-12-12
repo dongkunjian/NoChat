@@ -3,78 +3,36 @@
 // h2 21「扫描身份码」、说明 14、取景框 210 黑底 + 四角 + 扫描线、「对准二维码，自动识别」、
 // 底部「没法扫码？输入身份码」。画布口径：本机是接收方，**本机不出码**。
 // 相机权限被拒 → 给「去设置开权限」+ 手动输入兜底；识别失败红条不遮取景框。
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useQrScanner } from '../core/qrScan'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const { t, locale } = useI18n()
 
-type ScanState = 'idle' | 'starting' | 'scanning' | 'denied' | 'unsupported' | 'failed'
-const state = ref<ScanState>('idle')
-const message = ref('')
-
-let stream: MediaStream | null = null
-let raf = 0
 const video = ref<HTMLVideoElement | null>(null)
 
-function stop() {
-  if (raf) { cancelAnimationFrame(raf); raf = 0 }
-  stream?.getTracks().forEach(t => t.stop())
-  stream = null
-}
+// 统一扫码能力：先开相机，再选解码器（BarcodeDetector 快路径，缺失/失败自动落
+// 本地内置 jsQR）—— iOS 全系没有 BarcodeDetector，旧实现直接判 unsupported 是死路。
+const { state, start, stop } = useQrScanner({
+  video,
+  onCode(raw) {
+    const text = String(raw || '').trim()
+    if (!text) return
+    // 身份二维码里带的是身份码文本，交给输入页确认后接入
+    router.replace({ path: '/identity/input', query: { code: text } })
+  },
+  onError() { /* 状态机已落到 denied/failed，UI 有对应文案 */ }
+})
 
-/** 有 BarcodeDetector 就真扫；没有就只给取景框 + 手动输入（不假成功） */
-async function start() {
-  state.value = 'starting'
-  message.value = ''
-  const hasDetector = typeof (window as any).BarcodeDetector !== 'undefined'
-  if (!navigator.mediaDevices?.getUserMedia) {
-    state.value = 'unsupported'
-    message.value = t('identity.scan.noCamera')
-    return
-  }
-  if (!hasDetector) {
-    state.value = 'unsupported'
-    message.value = t('identity.scan.noDetector')
-    return
-  }
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-    state.value = 'scanning'
-    if (video.value) {
-      video.value.srcObject = stream
-      await video.value.play().catch(() => { /* 自动播放被拦就等用户点 */ })
-    }
-    loop()
-  } catch (e) {
-    const name = e instanceof Error ? e.name : ''
-    state.value = name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'failed'
-    message.value = state.value === 'denied'
-      ? t('identity.scan.cameraDenied')
-      : t('identity.scan.cameraBusy')
-  }
-}
-
-function loop() {
-  const detector = new (window as any).BarcodeDetector({ formats: ['qr_code'] })
-  const tick = async () => {
-    if (state.value !== 'scanning' || !video.value) return
-    try {
-      const codes = await detector.detect(video.value)
-      const raw = codes?.[0]?.rawValue
-      if (typeof raw === 'string' && raw.trim()) {
-        stop()
-        state.value = 'idle'
-        // 身份二维码里带的是身份码文本，交给输入页确认后接入
-        router.replace({ path: '/identity/input', query: { code: raw.trim() } })
-        return
-      }
-    } catch { /* 单帧失败继续扫 */ }
-    raf = requestAnimationFrame(() => void tick())
-  }
-  void tick()
-}
+/** 状态 → 提示条文案（原硬门禁的 noDetector 文案不再触发：jsQR 回退全程兜底） */
+const scanMessage = computed(() => {
+  if (state.value === 'denied') return t('identity.scan.cameraDenied')
+  if (state.value === 'failed') return t('identity.scan.cameraBusy')
+  if (state.value === 'unsupported') return t('identity.scan.noCamera')
+  return ''
+})
 
 onMounted(start)
 onUnmounted(stop)
@@ -103,7 +61,7 @@ onUnmounted(stop)
       <div class="scan-tip">{{ state === 'starting' ? t('identity.scan.openingCamera') : t('identity.scan.alignHint') }}</div>
 
       <!-- 失败/被拒：红条在取景框下面，不遮框 -->
-      <p v-if="message" class="nc-warning-box scan-warn">{{ message }}</p>
+      <p v-if="scanMessage" class="nc-warning-box scan-warn">{{ scanMessage }}</p>
       <button v-if="state === 'denied' || state === 'failed'" class="scan-retry" @click="start">{{ t('pair.cam.retry') }}</button>
 
       <button class="btn-main" @click="router.push('/identity/input')">{{ t('identity.scan.manualFallback') }}</button>

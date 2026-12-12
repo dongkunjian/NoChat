@@ -16,7 +16,7 @@ export interface QrScannerOptions {
   /** 解码出的原始二维码文本 */
   onCode: (text: string) => void
   onError?: (error: unknown) => void
-  /** 解码节流间隔（ms），默认 120，省电且够用 */
+  /** 解码节流间隔（ms），默认 200（jsQR 抽帧解码有开销，省电且够用） */
   intervalMs?: number
 }
 
@@ -31,7 +31,7 @@ export function useQrScanner(options: QrScannerOptions) {
   let detectorBroken = false
   let canvas: HTMLCanvasElement | null = null
   let ctx: CanvasRenderingContext2D | null = null
-  const interval = Math.max(60, options.intervalMs ?? 120)
+  const interval = Math.max(60, options.intervalMs ?? 200)
 
   function stop() {
     stopped = true
@@ -119,7 +119,8 @@ export function useQrScanner(options: QrScannerOptions) {
 
       detector = null
       detectorBroken = false
-      const Ctor = (globalThis as any).BarcodeDetector
+      // iOS 12.0/12.1 没有 globalThis 这个全局本身（12.2 才加入）：用 self 兜底防 ReferenceError
+      const Ctor = (self as { BarcodeDetector?: new (opts?: { formats?: string[] }) => { detect(src: CanvasImageSource): Promise<{ rawValue: string }[]> } }).BarcodeDetector
       if (typeof Ctor === 'function') {
         try { detector = new Ctor({ formats: ['qr_code'] }) } catch { detector = null }
       }

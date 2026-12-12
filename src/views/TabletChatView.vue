@@ -221,7 +221,7 @@ onUnmounted(() => { toast.value = '' })
         <span>搜索会话、联系人、聊天记录</span>
       </div>
       <span class="tc__topacts">
-        <button class="tc__topact" aria-label="加好友" @click="router.push('/add-friend')">
+        <button class="tc__topact" aria-label="加好友" @click="router.push('/add-friend/no')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
         </button>
         <button class="tc__topact" aria-label="搜索" @click="router.push('/search')">

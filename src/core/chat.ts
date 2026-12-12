@@ -6,6 +6,7 @@ import { encryptFor, decryptFrom, encryptSym, decryptSym, makeGroupKey, sign, ve
 import { buildSignedEvent, bodyToJson, jsonToBody, profileCanonical, type MessageBody } from './events'
 import { EVENT_KIND, type Message, type WireEvent, type Member, type Group } from './types'
 import { relay, ackToMessageStatus, type AckResult } from './relay'
+import { randomUuid } from './capabilities'
 import { publishSelfSync, receiveSelfSync, syncGroupPut, syncGroupDel } from './sync'
 
 // 发送失败自动重试：1s/2s/4s 退避，最多 3 次；期间状态 retrying / sending。
@@ -106,10 +107,10 @@ export async function sendSelfNote(body: Omit<MessageBody, 'v' | 'clientId'>): P
   const id = await getIdentity()
   if (!id) throw new Error('no identity')
   const seq = await nextSeq(SELF_CONV)
-  const full: MessageBody = { ...body, v: '1', clientId: crypto.randomUUID(), seq }
+  const full: MessageBody = { ...body, v: '1', clientId: randomUuid(), seq }
   const content = await encryptFor(id.xPubHex, bodyToJson(full)) // 用我自己的加密公钥——只有我的设备能解开
   const msg: Message = {
-    id: crypto.randomUUID(), convId: SELF_CONV, kind: 'dm', from: id.edPubHex, to: id.edPubHex,
+    id: randomUuid(), convId: SELF_CONV, kind: 'dm', from: id.edPubHex, to: id.edPubHex,
     type: full.type as Message['type'], plaintext: full.text || '',
     media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
     ciphertext: content, ts: Date.now(), status: 'sending', seq, clientId: full.clientId
@@ -136,7 +137,7 @@ export async function sendDM(toPub: string, body: Omit<MessageBody, 'v' | 'clien
   const contact = await getContact(toPub)
   if (!id || !contact) throw new Error('no identity or contact')
   const seq = await nextSeq(toPub)
-  const full: MessageBody = { ...body, v: '1', clientId: crypto.randomUUID(), seq }
+  const full: MessageBody = { ...body, v: '1', clientId: randomUuid(), seq }
   const content = await encryptFor(contact.profile?.xpub || '', bodyToJson(full))
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.DM,
     [['p', toPub], ['v', '1']], content)
@@ -162,7 +163,7 @@ export async function sendGroup(groupId: string, body: Omit<MessageBody, 'v' | '
   const g = await getGroup(groupId)
   if (!id || !g) throw new Error('no identity or group')
   const seq = await nextSeq(groupId)
-  const full: MessageBody = { ...body, v: '1', clientId: crypto.randomUUID(), seq }
+  const full: MessageBody = { ...body, v: '1', clientId: randomUuid(), seq }
   const content = await encryptSym(g.key, bodyToJson(full))
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.GROUP,
     [['g', groupId], ['v', '1']], content)
@@ -361,7 +362,7 @@ async function receiveProfile(ev: WireEvent) {
 export async function createGroup(): Promise<string> {
   const id = await getIdentity()
   if (!id) throw new Error('no identity')
-  const gid = crypto.randomUUID()
+  const gid = randomUuid()
   const g: Group = { id: gid, key: makeGroupKey(), keyVersion: 1, members: [{ pubkey: id.edPubHex, invitedBy: id.edPubHex }], createdAt: Date.now() }
   await putGroup(g)
   syncGroupPut(g) // 多端同步：其他端也要有这个群（方案 §3.2.3）
@@ -378,7 +379,7 @@ export async function inviteToGroup(groupId: string, pubkey: string) {
   syncGroupPut(g)
   // 把当前群钥匙加密发给新成员（否则他解不开群消息）
   if (c.profile?.xpub) {
-    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, keyVersion: 1, text: `【系统】${me.edPubHex.slice(0, 6)} 邀请你加入群聊`, clientId: crypto.randomUUID() }
+    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, keyVersion: 1, text: `【系统】${me.edPubHex.slice(0, 6)} 邀请你加入群聊`, clientId: randomUuid() }
     const content = await encryptFor(c.profile.xpub, bodyToJson(keyBody))
     const ev = await buildSignedEvent(me.edSeedHex, me.edPubHex, EVENT_KIND.DM, [['p', pubkey], ['v', '1']], content)
     relay.publish(ev)
@@ -402,7 +403,7 @@ export async function kickFromGroup(groupId: string, pubkey: string): Promise<bo
     if (m.pubkey === me.edPubHex) continue
     const c = await getContact(m.pubkey)
     if (!c?.profile?.xpub) continue
-    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, keyVersion: nextVer, text: '【系统】群密钥已更新', clientId: crypto.randomUUID() }
+    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: g.key, keyVersion: nextVer, text: '【系统】群密钥已更新', clientId: randomUuid() }
     const content = await encryptFor(c.profile.xpub, bodyToJson(keyBody))
     const ev = await buildSignedEvent(me.edSeedHex, me.edPubHex, EVENT_KIND.DM, [['p', m.pubkey], ['v', '1']], content)
     relay.publish(ev)
@@ -450,7 +451,7 @@ export async function rotateGroupKey(groupId: string): Promise<boolean> {
     if (m.pubkey === me.edPubHex) continue
     const c = await getContact(m.pubkey)
     if (!c?.profile?.xpub) continue
-    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: newKey, keyVersion: nextVer, text: '【系统】群密钥已更新', clientId: crypto.randomUUID() }
+    const keyBody: MessageBody = { v: '1', type: 'group-key', groupId, key: newKey, keyVersion: nextVer, text: '【系统】群密钥已更新', clientId: randomUuid() }
     const content = await encryptFor(c.profile.xpub, bodyToJson(keyBody))
     const ev = await buildSignedEvent(me.edSeedHex, me.edPubHex, EVENT_KIND.DM, [['p', m.pubkey], ['v', '1']], content)
     relay.publish(ev)

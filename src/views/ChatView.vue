@@ -181,11 +181,9 @@ async function onFiles(e: Event) {
       ok++
     } catch { /* 单个文件失败不影响其他文件 */ }
   }
-  flash(ok ? (isSelf.value ? t('chat.file.selfDone', { n: ok }) : t('chat.file.sent', { n: ok })) : t('chat.file.failed'))
+  flash(ok ? t('chat.file.sent', { n: ok }) : t('chat.file.failed'))
   scrollBottom()
 }
-
-function openFilePicker() { fileInput.value?.click() }
 
 function openDirect() {
   directOpen.value = true
@@ -325,20 +323,13 @@ onUnmounted(() => {
         <div class="nc-empty__icon">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
         </div>
-        <div v-if="isSelf" class="nc-empty__title">{{ t('chat.self.onlyYou') }}</div>
-        <div v-else class="nc-empty__title">{{ t('chat.empty.title') }}</div>
-        <p v-if="isSelf" class="nc-empty__desc" v-html="t('chat.self.fileHint')"></p>
-        <p v-else class="nc-empty__desc" v-html="t('chat.self.startHint')"></p>
-        <button v-if="isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="openFilePicker">
-          <svg class="nc-btn__ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.3 20.7a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
-          {{ t('chat.tryFile') }}
-        </button>
-        <p v-if="isSelf && !store.directAvailable" class="nc-hint nc-u-mt-2">{{ t('chat.direct.unsupported') }}</p>
+        <div class="nc-empty__title">{{ t('chat.empty.title') }}</div>
+        <p class="nc-empty__desc">{{ t('chat.empty.desc') }}</p>
         <button v-if="!isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="sendHello">
           <svg class="nc-btn__ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
           {{ t('chat.sayHello') }}
         </button>
-        <button v-if="!isSelf" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/add-friend')">{{ t('chat.goAddFriend') }}</button>
+        <button v-if="!isSelf" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/add-friend/no')">{{ t('chat.goAddFriend') }}</button>
       </div>
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }"
         @contextmenu="onContextMenu(m, $event)" @touchstart.passive="onTouchStart(m, $event)"

@@ -5,11 +5,11 @@ import { randomSeed, bytesToPhrase } from '../core/mnemonic'
 import { deriveIdentity } from '../core/crypto'
 import { useAppStore } from '../stores/app'
 
-// A-3 硬红线回归测试（02 篇 §3.2 第 11 条 / 01 篇 S50）：
-//   退出 / 锁屏 = 只锁界面，身份、通讯录、聊天记录一条都不许删；
+// 退出语义回归测试（老板 2026-12-12 定案：锁屏机制整体废除）：
+//   退出登录 = 停同步、清内存明文、回到身份入口流程；身份、通讯录、聊天记录一条不许删；
 //   唯一会删数据的动作是 clearData()，只由 /settings/clear-data 触发。
 // 这条测试就是防"顺手把 clearAll 写回 logout"的回归。
-describe('退出语义 A-3 · 退出只锁界面', () => {
+describe('退出语义 · 退出回到身份入口，数据一条不删', () => {
   const ss = new Map<string, string>()
 
   beforeEach(async () => {
@@ -46,7 +46,7 @@ describe('退出语义 A-3 · 退出只锁界面', () => {
     store.myPub = keys.edPubHex
     store.messages = [{ id: 'm1', plaintext: '这条消息不许被退出删掉' } as any]
 
-    await store.logout('self')
+    store.logout('self')
 
     // 数据一条没少
     expect((await db.getIdentity())?.edPubHex).toBe(keys.edPubHex)
@@ -57,65 +57,34 @@ describe('退出语义 A-3 · 退出只锁界面', () => {
     expect(store.myPub).toBe(keys.edPubHex)
   })
 
-  it('logout() 只把界面锁上：locked=true、写会话标记、内存明文清空', async () => {
+  it('logout() 清内存明文、标记退出原因，但不落任何锁标记', async () => {
     const { keys } = await seed()
     const store = useAppStore()
     store.myPub = keys.edPubHex
     store.messages = [{ id: 'm1', plaintext: '这条消息不许被退出删掉' } as any]
 
-    await store.logout('self')
+    store.logout('self')
 
-    expect(store.locked).toBe(true)
+    expect(store.logoutReason).toBe('self')
     expect(store.cleared).toBe(false)
-    expect(ss.get('nochat_locked')).toBe('1')
-    // S-7.2-1：内存里不许留明文
     expect(store.messages).toEqual([])
     expect(JSON.stringify(store.messages)).not.toContain('不许被退出删掉')
-  })
-
-  it('lockNow() 与 logout() 同义：同样不删数据', async () => {
-    const { keys } = await seed()
-    const store = useAppStore()
-    store.myPub = keys.edPubHex
-    store.lockNow('self')
-    expect(store.locked).toBe(true)
-    expect((await db.getIdentity())?.edPubHex).toBe(keys.edPubHex)
-    expect(await db.listMessages('friend-pub')).toHaveLength(1)
-  })
-
-  it('markUnlocked() 撤掉锁标记，并把数据读回内存', async () => {
-    const { keys } = await seed()
-    const store = useAppStore()
-    store.myPub = keys.edPubHex
-    await store.logout('self')
-    expect(store.locked).toBe(true)
-
-    await store.markUnlocked()
-
-    expect(store.locked).toBe(false)
+    // 锁屏已废除：不再写 nochat_locked 会话标记
     expect(ss.has('nochat_locked')).toBe(false)
-    expect(store.contactList).toHaveLength(1)
   })
 
-  it('解锁用身份码：比对派生公钥，正确才放行（S-7.5-1）', async () => {
-    const { keys, phrase } = await seed()
-    const store = useAppStore()
-    store.myPub = keys.edPubHex
-    await store.logout('self')
-
-    expect(await store.unlockByPhrase('ability ability ability ability ability ability ability ability ability ability ability ability')).toBe(false)
-    expect(store.locked).toBe(true)
-
-    expect(await store.unlockByPhrase(phrase)).toBe(true)
-    expect(store.locked).toBe(false)
-  })
-
-  it('解锁用身份码：词数不对不抛异常，只返回 false', async () => {
+  it('logout() 清空通讯录与请求的内存列表（回到入口页不残留界面数据）', async () => {
     const { keys } = await seed()
     const store = useAppStore()
     store.myPub = keys.edPubHex
-    expect(await store.unlockByPhrase('只有 三个 词')).toBe(false)
-    expect(store.locked).toBe(false) // 本来就没锁，不该被误锁
+    await store.refresh()
+
+    store.logout('self')
+
+    expect(store.contactList).toEqual([])
+    expect(store.requests).toEqual([])
+    // 但库里的数据原封不动
+    expect(await db.listContacts()).toHaveLength(1)
   })
 })
 
@@ -151,8 +120,6 @@ describe('清数据 · 唯一会删记录的入口', () => {
     expect(await db.listMessages('p')).toHaveLength(0)
     expect(store.myPub).toBe('')
     expect(store.cleared).toBe(true)
-    expect(store.locked).toBe(false)
-    expect(ss.has('nochat_locked')).toBe(false)
   })
 
   it('revealPhrase() 取回的 12 词能重新派生出同一个号', async () => {

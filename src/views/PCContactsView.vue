@@ -160,7 +160,7 @@ onMounted(() => { void store.refresh() })
 
           <div v-if="!store.contactList.length" class="pc-list__empty">
             <p>通讯录还是空的。</p>
-            <button class="nc-btn nc-btn--primary nc-btn--sm" @click="router.push('/add-friend')">加第一个好友</button>
+            <button class="nc-btn nc-btn--primary nc-btn--sm" @click="router.push('/add-friend/no')">加第一个好友</button>
           </div>
           <div v-else-if="!filtered.length" class="pc-list__empty"><p>没找到这个人。</p></div>
         </div>

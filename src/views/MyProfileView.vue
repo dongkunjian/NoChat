@@ -30,7 +30,8 @@ onMounted(() => {
     displayName.value = p?.displayName || ''
     avatar.value = p?.avatar || ''
     if (!store.myNC && !ncPreview.value && store.myPub) {
-      ncPreview.value = makeNCNumber(displayName.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 16) || 'ME', store.myPub)
+      // v2：号码=身份公钥的密码学指纹，异步自算，无需用户输入
+      makeNCNumber(store.myPub).then(n => { ncPreview.value = n })
     }
   }).catch(() => { /* 还没资料 */ })
 })

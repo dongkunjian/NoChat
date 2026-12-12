@@ -276,7 +276,7 @@ onMounted(async () => {
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.2-3.2" /></svg>
             <input v-model="search" type="search" placeholder="搜索" aria-label="搜索会话" />
           </label>
-          <button class="pc-list__add" aria-label="发起会话" @click="router.push('/add-friend')">
+          <button class="pc-list__add" aria-label="发起会话" @click="router.push('/add-friend/no')">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
           </button>
         </div>
@@ -328,7 +328,7 @@ onMounted(async () => {
 
           <div v-else class="pc-list__empty">
             <p>还没有会话。</p>
-            <button class="nc-btn nc-btn--primary nc-btn--sm" @click="router.push('/add-friend')">去加好友</button>
+            <button class="nc-btn nc-btn--primary nc-btn--sm" @click="router.push('/add-friend/no')">去加好友</button>
           </div>
         </div>
       </aside>

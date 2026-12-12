@@ -114,6 +114,22 @@ export class RelayClient {
   lastNotice: RelayNotice | null = null
   /** 最近一条 CLOSED（订阅被关，不静默吞） */
   lastClosed: RelayClosed | null = null
+  /** 连接成功回调集合（onOpen 钩子） */
+  private openHandlers = new Set<(url: string) => void>()
+
+  /**
+   * 连接成功钩子：任一中继 WebSocket 握手成功（readyState=OPEN）即触发，参数为中继 URL。
+   * 供上层做「连上后补发订阅 / 打点 / UI 提示」等接线用；不改变现有协议行为。
+   * 返回解绑函数；回调抛异常只吞掉，不影响连接层。
+   */
+  onOpen(cb: (url: string) => void): () => void {
+    this.openHandlers.add(cb)
+    return () => this.openHandlers.delete(cb)
+  }
+
+  private notifyOpen(url: string) {
+    for (const cb of this.openHandlers) { try { cb(url) } catch { /* 回调异常不影响连接层 */ } }
+  }
 
   configure(myPub: string, relays: RelayConfig[], authors: string[] = []) {
     this.myPub = myPub
@@ -200,6 +216,7 @@ export class RelayClient {
         healthRef.lastErrorTs = 0
         healthRef.reason = ''
         this.backoff.set(r.url, 0) // 连上后重置退避
+        this.notifyOpen(r.url)
         const filters: any[] = [
           { [tagFilter(TAGS.recipient)]: [this.myPub], since: this.since },
           { kinds: [EVENT_KIND.GROUP], since: this.since }

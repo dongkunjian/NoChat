@@ -210,7 +210,7 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
         </div>
         <div class="nc-empty__title">{{ t('msg.noOne') }}</div>
         <p class="nc-empty__desc" v-html="t('msg.empty.desc')"></p>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend')">
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend/no')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
           {{ t('msg.addFirst') }}
         </button>
@@ -293,7 +293,7 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8v6M14 11h6"/></svg>
             {{ t('msg.createGroupCta') }}
           </button>
-          <button @click="showMenu = false; router.push('/add-friend')">
+          <button @click="showMenu = false; router.push('/add-friend/no')">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
             {{ t('msg.addFriendCta') }}
           </button>

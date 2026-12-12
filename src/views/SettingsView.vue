@@ -2,20 +2,19 @@
 // 设置（画布 #settings，01 篇 S91）
 //
 // 画布口径：两组白卡。
-//   第一组 = 消息通知（开关）/ 深色模式（开关）/ 语言（右侧当前语言 ›）
+//   第一组 = 消息通知（开关）/ 语言（右侧当前语言 ›）/ 字体大小（右侧当前档位 ›）
 //   第二组 = 关于 NoChat（右侧 v 版本号 ›）/ 清除聊天记录（›）
 // 文案铁律：写「NC号」不带空格；不出现「标为未读」「NoChat号」。
 //
 // 三处必须是真的、不是死按钮：
 //   1. 消息通知 —— 走浏览器 Notification 权限，没有权限就引导，不假装已开；
-//   2. 深色模式 —— core/theme.ts 里偏好是三态（system/light/dark），
-//      画布这一屏是二态开关，所以「非 dark 一律视为关」，打开写 dark，关闭写 light；
+//   2. 字体大小 —— 跳微信式滑块预览页 /settings/font（老板 2026-12-12，7 档实时预览），
+//      本页只显示当前档位；深色模式开关裁撤（主题三选留在外观页）；
 //   3. 清除聊天记录 —— 跳真正的删数据页 /settings/clear-data（A-3 唯一删数据入口），
 //      不在设置页就地删。
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAppStore, type FontScalePref } from '../stores/app'
-import { getThemePref, setThemePref, watchSystemTheme } from '../core/theme'
+import { useAppStore } from '../stores/app'
 import { VERSION } from '../core/update'
 import { useI18n } from '../i18n/composables/useI18n'
 import {
@@ -30,11 +29,9 @@ const { t, locale } = useI18n()
 const { autoTranslate, targetLang, setAutoTranslate, setTargetLang } = useTranslatePrefs()
 const showLangPicker = ref(false)
 
-const dark = ref(getThemePref() === 'dark')
 const notifyOn = ref(typeof Notification !== 'undefined' && Notification.permission === 'granted')
 const notifyBusy = ref(false)
 const toast = ref('')
-let stopSystemWatch: (() => void) | null = null
 
 const localeLabel = computed(() =>
   t(locale.value === 'en' ? 'settings.language.en' : 'settings.language.zhCN'),
@@ -80,14 +77,6 @@ async function toggleNotify(e: Event) {
   } finally { notifyBusy.value = false }
 }
 
-function toggleDark(e: Event) {
-  const on = (e.target as HTMLInputElement).checked
-  dark.value = on
-  // 二态开关映射到三态偏好：关 = 浅色（跟随系统会让「关」看起来像开着）
-  setThemePref(on ? 'dark' : 'light')
-  flash(on ? t('settings.darkMode.on') : t('settings.darkMode.off'))
-}
-
 /** 消息翻译总开关：开启时若云端未同意，先做「数据出境」知情确认。 */
 function toggleTranslate(e: Event) {
   const on = (e.target as HTMLInputElement).checked
@@ -102,38 +91,11 @@ function toggleTranslate(e: Event) {
 function chooseLang(l: Lang) { setTargetLang(l); showLangPicker.value = false }
 const targetLangLabel = computed(() => targetLang.value)
 
-// 字体大小：档位存 pinia + localStorage，比例写到 documentElement 的 --font-scale
-const fontScales: { value: FontScalePref; label: string }[] = [
-  { value: 'small', label: t('settings.fontSize.small') },
-  { value: 'normal', label: t('settings.fontSize.normal') },
-  { value: 'large', label: t('settings.fontSize.large') }
-]
-const fontScaleLabel = computed(() => fontScales.find(o => o.value === store.fontScale)?.label || t('settings.fontSize.normal'))
-function chooseFontScale(v: FontScalePref) {
-  store.setFontScale(v)
-  flash(t('settings.fontSize.changed'))
-}
-
-// 开关显示的是「实际是不是深色」，所以跟随系统时也要跟着系统变
-function syncDarkState() {
-  const pref = getThemePref()
-  const prefersDark = typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches
-  dark.value = pref === 'dark' || (pref === 'system' && prefersDark)
-}
+// 字体大小：详情在微信式滑块页 /settings/font（7 档实时预览）；这里只显示当前档位名。
+const fontScaleLabel = computed(() => t(`settings.font.level.${store.fontScale}`))
 
 onMounted(() => {
   syncNotifyState()
-  syncDarkState()
-  stopSystemWatch = watchSystemTheme()
-  if (typeof matchMedia !== 'undefined') {
-    matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', syncDarkState)
-  }
-})
-onUnmounted(() => {
-  stopSystemWatch?.()
-  if (typeof matchMedia !== 'undefined') {
-    matchMedia('(prefers-color-scheme: dark)').removeEventListener?.('change', syncDarkState)
-  }
 })
 </script>
 
@@ -156,26 +118,15 @@ onUnmounted(() => {
             <span class="nc-switch__track"></span>
           </label>
         </div>
-        <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">{{ t('settings.darkMode') }}</span>
-          <label class="nc-switch" @click.stop>
-            <input type="checkbox" :checked="dark" @change="toggleDark" />
-            <span class="nc-switch__track"></span>
-          </label>
-        </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/language')">
           <span class="nc-cell__label">{{ t('settings.language') }}</span>
           <span class="nc-cell__value">{{ localeLabel }}</span>
           <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </div>
-        <div class="nc-cell">
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/font')">
           <span class="nc-cell__label">{{ t('settings.fontSize') }}</span>
           <span class="nc-cell__value">{{ fontScaleLabel }}</span>
-        </div>
-        <div class="nc-theme-picker">
-          <button v-for="o in fontScales" :key="o.value"
-            class="nc-theme-picker__btn" :class="{ 'nc-theme-picker__btn--on': store.fontScale === o.value }"
-            @click="chooseFontScale(o.value)">{{ o.label }}</button>
+          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
         </div>
       </div>
 
