@@ -1,4 +1,0 @@
-onlyBuiltDependencies:
-  - esbuild
-  - vue-demi
-verifyDepsBeforeRun: false
