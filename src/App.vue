@@ -7,6 +7,7 @@ import { startVersionBeaconLoop } from './core/version-beacon'
 import { applyTheme, watchSystemTheme } from './core/theme'
 import { applyFontScale } from './core/font-size'
 import { deviceType } from './core/device'
+import { resolveLanding } from './router'
 import { useI18n } from './i18n/composables/useI18n'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
@@ -142,6 +143,18 @@ onMounted(async () => {
     // 手机本机无需门禁：清除上一会话可能遗留的锁屏标志，确保冷启动直达聊天页。
     try { sessionStorage.removeItem('nochat_locked'); sessionStorage.removeItem('nochat_face_bypass') } catch { /* 忽略 */ }
     await store.init()
+    // 冷启动竞态纠正：'/' 的重定向在 store init 完成前就按"无身份"判了落点，
+    // 有身份的老用户会被卡在登录页。init 完成后按真实身份状态纠偏一次：
+    //   有身份却被落在登录页（非扫码批准/非被移出）→ 送回正常落地页；
+    //   无身份却停在主壳 → 送回身份入口（手机 /identity，PC/平板 /add-device）。
+    if (store.myPub) {
+      const stuckOnEntry = (route.path === '/identity' || route.path === '/add-device')
+        && !store.deviceRemoved && !route.query.s
+      if (stuckOnEntry) router.replace(resolveLanding(true, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1))
+    } else if (!['/identity', '/add-device', '/recovery'].some(x => route.path.startsWith(x))) {
+      // 带上 query（如邀请码 ?c=）：建完身份 enterMain 还要靠它续上加好友流程
+      router.replace({ path: resolveLanding(false, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1), query: route.query })
+    }
     if (store.myPub) {
       try { myAvatar.value = (await getProfile(store.myPub))?.avatar || '' } catch { /* 还没资料 */ }
     }

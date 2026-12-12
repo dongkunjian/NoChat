@@ -68,13 +68,13 @@ export const ROUTE_SPECS: RouteSpec[] = [
   // 老板 2026-12-12：00-欢迎、02-身份扫码、05-添加设备（手机端）、34-锁定 全部废除。
   // 手机唯一身份源头：/identity 创建或恢复；PC/平板 /add-device 只出登录码等手机扫。
   // 加好友只留两路：面对面扫码（/add-friend/scan 全屏相机）+ NC号（/add-friend/no）。
-  { name: 'identity', path: '/identity', shell: 'O', component: () => import('./views/IdentityView.vue') },
+  { name: 'identity', path: '/identity', shell: 'B', component: () => import('./views/IdentityView.vue') },
   { name: 'identity-create', path: '/identity/create', shell: 'O', component: () => import('./views/IdentityCreateView.vue') },
   // 第二波没有产出 IdentityRestoreView：恢复入口仍由 recovery 页承担（identity-restore 只做路径别名）
   { name: 'identity-restore', path: '/identity/restore', shell: 'O', redirectTo: '/recovery', pending: 'IdentityRestoreView' },
   { name: 'identity-input', path: '/identity/input', shell: 'O', component: () => import('./views/IdentityInputView.vue') },
   // 设备登录码页：PC/平板无身份时的唯一登录形态（全屏出码）；?s=&x= 时=手机批准端。
-  { name: 'add-device', path: '/add-device', shell: 'O', component: () => import('./views/AddDeviceView.vue') },
+  { name: 'add-device', path: '/add-device', shell: 'B', component: () => import('./views/AddDeviceView.vue') },
   { name: 'recovery', path: '/recovery', shell: 'O', component: () => import('./views/RecoveryView.vue') },
 
   // ---- 12–18 主壳：消息 / 搜索 / 圈子 / 通讯录 ----

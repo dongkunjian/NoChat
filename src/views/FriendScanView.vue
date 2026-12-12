@@ -34,6 +34,8 @@ const videoEl = ref<HTMLVideoElement | null>(null)
 const busy = ref(false)
 /** 防止相机重启叠加（qrScan 在回调前会自己 stop，继续扫必须重新 start） */
 let restarting = false
+/** 上一次因验签失败被拒的码：同一个坏码一直举在镜头前时只提示一次，别反复闪 */
+let lastFailText = ''
 let hold: ReturnType<typeof setTimeout> | null = null
 
 const { state, start, stop } = useQrScanner({ video: videoEl, onCode })
@@ -167,9 +169,16 @@ async function onCode(raw: string) {
       clearHold()
       hold = setTimeout(leave, 1200)
     } catch {
-      // 码长得像名片但签名对不上：说一句，然后继续扫（不退出、不弹窗）
-      phase.value = 'fail'
+      // 码长得像名片但签名对不上：说一句，然后继续扫（不退出、不弹窗）。
+      // 同一个坏码一直举在镜头前时只提示第一次，之后直接接着扫，别每 1.6s 闪一遍。
       clearHold()
+      if (text === lastFailText) {
+        busy.value = false
+        void resume()
+        return
+      }
+      lastFailText = text
+      phase.value = 'fail'
       hold = setTimeout(() => {
         phase.value = 'scan'
         busy.value = false
@@ -180,6 +189,7 @@ async function onCode(raw: string) {
   }
 
   // ③ 其他任何码：静默继续（不提示、不弹窗、不留字），重新开相机接着扫
+  lastFailText = ''
   void resume()
 }
 
