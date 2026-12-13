@@ -15,6 +15,7 @@ import * as contacts from '../core/contacts'
 import { relay } from '../core/relay'
 import { parseCard, makeMyCard } from '../core/friend'
 import * as friendReq from '../core/friend-request'
+import * as introSvc from '../core/intro'
 import * as device from '../core/device'
 import * as ncnum from '../core/nc-number'
 import * as direct from '../core/direct'
@@ -27,6 +28,7 @@ import { RELAY_PRESETS, defaultRelays, hasDomesticRelay, nextRelay, relayPoolGap
 import { bytesToPhrase } from '../core/mnemonic'
 import { fromHex } from '../core/crypto'
 import { loadMutualPubkeys, clearMutualPubkeys } from '../core/mutual'
+import type { Intro } from '../core/intro'
 import {
   FONT_SCALE_KEY,
   FONT_SCALE_ORDER,
@@ -59,6 +61,8 @@ export const useAppStore = defineStore('app', () => {
   const activeConv = ref('')
   const unread = ref<Record<string, number>>({})
   const requests = ref<FriendRequest[]>([])
+  /** 收到的好友介绍（kv 收件箱，不进消息表） */
+  const intros = ref<Intro[]>([])
   /** 本号设备清单（三端平等；含已移出项） */
   const deviceList = ref<DeviceInfo[]>([])
   /** 本机 deviceId（"我的设备"列表里标"本机"用） */
@@ -159,6 +163,7 @@ export const useAppStore = defineStore('app', () => {
     contactList.value = await db.listContacts()
     groupList.value = await db.listGroups()
     requests.value = await db.listRequests()
+    intros.value = await introSvc.listIntros()
     deviceList.value = await device.pairedDevices()
   }
 
@@ -186,6 +191,12 @@ export const useAppStore = defineStore('app', () => {
       if (ev.kind === EVENT_KIND.FRIEND_REQUEST) {
         const ok = await friendReq.receiveFriendRequest(ev)
         if (ok) { await refresh(); await notifyNewMessage('有人想加你为好友') }
+        return
+      }
+      // 好友介绍：只进 kv 收件箱，不进消息管道。
+      if (ev.kind === EVENT_KIND.INTRO) {
+        const ok = await introSvc.receiveIntro(ev)
+        if (ok) { await refresh(); await notifyNewMessage('有人给你做了介绍') }
         return
       }
       if (ev.kind === EVENT_KIND.FRIEND_ACCEPT) {
@@ -282,6 +293,13 @@ export const useAppStore = defineStore('app', () => {
     return ok
   }
   async function ignoreRequest(pub: string) { await friendReq.ignoreRequest(pub); await refresh() }
+
+  // ---------- 好友介绍（阶段 2） ----------
+  async function introduce(target: Profile, toPub: string, note: string): Promise<boolean> {
+    return introSvc.sendIntro(target, toPub, note)
+  }
+  async function removeIntro(id: string) { await introSvc.removeIntro(id); await refresh() }
+  async function clearIntros() { await introSvc.clearIntros(); await refresh() }
 
   // ---------- 设备（三端平等，方案 §3.4） ----------
   async function announceDevice() { await device.announceDevice() }
@@ -494,6 +512,7 @@ export const useAppStore = defineStore('app', () => {
     announceDevice, removeDevice, revokeDevice, renameDevice,
     addDeviceClaim, approveAddDevice, waitAddDevice,
     setNCNumber, resolveNCNumber, addByNCNumber, announceNCWhenConnected,
+    intros, introduce, removeIntro, clearIntros,
     mutualOf,
     directSendFile, onDirectFile, onDirectState, resetDirect, directAvailable,
     updateProfile, logout, createGroup, invite, kick, setRemark, removeFriend,

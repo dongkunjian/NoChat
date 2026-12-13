@@ -39,7 +39,7 @@ async function recordMutual(payload: HandshakePayload, peerXPubHex: string, peer
 }
 
 // 用当前已保存的资料签一张名片，让对方看得见是谁在请求。
-async function mySignedCard(): Promise<Profile> {
+export async function mySignedCard(): Promise<Profile> {
   const id = await getIdentity()
   if (!id) throw new Error('no identity')
   const saved = await getProfile(id.edPubHex)

@@ -106,7 +106,7 @@ onMounted(() => store.refresh())
           </div>
         </div>
 
-        <div v-if="selected" class="nc-mutual-block">
+        <div v-if="selected && detailMutuals.length" class="nc-mutual-block">
           <div class="nc-mutual-block__head">
             <span>{{ t('mutual.section') }}</span>
             <button type="button" class="nc-mutual-block__all" @click="openMutual(selected.pubkey)">
@@ -127,12 +127,14 @@ onMounted(() => store.refresh())
               <template v-else>{{ displayName(c).slice(0, 1) }}</template>
             </button>
           </div>
-          <p v-else class="nc-mutual-block__empty">{{ t('mutual.empty') }}</p>
         </div>
 
         <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/chat/' + selected.pubkey)">{{ t('contacts.message') }}</button>
 
-        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" disabled aria-disabled="true">{{ t('mutual.introduce') }}</button>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" @click="router.push('/introduce/' + selected.pubkey)">
+          <NcIcon name="users" :size="16" />
+          {{ t('mutual.introduce') }}
+        </button>
 
         <button class="nc-btn nc-btn--danger nc-btn--block nc-u-mt-4" @click="remove">{{ t('contacts.remove') }}</button>
       </div>

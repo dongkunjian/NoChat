@@ -139,6 +139,9 @@ export const EVENT_KIND = Object.freeze({
 
   // ---- 1050+：通话段（语音/视频 WebRTC 信令）----
   CALL_SIGNAL: 1050,             // 通话信令：offer/answer/ice/bye，content 加密给对端
+
+  // ---- 1060–1064：社交段（Lead 2026-12-13 裁决：1018–1022 已被圈子占用，改用空闲号段）----
+  INTRO: 1060,                   // 好友介绍：content 加密给接收方，p=接收者
 } as const)
 
 export type EventKind = (typeof EVENT_KIND)[keyof typeof EVENT_KIND]
