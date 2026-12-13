@@ -44,6 +44,13 @@ export default defineConfig({
   build: { target: 'es2018' },
   test: {
     environment: 'node',
-    setupFiles: ['./src/tests/setup.ts']
+    setupFiles: ['./src/tests/setup.ts'],
+    // 测试文件串行执行（等价 fileParallelism:false）。
+    // 原因：仓库在 F: 网络盘上，IndexedDB/WebCrypto 异步链路在并行跑时会被其它文件
+    // 抢 CPU，导致 multi-device（以及个别 handoff-sas / routes）出现随机时序失败：
+    // 同一套代码单跑必过、全量并行偶发 1~2 条。这是测试环境的时序问题，不是产品缺陷。
+    // Vitest 2.1 的 fileParallelism 只有全局开关、没有单文件粒度，所以这里整体串行；
+    // 全量耗时约 100s，换来结果确定性。测试文件内部仍各自独立。
+    fileParallelism: false
   }
 } as any)

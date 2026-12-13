@@ -25,10 +25,10 @@
 import { toHex, fromHex, toB64, fromB64, deriveIdentity } from './crypto'
 // 低版本 iOS 兼容（2026-12-12）：WebCrypto 的 X25519 iOS Safari 17 才有、HKDF deriveBits
 // 也很晚 —— 交接流程（添加设备）在老 iOS 上会静默失败。这里所有 X25519/HKDF 都改成
-// 「原生可用走原生，否则 @noble 纯 JS 回退」，shared secret 字节级一致（见 handoff-crypto.test.ts）。
-import { x25519 as nx25519 } from '@noble/curves/ed25519.js'
-import { hkdf as nobleHkdf } from '@noble/hashes/hkdf.js'
-import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
+// 「原生可用走原生，否则纯 ES5 回退」，shared secret 字节级一致（见 handoff-crypto.test.ts）。
+// 2026-12-13：noble 换成本地 curve-es5（tweetnacl）+ WebCrypto HMAC HKDF，主包零 BigInt。
+import { x25519PublicKey, x25519SharedSecret } from './curve-es5'
+import { hkdfSha256 } from './hkdf'
 import { caps } from './capabilities'
 import { phraseToBytes } from './mnemonic'
 import { buildSignedEvent } from './events'
@@ -124,11 +124,11 @@ export function identityFingerprint(pubHex: string): string {
 export async function deriveHandoffSas(shared: ArrayBuffer | Uint8Array, approverPubHex: string): Promise<string> {
   const approver = String(approverPubHex || '').toLowerCase()
   if (!/^[0-9a-f]{64}$/.test(approver)) throw new Error('handoff sas: approver pubkey required')
-  // HKDF-SHA256 改 @noble 纯 JS：RFC 5869 标准实现，与 WebCrypto deriveBits 逐字节
-  // 等价（单测对照）；老 iOS 没有 WebCrypto HKDF 也能跑。shared 无论来自原生 X25519
-  // 还是 noble 回退，都是同一份 ECDH 字节，两端 SAS 必然一致。
+  // HKDF-SHA256：RFC 5869 标准实现，只依赖 WebCrypto HMAC-SHA256（iOS 11+），
+  // 与 WebCrypto deriveBits 逐字节等价（单测对照）；老 iOS 也能跑。shared 无论来自
+  // 原生 X25519 还是纯 JS 回退，都是同一份 ECDH 字节，两端 SAS 必然一致。
   const bytes = shared instanceof Uint8Array ? shared : new Uint8Array(shared)
-  const u = nobleHkdf(nobleSha256, bytes, enc.encode(SAS_SALT), enc.encode(`${SAS_INFO}|${approver}`), 32)
+  const u = await hkdfSha256(bytes, enc.encode(SAS_SALT), enc.encode(`${SAS_INFO}|${approver}`), 32)
   const n = (((u[0] << 24) | (u[1] << 16) | (u[2] << 8) | u[3]) >>> 0) % 1000000
   return String(n).padStart(6, '0')
 }
@@ -152,8 +152,8 @@ function currentBase(): string {
   return scannableBase().replace(/\/$/, '')
 }
 
-// ---- X25519 双实现：原生 WebCrypto（iOS 17+）优先，noble 纯 JS 回退 ----
-// noble 与 WebCrypto 的 X25519 是同一条曲线同一套运算：x25519.scalarMult(basePoint, scalar)
+// ---- X25519 双实现：原生 WebCrypto（iOS 17+）优先，纯 ES5 回退 ----
+// 纯 JS 与 WebCrypto 的 X25519 是同一条曲线同一套运算：scalarMult(basePoint, scalar)
 // 生成公钥、scalarMult 得 shared secret，字节级一致（对照单测 handoff-crypto.test.ts）。
 // 私钥种子 = 32B 任意字节（两种实现同构），因此临时密钥格式完全兼容，老事件也能解。
 
@@ -161,7 +161,7 @@ function currentBase(): string {
  * 生成一次性 X25519 密钥（32B 私钥种子 + 32B raw 公钥）。
  * 原生可用（iOS 17+/桌面）：generateKey 一次拿到密钥对，公钥 exportKey('raw')、
  * 种子取 pkcs8 末尾 32 字节 —— WebCrypto 没有"从种子重建公钥"的 API，所以公钥必须
- * 在生成时一并拿到；原生不可用（老 iOS）或任何一步抛错 → noble：随机种子 + 标量乘基点。
+ * 在生成时一并拿到；原生不可用（老 iOS）或任何一步抛错 → 纯 JS：随机种子 + 标量乘基点。
  * 两种实现的种子/公钥形态完全同构，存储与协议格式不变。
  */
 async function newX25519Keypair(): Promise<{ seed: Uint8Array; pub: Uint8Array }> {
@@ -172,10 +172,10 @@ async function newX25519Keypair(): Promise<{ seed: Uint8Array; pub: Uint8Array }
       const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', kp.privateKey))
       const seed = pkcs8.slice(pkcs8.length - 32) // pkcs8 X25519 私钥末尾 32 字节就是私钥种子
       return { seed, pub }
-    } catch { /* 构造通过但真跑失败（部分 iOS 版本）→ noble */ }
+    } catch { /* 构造通过但真跑失败（部分 iOS 版本）→ 纯 JS 回退 */ }
   }
   const seed = crypto.getRandomValues(new Uint8Array(32))
-  return { seed, pub: nx25519.getPublicKey(seed) }
+  return { seed, pub: x25519PublicKey(seed) }
 }
 
 /** ECDH：我的私钥种子 × 对方 raw 公钥 → 32B shared secret（字节级跨实现一致）。 */
@@ -186,15 +186,15 @@ async function x25519Shared(seed: Uint8Array, peerPubRaw: Uint8Array): Promise<U
       const priv = await crypto.subtle.importKey('pkcs8', pkcs8.buffer as BufferSource, { name: 'X25519' }, false, ['deriveBits'])
       const peer = await crypto.subtle.importKey('raw', peerPubRaw.buffer.slice(peerPubRaw.byteOffset, peerPubRaw.byteOffset + peerPubRaw.byteLength) as BufferSource, { name: 'X25519' }, false, [])
       return new Uint8Array(await crypto.subtle.deriveBits({ name: 'X25519', public: peer }, priv, 256))
-    } catch { /* noble */ }
+    } catch { /* 纯 JS 回退 */ }
   }
-  return nx25519.getSharedSecret(seed, peerPubRaw)
+  return x25519SharedSecret(seed, peerPubRaw)
 }
 
 // 新设备：生成一次性密钥对与扫码地址。
 // 二维码指向 #/add-device（方案 §1.2 路径 B：新设备永远出码，其它端永远扫）。
 export async function createClaim(baseUrl?: string): Promise<HandoffClaim> {
-  // X25519 双实现（原生优先 / noble 回退）：种子+公钥一次生成，格式与老端完全兼容
+  // X25519 双实现（原生优先 / 纯 JS 回退）：种子+公钥一次生成，格式与老端完全兼容
   const { seed, pub } = await newX25519Keypair()
   const xSeedHex = toHex(seed)
   const xPubHex = toHex(pub)
@@ -214,7 +214,7 @@ export async function prepareHandoff(
   opts?: { edSeedHex?: string; edPubHex?: string; meta?: HandoffMeta; ttlMs?: number }
 ): Promise<HandoffApproval | null> {
   const xPubHex = b64urlToHex(newXPubB64url)
-  // X25519 双实现：原生优先，老 iOS（无 WebCrypto X25519）落 noble —— shared 字节级一致
+  // X25519 双实现：原生优先，老 iOS（无 WebCrypto X25519）落纯 JS —— shared 字节级一致
   const eph = await newX25519Keypair()
   const ephPubRaw = eph.pub
   const shared = await x25519Shared(eph.seed, fromHex(xPubHex))

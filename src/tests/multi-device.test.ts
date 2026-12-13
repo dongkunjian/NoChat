@@ -39,7 +39,9 @@ function fakeRelay() {
  * 会出现「同一套代码随机某个 T 断言 copy=[]」的假失败。20 个 tick 仍是零毫秒级等待，
  * 但足以让事件循环把 IDB 回调与 crypto 微任务排空；不改变任何断言语义。
  */
-async function settle(n = 40) { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)) }
+async function waitFor(cond: () => boolean | Promise<boolean>, timeoutMs = 8000): Promise<void> { const started = Date.now(); while (Date.now() - started < timeoutMs) { if (await cond()) return; await new Promise(r => setTimeout(r, 5)) } }
+
+async function settle(minMs = 120, quietTicks = 20, timeoutMs = 8000) { const started = Date.now(); let last = -1; let quiet = 0; while (Date.now() - started < timeoutMs) { const state = published.length * 1000 + sync.pendingSyncOps().length; if (state === last) quiet += 1; else { quiet = 0; last = state } if (quiet >= quietTicks && Date.now() - started >= minMs) return; await new Promise(r => setTimeout(r, 5)) } }
 /** 切换到一台全新设备：换 deviceId + 清空本机消息/seq/去重状态（真实新设备本地为空）。 */
 async function switchDevice(id: string) {
   await db.saveDeviceId(id)
@@ -60,6 +62,10 @@ async function me(seedHex?: string) {
 
 describe('多端同步 T1-T14', () => {
   beforeEach(async () => {
+    // 关键：先排空上一个用例遗留的 fire-and-forget 任务，再重置 published。
+    // 否则上一用例的后台 publishSelfSync 会落到本用例新建的 published 数组里，
+    // 让 T8/T9 随机拿到别的事件（跨用例污染，不是产品缺陷）。
+    await settle(600, 10, 6000)
     await db.clearAll()
     sync._resetSyncQueue()
     sync.resetDeviceIdCache()
@@ -68,7 +74,7 @@ describe('多端同步 T1-T14', () => {
 
   // 每个用例结束后把 fire-and-forget 的后台副本/同步包任务排空，
   // 避免上一个测试未落地的异步任务泄漏到下一个测试，造成随机断言失败。
-  afterEach(async () => { await settle() })
+  afterEach(async () => { await settle(600) })
 
   // ---------- 消息副本 ----------
 
@@ -80,6 +86,7 @@ describe('多端同步 T1-T14', () => {
     await contacts.addContact(await mkProfile(friend, '老王'))
 
     await chat.sendDM(friend.edPubHex, { type: 'text', text: '你好' })
+    await waitFor(() => published.some(e => e.kind === EVENT_KIND.SELF_SYNC && e.tags.some(t => t[0] === 'sid')))
     await settle()
 
     const dm = published.filter(e => e.kind === EVENT_KIND.DM)
@@ -107,6 +114,7 @@ describe('多端同步 T1-T14', () => {
     const friend = await deriveIdentity(randomSeed())
     await contacts.addContact(await mkProfile(friend, '老王'))
     await chat.sendDM(friend.edPubHex, { type: 'text', text: '三端同号' })
+    await waitFor(() => published.some(e => e.kind === EVENT_KIND.SELF_SYNC))
     await settle()
     const copy = published.find(e => e.kind === EVENT_KIND.SELF_SYNC)!
     await settle() // 等后台副本落库结束（L2 全局查会扫到 phone 刚写的行）
@@ -212,6 +220,7 @@ describe('多端同步 T1-T14', () => {
     const friend = await deriveIdentity(randomSeed())
     await contacts.addContact(await mkProfile(friend, '老王'))
     for (let i = 0; i < 3; i++) await chat.sendDM(friend.edPubHex, { type: 'text', text: `第${i}条` })
+    await waitFor(() => published.filter(e => e.kind === EVENT_KIND.SELF_SYNC).length >= 3)
     await settle()
     const copy = published.filter(e => e.kind === EVENT_KIND.SELF_SYNC).pop()!
     expect(await db.getMaxSeq(friend.edPubHex)).toBe(3)
