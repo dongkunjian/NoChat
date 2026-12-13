@@ -1286,4 +1286,5 @@ export const zhTW = {
   'notify.hello': "有人在遇見跟你打招呼",
   'notify.meetMessage': "遇見裡有一條新消息",
   'notify.accepted': "對方通過了你的好友請求",
+  'meet.chat.imageAlt': "圖片",
 } satisfies Record<MessageKey, string>

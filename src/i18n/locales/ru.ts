@@ -266,4 +266,5 @@ export const ru = {
   'notify.hello': "Вас приветствуют во Встречах",
   'notify.meetMessage': "Новое сообщение во Встречах",
   'notify.accepted': "Ваш запрос в друзья принят",
+  'meet.chat.imageAlt': "Изображение",
 } satisfies Record<MessageKey, string>

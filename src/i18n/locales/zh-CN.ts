@@ -1283,4 +1283,5 @@ export const zhCN = {
   'notify.hello': "有人在遇见跟你打招呼",
   'notify.meetMessage': "遇见里有一条新消息",
   'notify.accepted': "对方通过了你的好友请求",
+  'meet.chat.imageAlt': "图片",
 } as const

@@ -266,4 +266,5 @@ export const ko = {
   'notify.hello': "만남에서 인사가 왔습니다",
   'notify.meetMessage': "만남에 새 메시지가 있습니다",
   'notify.accepted': "상대가 친구 요청을 수락했습니다",
+  'meet.chat.imageAlt': "이미지",
 } satisfies Record<MessageKey, string>

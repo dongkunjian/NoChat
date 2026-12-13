@@ -266,4 +266,5 @@ export const ja = {
   'notify.hello': "出会いであいさつがありました",
   'notify.meetMessage': "出会いに新しいメッセージがあります",
   'notify.accepted': "相手が友達申請を承認しました",
+  'meet.chat.imageAlt': "画像",
 } satisfies Record<MessageKey, string>

@@ -66,9 +66,19 @@ export interface MeetHello {
   ignored?: boolean
 }
 
+export type MeetChatMessageType = 'text' | 'emoji' | 'image'
+
+/** 临时对话媒体：只允许图片（本地压缩后的 dataUrl），不引入文件/语音通道。 */
+export interface MeetChatMedia {
+  mime: string
+  dataUrl: string
+}
+
 export interface MeetChatMessage {
   id: string
   from: 'me' | 'them'
+  type?: MeetChatMessageType   // 旧数据无 type，一律按 text
+  media?: MeetChatMedia
   text: string
   ts: number
   status: 'sending' | 'sent' | 'failed'
@@ -98,7 +108,14 @@ interface HelloReplyPayload {
   greeting?: string
   ts: number
 }
-interface ChatPayload { v: '1'; from: string; text: string; ts: number }
+interface ChatPayload {
+  v: '1'
+  from: string
+  type?: MeetChatMessageType
+  media?: MeetChatMedia
+  text: string
+  ts: number
+}
 
 const enc = new TextEncoder()
 
@@ -513,11 +530,22 @@ export async function listMeetChats(): Promise<MeetChat[]> {
 }
 
 /** 首次发消息时才建会话：只打开页面不算“正在聊”。 */
-export async function sendMeetMessage(tempPub: string, text: string): Promise<MeetChatMessage | null> {
+export async function sendMeetMessage(
+  tempPub: string,
+  text = '',
+  opts: { type?: MeetChatMessageType; media?: MeetChatMedia } = {}
+): Promise<MeetChatMessage | null> {
   const id = await getMeetIdentity()
   if (!id) return null
-  const value = String(text || '').trim().slice(0, 500)
-  if (!value || !tempPub) return null
+  const type: MeetChatMessageType = opts.media ? 'image' : (opts.type || 'text')
+  const value = type === 'image' ? '' : String(text || '').trim().slice(0, type === 'emoji' ? 16 : 500)
+  if ((type !== 'image' && !value) || !tempPub) return null
+  if (type === 'image') {
+    const media = opts.media
+    if (!media || !/^image\//.test(media.mime) || !media.dataUrl.startsWith('data:image/')) return null
+    // 与普通聊天同一口径：本地压缩后仍超 3MB 就拒绝，避免中继事件过大。
+    if (media.dataUrl.length > 3 * 1024 * 1024) return null
+  }
   const profile = await getMeetProfile(tempPub)
   const existing = await getMeetChat(tempPub)
   if (!profile && !existing) return null
@@ -535,12 +563,19 @@ export async function sendMeetMessage(tempPub: string, text: string): Promise<Me
     xpub, area: profile?.area || '', cardExpiresAt: profile?.expiresAt || 0,
     cardRevoked: profile?.revoked, messages: [], lastTs: now, unread: 0
   }
-  const payload: ChatPayload = { v: '1', from: id.edPubHex, text: value, ts: now }
+  const payload: ChatPayload = {
+    v: '1', from: id.edPubHex, type,
+    media: type === 'image' ? opts.media : undefined,
+    text: value, ts: now
+  }
   const content = await encryptFor(xpub, JSON.stringify(payload))
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.DM,
     [[TAGS.recipient, tempPub], [TAGS.version, '1']], content)
   const sent = relay.publish(ev)
-  const msg: MeetChatMessage = { id: ev.id, from: 'me', text: value, ts: now, status: sent ? 'sent' : 'failed' }
+  const msg: MeetChatMessage = {
+    id: ev.id, from: 'me', type, media: type === 'image' ? opts.media : undefined,
+    text: value, ts: now, status: sent ? 'sent' : 'failed'
+  }
   chat.messages.push(msg)
   chat.lastTs = now
   chat.unread = 0
@@ -565,6 +600,17 @@ export async function receiveMeetMessage(ev: WireEvent): Promise<MeetChatMessage
   try {
     const payload: ChatPayload = JSON.parse(await decryptFrom(id.xSeedHex, ev.content))
     if (payload?.v !== '1' || payload.from !== ev.pub) return null
+    const rawType = payload.type
+    const type: MeetChatMessageType = rawType === 'emoji' || rawType === 'image' ? rawType : 'text'
+    const media = type === 'image' && payload.media
+      && /^image\//.test(String(payload.media.mime))
+      && String(payload.media.dataUrl || '').startsWith('data:image/')
+      && payload.media.dataUrl.length <= 3 * 1024 * 1024
+      ? { mime: String(payload.media.mime), dataUrl: String(payload.media.dataUrl) }
+      : undefined
+    if (type === 'image' && !media) return null
+    const value = type === 'image' ? '' : String(payload.text || '').slice(0, type === 'emoji' ? 16 : 500)
+    if (type !== 'image' && !value) return null
     const profile = await getMeetProfile(ev.pub)
     const existing = await getMeetChat(ev.pub)
     const chat: MeetChat = existing || {
@@ -574,8 +620,8 @@ export async function receiveMeetMessage(ev: WireEvent): Promise<MeetChatMessage
     }
     if (chat.messages.some(m => m.id === ev.id)) return null
     const msg: MeetChatMessage = {
-      id: ev.id, from: 'them', text: String(payload.text || '').slice(0, 500),
-      ts: ev.created_at * 1000, status: 'sent'
+      id: ev.id, from: 'them', type, media,
+      text: value, ts: ev.created_at * 1000, status: 'sent'
     }
     chat.messages.push(msg)
     chat.lastTs = msg.ts

@@ -266,4 +266,5 @@ export const fr = {
   'notify.hello': "Quelqu’un vous dit bonjour dans Rencontres",
   'notify.meetMessage': "Un nouveau message dans Rencontres",
   'notify.accepted': "Votre demande d’ami a été acceptée",
+  'meet.chat.imageAlt': "Image",
 } satisfies Record<MessageKey, string>

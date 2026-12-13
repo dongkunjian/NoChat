@@ -235,6 +235,49 @@ describe('阶段3 遇见核心（v1.1）', () => {
     expect(await getMeetProfile(A.edPubHex)).toBeUndefined()
   })
 
+  it('临时对话支持表情和图片：端到端加密、隔离消息表、非法图片拒绝', async () => {
+    const pub = capture()
+    const A = await newMeet()
+    const cardA = await publish(A, '阿青')
+    const B = await newMeet()
+    const cardB = await publish(B, '小北')
+
+    await asMeet(A)
+    await cacheAreaCard(cardB)
+    expect(await sendHello(B.edPubHex, '你好')).toBe(true)
+    const helloEv = pub.find(e => e.kind === 1063)!
+
+    await asMeet(B)
+    await cacheAreaCard(cardA)
+    await receiveHello(helloEv)
+    const emoji = await sendMeetMessage(A.edPubHex, '🎉', { type: 'emoji' })
+    expect(emoji?.type).toBe('emoji')
+    expect(emoji?.text).toBe('🎉')
+
+    const tinyImage = 'data:image/jpeg;base64,' + 'a'.repeat(128)
+    const image = await sendMeetMessage(A.edPubHex, '', { type: 'image', media: { mime: 'image/jpeg', dataUrl: tinyImage } })
+    expect(image?.type).toBe('image')
+    expect(image?.media?.dataUrl).toBe(tinyImage)
+    expect(await sendMeetMessage(A.edPubHex, '', { type: 'image', media: { mime: 'image/jpeg', dataUrl: 'not-image' } })).toBeNull()
+
+    const dmEvents = pub.filter(e => e.kind === 1001)
+    expect(dmEvents.length).toBeGreaterThanOrEqual(2)
+    // wire 上只有密文：图片 dataUrl / 表情明文都不直接出现。
+    for (const ev of dmEvents) {
+      expect(ev.content).not.toContain('🎉')
+      expect(ev.content).not.toContain('data:image/jpeg')
+    }
+
+    await asMeet(A)
+    const gotEmoji = await receiveMeetMessage(dmEvents[dmEvents.length - 2])
+    const gotImage = await receiveMeetMessage(dmEvents[dmEvents.length - 1])
+    expect(gotEmoji?.type).toBe('emoji')
+    expect(gotEmoji?.text).toBe('🎉')
+    expect(gotImage?.type).toBe('image')
+    expect(gotImage?.media?.dataUrl).toBe(tinyImage)
+    expect(await listMessages(B.edPubHex)).toHaveLength(0)
+  })
+
   it('加好友经临时通道交换真实签名名片，进入新的朋友收件箱', async () => {
     const pub = capture()
     const A = await newMeet()

@@ -398,8 +398,12 @@ export const useAppStore = defineStore('app', () => {
     return ok
   }
   async function meetMarkHelloSent(tempPub: string) { await meetSvc.markHelloSent(tempPub); await refresh() }
-  async function meetSendMessage(tempPub: string, text: string) {
-    const msg = await meetSvc.sendMeetMessage(tempPub, text)
+  async function meetSendMessage(
+    tempPub: string,
+    text = '',
+    opts: { type?: 'text' | 'emoji' | 'image'; media?: { mime: string; dataUrl: string } } = {}
+  ) {
+    const msg = await meetSvc.sendMeetMessage(tempPub, text, opts)
     await refresh()
     return msg
   }

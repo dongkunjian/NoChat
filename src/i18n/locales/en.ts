@@ -1361,4 +1361,5 @@ export const en = {
   'notify.hello': "Someone said hello in Meet",
   'notify.meetMessage': "A new message in Meet",
   'notify.accepted': "They accepted your friend request",
+  'meet.chat.imageAlt': "Image",
 } satisfies Record<MessageKey, string>
