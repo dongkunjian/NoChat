@@ -100,7 +100,7 @@ onMounted(async () => {
   display: flex; align-items: center; width: 100%; height: 46px;
   padding: 0 14px; margin-bottom: 12px;
   background: var(--surface); border: 1px solid var(--row-line);
-  border-radius: 9px; font-size: 15px; color: var(--text-tertiary);
+  border-radius: 12px; font-size: 15px; color: var(--text-tertiary);
   font-family: inherit; outline: none;
 }
 .g-input::placeholder { color: var(--text-tertiary); }

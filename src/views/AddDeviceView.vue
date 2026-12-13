@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 添加设备（唯一入口，方案 §1.2 路径 B / §2.3）
 //
 // 单页双角色，用 query 区分：
@@ -596,7 +597,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
 
       <template v-else-if="role === 'error'">
         <div class="nc-invite">
-          <div class="nc-invite__ok nc-u-danger">×</div>
+          <div class="nc-invite__ok nc-u-danger"><NcIcon name="x" :size="34" /></div>
           <div class="nc-invite__name">{{ t('device.error.title') }}</div>
           <p class="nc-hint nc-warn">{{ msg }}</p>
           <p v-if="detail" class="nc-hint">{{ detail }}</p>
@@ -612,14 +613,14 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
 /* 默认扫码方向：取景框 280×280，与 FriendScanView 同口径 */
 .nc-dev-scan-frame {
   position: relative; width: 280px; height: 280px; margin: 6px auto 12px;
-  border: 2px solid var(--primary); border-radius: 14px; overflow: hidden;
+  border: 2px solid var(--primary); border-radius: 12px; overflow: hidden;
   display: flex; align-items: center; justify-content: center; background: var(--bg);
 }
 .nc-dev-scan-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .nc-dev-scan-ghost { width: 140px; height: 140px; color: var(--text-tertiary); opacity: .32; }
 .nc-dev-scan-line {
   position: absolute; left: 20px; right: 20px; top: 50%; height: 2px;
-  background: var(--primary); box-shadow: 0 0 8px var(--primary);
+  background: var(--primary);
   animation: nc-dev-scan-sweep 2.4s ease-in-out infinite;
 }
 @keyframes nc-dev-scan-sweep { 0%, 100% { transform: translateY(-96px); } 50% { transform: translateY(96px); } }
@@ -633,7 +634,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
   display: flex; align-items: center; justify-content: center; gap: 10px;
   margin: 18px auto 12px; padding: 16px 12px; max-width: 360px;
   background: var(--primary-soft); border: 1px solid var(--brand-line);
-  border-radius: 14px;
+  border-radius: 12px;
 }
 .nc-sas--dead { opacity: .5; }
 .nc-sas__part {

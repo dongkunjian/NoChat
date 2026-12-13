@@ -128,7 +128,7 @@ onMounted(async () => {
 .g-search {
   display: flex; align-items: center; gap: 8px; height: 44px;
   padding: 0 12px; margin-bottom: 12px;
-  background: var(--search-bg); border-radius: 9px; color: var(--text-tertiary);
+  background: var(--search-bg); border-radius: 12px; color: var(--text-tertiary);
 }
 .g-search input {
   flex: 1; min-width: 0; border: 0; background: transparent;
@@ -138,7 +138,7 @@ onMounted(async () => {
 
 /* 画布 .cell：padding 12 15、gap 12、min-height 50、15 号 */
 .g-row { cursor: pointer; }
-.g-row__av { border-radius: 5px; }
+.g-row__av { border-radius: 8px; }
 
 /* 画布 .radiodot：20 圆、1.6px 描边 --chip-border；.on 填 --brand + 白点 7 */
 .g-dot {

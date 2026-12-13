@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // PC · 圈子（画布 #pc-circle，01 篇 S39 / §4.2）
 //
 // 画布口径（S39 明确：PC 圈子是「列表 + 内容」两栏，不套聊天三栏）：
@@ -248,7 +249,7 @@ onMounted(async () => {
               <!-- 画布 .mmeta：左时间、右 ❤️ 数，整行可点进动态详情 -->
               <div class="pc-moment__meta">
                 <span class="pc-moment__time">{{ p.time }}</span>
-                <span class="pc-moment__like">❤️ {{ likeCountOf(p) }}</span>
+                <span class="pc-moment__like"><NcIcon name="heart" :size="14" /> {{ likeCountOf(p) }}</span>
               </div>
             </div>
           </article>
@@ -263,12 +264,12 @@ onMounted(async () => {
   flex: 0 0 38px; height: 38px; display: flex; align-items: center; gap: 8px;
   padding: 0 10px; background: var(--tabbar-bg); border-bottom: 1px solid var(--border);
 }
-.pc-win__logo { width: 19px; height: 19px; border-radius: 5px; display: block; }
+.pc-win__logo { width: 19px; height: 19px; border-radius: 8px; display: block; }
 .pc-win__title { font-size: 13px; font-weight: 600; color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-win__btns { margin-left: auto; display: flex; align-items: center; color: var(--text-secondary); }
 .pc-win__btn {
   width: 36px; height: 28px; display: flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: inherit; border-radius: 4px; cursor: pointer;
+  border: 0; background: transparent; color: inherit; border-radius: 8px; cursor: pointer;
   transition: background .14s ease, color .14s ease;
 }
 .pc-win__btn:hover { background: var(--search-bg); color: var(--text); }
@@ -285,7 +286,7 @@ onMounted(async () => {
 }
 .pc-rail__logo { width: 30px; height: 30px; border-radius: 8px; margin-bottom: 4px; display: block; }
 .pc-rail__item {
-  width: 42px; height: 38px; border: 0; border-radius: 9px; background: transparent;
+  width: 42px; height: 38px; border: 0; border-radius: 12px; background: transparent;
   display: flex; align-items: center; justify-content: center;
   color: var(--text-secondary); cursor: pointer; transition: background .14s ease, color .14s ease;
 }
@@ -337,7 +338,7 @@ onMounted(async () => {
 }
 .pc-moment:hover { background: var(--surface-tint); }
 .pc-moment__av {
-  flex: 0 0 42px; width: 42px; height: 42px; border-radius: 6px; overflow: hidden;
+  flex: 0 0 42px; width: 42px; height: 42px; border-radius: 8px; overflow: hidden;
   display: flex; align-items: center; justify-content: center;
   background: var(--primary-soft); color: var(--primary); font-weight: 700; font-size: 15px;
 }
@@ -346,11 +347,11 @@ onMounted(async () => {
 .pc-moment__name { font-size: 15px; font-weight: 600; color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-moment__text { font-size: 15px; line-height: 1.6; color: var(--text); margin-top: 5px; overflow-wrap: anywhere; }
 .pc-moment__imgs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.pc-moment__img { flex: 0 0 74px; width: 74px; height: 74px; border-radius: 5px; overflow: hidden; display: block; }
+.pc-moment__img { flex: 0 0 74px; width: 74px; height: 74px; border-radius: 8px; overflow: hidden; display: block; }
 .pc-moment__img img, .pc-moment__img svg { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pc-moment__meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 9px; }
 .pc-moment__time { font-size: 12px; color: var(--text-tertiary); }
-.pc-moment__like { font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
+.pc-moment__like { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
 
 /* 响应式：≥900 两栏；760–899 列表收窄；<760 单栏 */
 @media (max-width: 899px) {

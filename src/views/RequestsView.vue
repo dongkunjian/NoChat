@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcEmptyState from '../components/NcEmptyState.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -53,14 +54,14 @@ async function ignore(r: FriendRequest) {
     </header>
 
     <div class="nc-page__body nc-page__scroll">
-      <div v-if="!list.length" class="nc-empty nc-empty--guide">
-        <div class="nc-empty__icon">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
-        </div>
-        <div class="nc-empty__title">{{ t('requests.empty.title') }}</div>
-        <p class="nc-empty__desc">{{ t('requests.empty.desc') }}</p>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend/no')">{{ t('requests.add') }}</button>
-      </div>
+      <NcEmptyState
+        v-if="!list.length"
+        icon="user-plus"
+        :title="t('requests.empty.title')"
+        :description="t('requests.empty.desc')"
+        :action-label="t('requests.add')"
+        @action="router.push('/add-friend/no')"
+      />
 
       <template v-else>
         <div v-for="r in list" :key="r.pub" class="nc-request-card">

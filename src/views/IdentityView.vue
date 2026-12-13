@@ -43,7 +43,7 @@ function existing() { router.push('/identity/restore') }
   flex: 1; display: flex; flex-direction: column; align-items: center;
   padding: 80px 30px 30px; text-align: center;
 }
-.identity__logo { width: 70px; height: 70px; border-radius: 16px; flex: none; }
+.identity__logo { width: 70px; height: 70px; border-radius: 12px; flex: none; }
 .identity__h2 { margin: 22px 0 10px; font-size: var(--font-xl); font-weight: 700; color: var(--text); }
 .identity__tag {
   font-size: 14px; color: var(--text-secondary);

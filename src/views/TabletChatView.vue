@@ -403,7 +403,7 @@ onUnmounted(() => { toast.value = '' })
   border-bottom: 1px solid var(--border);
 }
 .tc__logo {
-  width: 22px; height: 22px; flex: none; border-radius: 6px;
+  width: 22px; height: 22px; flex: none; border-radius: 8px;
   display: grid; place-items: center;
   background: var(--primary); color: var(--on-primary);
 }
@@ -412,7 +412,7 @@ onUnmounted(() => { toast.value = '' })
 .tc__search {
   margin-left: 10px; flex: 1; max-width: 290px; height: 30px;
   display: flex; align-items: center; gap: 6px; padding: 0 10px;
-  background: var(--search-bg); border-radius: 7px;
+  background: var(--search-bg); border-radius: 8px;
   font-size: 13px; color: var(--text-tertiary);
   overflow: hidden; white-space: nowrap;
 }
@@ -504,7 +504,7 @@ onUnmounted(() => { toast.value = '' })
 }
 .tc__chatact {
   width: 30px; height: 30px; flex: none; display: grid; place-items: center;
-  border: 0; border-radius: 7px; background: transparent;
+  border: 0; border-radius: 8px; background: transparent;
   color: var(--text-secondary); cursor: pointer;
 }
 .tc__chatact:hover { background: var(--surface-tint); }
@@ -516,7 +516,7 @@ onUnmounted(() => { toast.value = '' })
   padding: 14px 12px 6px;
   background: var(--chat-bg);
 }
-.tc__img { display: block; max-width: 200px; border-radius: 6px; }
+.tc__img { display: block; max-width: 200px; border-radius: 8px; }
 
 /* 输入栏：画布 .chat-tools 三件套 + 发送 */
 .tc__compose {
@@ -534,16 +534,16 @@ onUnmounted(() => { toast.value = '' })
   flex: 1; min-width: 0; height: 36px;
   padding: 0 12px; font-family: inherit; font-size: 14px;
   color: var(--text); background: var(--surface);
-  border: 1px solid var(--border); border-radius: 18px;
+  border: 1px solid var(--border); border-radius: 12px;
   outline: none;
 }
-.tc__input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+.tc__input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }
 .tc__input::placeholder { color: var(--text-tertiary); }
 .tc__send {
   flex: none; height: 34px; padding: 0 16px;
   font-family: inherit; font-size: 14px; font-weight: 600;
   color: var(--on-primary); background: var(--primary);
-  border: 0; border-radius: 17px; cursor: pointer;
+  border: 0; border-radius: 12px; cursor: pointer;
 }
 .tc__send:disabled { opacity: .45; cursor: default; }
 
@@ -585,7 +585,7 @@ onUnmounted(() => { toast.value = '' })
 .tc__files { display: flex; gap: 6px; }
 .tc__file { width: 52px; flex: 0 0 52px; }
 .tc__filethumb {
-  width: 52px; height: 40px; border-radius: 5px;
+  width: 52px; height: 40px; border-radius: 8px;
   background: var(--primary-soft); border: 1px solid var(--border);
 }
 .tc__filethumb--file { background: var(--bg-subtle); }

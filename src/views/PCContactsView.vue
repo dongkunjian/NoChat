@@ -221,12 +221,12 @@ onMounted(() => { void store.refresh() })
   flex: 0 0 38px; height: 38px; display: flex; align-items: center; gap: 8px;
   padding: 0 10px; background: var(--tabbar-bg); border-bottom: 1px solid var(--border);
 }
-.pc-win__logo { width: 19px; height: 19px; border-radius: 5px; display: block; }
+.pc-win__logo { width: 19px; height: 19px; border-radius: 8px; display: block; }
 .pc-win__title { font-size: 13px; font-weight: 600; color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-win__btns { margin-left: auto; display: flex; align-items: center; color: var(--text-secondary); }
 .pc-win__btn {
   width: 36px; height: 28px; display: flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: inherit; border-radius: 4px; cursor: pointer;
+  border: 0; background: transparent; color: inherit; border-radius: 8px; cursor: pointer;
   transition: background .14s ease, color .14s ease;
 }
 .pc-win__btn:hover { background: var(--search-bg); color: var(--text); }
@@ -243,7 +243,7 @@ onMounted(() => { void store.refresh() })
 }
 .pc-rail__logo { width: 30px; height: 30px; border-radius: 8px; margin-bottom: 4px; display: block; }
 .pc-rail__item {
-  width: 42px; height: 38px; border: 0; border-radius: 9px; background: transparent;
+  width: 42px; height: 38px; border: 0; border-radius: 12px; background: transparent;
   display: flex; align-items: center; justify-content: center;
   color: var(--text-secondary); cursor: pointer; transition: background .14s ease, color .14s ease;
 }
@@ -261,7 +261,7 @@ onMounted(() => { void store.refresh() })
 .pc-list__sec { padding: 10px 14px 4px; font-size: 13px; color: var(--text-tertiary); }
 .pc-list__field {
   margin: 8px 12px; height: 30px; display: flex; align-items: center; gap: 6px;
-  padding: 0 10px; background: var(--search-bg); border-radius: 7px;
+  padding: 0 10px; background: var(--search-bg); border-radius: 8px;
   color: var(--text-tertiary); font-size: 12px;
 }
 .pc-list__field input {

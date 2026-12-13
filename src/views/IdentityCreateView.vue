@@ -130,7 +130,7 @@ onMounted(ensureIdentity)
 .warnbox {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px;
   background: var(--ember-soft); border: 1px solid var(--border);
-  border-radius: 10px; padding: 14px; margin-bottom: 18px;
+  border-radius: 12px; padding: 14px; margin-bottom: 18px;
   color: var(--ember-ink); line-height: 1.6;
 }
 .warnbox svg { width: 56px; height: 56px; flex: 0 0 56px; }

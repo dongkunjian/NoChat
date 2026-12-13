@@ -465,12 +465,12 @@ onMounted(async () => {
   flex: 0 0 38px; height: 38px; display: flex; align-items: center; gap: 8px;
   padding: 0 10px; background: var(--tabbar-bg); border-bottom: 1px solid var(--border);
 }
-.pc-win__logo { width: 19px; height: 19px; border-radius: 5px; display: block; }
+.pc-win__logo { width: 19px; height: 19px; border-radius: 8px; display: block; }
 .pc-win__title { font-size: 13px; font-weight: 600; color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-win__btns { margin-left: auto; display: flex; align-items: center; color: var(--text-secondary); }
 .pc-win__btn {
   width: 36px; height: 28px; display: flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: inherit; border-radius: 4px; cursor: pointer;
+  border: 0; background: transparent; color: inherit; border-radius: 8px; cursor: pointer;
   transition: background .14s ease, color .14s ease;
 }
 .pc-win__btn:hover { background: var(--search-bg); color: var(--text); }
@@ -488,7 +488,7 @@ onMounted(async () => {
 }
 .pc-rail__logo { width: 30px; height: 30px; border-radius: 8px; margin-bottom: 4px; display: block; }
 .pc-rail__item {
-  width: 42px; height: 38px; border: 0; border-radius: 9px; background: transparent;
+  width: 42px; height: 38px; border: 0; border-radius: 12px; background: transparent;
   display: flex; align-items: center; justify-content: center;
   color: var(--text-secondary); cursor: pointer; transition: background .14s ease, color .14s ease;
 }
@@ -504,7 +504,7 @@ onMounted(async () => {
 .pc-list__search { padding: 10px 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
 .pc-list__field {
   flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 6px;
-  padding: 0 10px; background: var(--search-bg); border-radius: 7px;
+  padding: 0 10px; background: var(--search-bg); border-radius: 8px;
   color: var(--text-tertiary); font-size: 12px;
 }
 .pc-list__field input {
@@ -513,7 +513,7 @@ onMounted(async () => {
 }
 .pc-list__field input::placeholder { color: var(--text-tertiary); }
 .pc-list__add {
-  flex: 0 0 28px; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 7px;
+  flex: 0 0 28px; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 8px;
   background: transparent; color: var(--text-secondary); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   transition: background .14s ease, color .14s ease;
@@ -549,7 +549,7 @@ onMounted(async () => {
 .pc-chat__title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-chat__title small { display: block; font-size: 11px; font-weight: 400; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-icon {
-  flex: 0 0 auto; width: 30px; height: 30px; border: 0; border-radius: 7px;
+  flex: 0 0 auto; width: 30px; height: 30px; border: 0; border-radius: 8px;
   background: transparent; color: var(--text-secondary); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   transition: background .14s ease, color .14s ease;
@@ -565,14 +565,14 @@ onMounted(async () => {
 .pc-chat__row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; }
 .pc-chat__input {
   flex: 1; min-width: 0; height: 36px; max-height: 96px; resize: none;
-  padding: 8px 10px; border: 1px solid var(--row-line); border-radius: 6px;
+  padding: 8px 10px; border: 1px solid var(--row-line); border-radius: 8px;
   background: var(--surface); color: var(--text); font-size: 14px; font-family: inherit;
   line-height: 1.4; outline: none;
 }
 .pc-chat__input::placeholder { color: var(--text-tertiary); }
-.pc-chat__input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+.pc-chat__input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }
 .pc-chat__send {
-  flex: 0 0 auto; border: 0; border-radius: 6px; padding: 8px 13px;
+  flex: 0 0 auto; border: 0; border-radius: 8px; padding: 8px 13px;
   background: var(--primary); color: var(--on-primary);
   font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer;
   transition: background .14s ease;
@@ -595,12 +595,12 @@ onMounted(async () => {
   display: flex; flex-direction: column; align-items: center; gap: 9px;
   padding: 16px 14px; background: var(--surface); border-left: 1px solid var(--border);
 }
-.pc-info__av { width: 62px; height: 62px; flex: 0 0 62px; border-radius: 11px; font-size: 22px; }
+.pc-info__av { width: 62px; height: 62px; flex: 0 0 62px; border-radius: 12px; font-size: 22px; }
 .pc-info__name { font-size: 17px; font-weight: 600; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-info__id { font-size: 12px; color: var(--text-tertiary); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-info__btns { display: flex; gap: 5px; width: 100%; margin-top: 2px; }
 .pc-line {
-  flex: 1 1 0; min-width: 0; padding: 9px 2px; border-radius: 10px;
+  flex: 1 1 0; min-width: 0; padding: 9px 2px; border-radius: 12px;
   background: var(--surface); color: var(--primary-deep);
   border: 1px solid var(--brand-line); font-size: 12px; font-weight: 600;
   font-family: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -614,7 +614,7 @@ onMounted(async () => {
 .pc-info__files { width: 100%; border-top: 1px solid var(--row-line); margin-top: 4px; padding-top: 10px; }
 .pc-info__thumbs { display: flex; gap: 6px; margin-top: 7px; }
 .pc-thumb { flex: 0 0 56px; width: 56px; min-width: 0; }
-.pc-thumb img { width: 56px; height: 42px; border-radius: 5px; object-fit: cover; display: block; background: var(--search-bg); }
+.pc-thumb img { width: 56px; height: 42px; border-radius: 8px; object-fit: cover; display: block; background: var(--search-bg); }
 .pc-thumb__name { display: block; margin-top: 3px; font-size: 9px; line-height: 1.3; color: var(--text-tertiary); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 响应式：≥900 三栏；760–899 两栏（资料栏隐藏）；<760 单栏（会话栏隐藏） */

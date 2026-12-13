@@ -188,7 +188,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 /* 体检缺口提示条：画布 .banner--warn 的语义色，这里只做文字块 */
 .w-gap {
   margin-top: 12px; padding: 12px 14px;
-  background: var(--danger-soft); border: 1px solid var(--danger-border); border-radius: 10px;
+  background: var(--danger-soft); border: 1px solid var(--danger-border); border-radius: 12px;
   font-size: 13px; line-height: 1.6; color: var(--danger-ink);
 }
 .w-gap__line { margin: 0 0 6px; }

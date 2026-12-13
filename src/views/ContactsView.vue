@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
+import NcEmptyState from '../components/NcEmptyState.vue'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -94,7 +96,7 @@ onMounted(() => store.refresh())
 
         <button class="nc-btn nc-btn--danger nc-btn--block nc-u-mt-4" @click="remove">{{ t('contacts.remove') }}</button>
       </div>
-      <div v-else class="nc-empty">{{ t('contacts.gone') }}</div>
+      <NcEmptyState v-else icon="inbox" :title="t('contacts.gone')" size="compact" />
     </template>
 
     <!-- 列表 -->
@@ -125,24 +127,22 @@ onMounted(() => store.refresh())
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="10" r="2.4"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/></svg>
             </span>
             <span class="nc-cell__label">{{ t('contacts.groups') }}</span>
-            <span class="nc-cell__chev">›</span>
+            <NcIcon name="chevron-right" :size="16" class="nc-cell__chev" />
           </div>
         </div>
 
-        <div v-if="!store.contactList.length" class="nc-empty nc-empty--guide">
-          <div class="nc-empty__icon">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
-          </div>
-          <div class="nc-empty__title">{{ t('contacts.empty.title') }}</div>
-          <p class="nc-empty__desc" v-html="t('contacts.empty.desc')"></p>
-          <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend/no')">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
-            {{ t('contacts.addFirst') }}
-          </button>
-        </div>
+        <NcEmptyState
+          v-if="!store.contactList.length"
+          icon="user-plus"
+          :title="t('contacts.empty.title')"
+          :description="t('contacts.empty.desc')"
+          description-html
+          :action-label="t('contacts.addFirst')"
+          @action="router.push('/add-friend/no')"
+        />
 
         <template v-else>
-          <div v-if="!filtered.length" class="nc-empty">{{ t('contacts.notFound') }}</div>
+          <NcEmptyState v-if="!filtered.length" icon="search" :title="t('contacts.notFound')" size="compact" />
           <template v-else>
             <!-- 画布口径：一条「我的好友」分组标题 + 好友行（头像 + 名字，行内不带箭头） -->
             <div class="nc-section-h">{{ t('contacts.myFriends') }}</div>

@@ -147,7 +147,7 @@ onMounted(async () => {
 
 /* 画布 .cell：padding 12 15、gap 12、min-height 50、15 号 */
 .g-row { cursor: pointer; }
-.g-row__av { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 5px; font-size: var(--font-sm); }
+.g-row__av { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 8px; font-size: var(--font-sm); }
 .g-row__role { font-size: 14px; color: var(--text-tertiary); flex: 0 0 auto; }
 
 /* 画布 .radiodot：20 圆、1.6px 描边 --chip-border；.on 填 --brand + 白点 7 */
@@ -164,7 +164,7 @@ onMounted(async () => {
 
 /* 画布 .btn-solid（红）：整宽、radius 10、padding 14、16-600 */
 .g-btn-danger {
-  display: block; width: 100%; padding: 14px; border: 0; border-radius: 10px;
+  display: block; width: 100%; padding: 14px; border: 0; border-radius: 12px;
   background: var(--danger); color: var(--on-danger);
   font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit;
 }
@@ -172,8 +172,8 @@ onMounted(async () => {
 
 /* 画布 .confirm-sheet：左右 24、radius 14、正文 padding 24 20 居中、按钮等分 */
 .g-confirm {
-  width: calc(100% - 48px); background: var(--surface); border-radius: 14px;
-  overflow: hidden; box-shadow: var(--shadow-raised);
+  width: calc(100% - 48px); background: var(--surface); border-radius: 12px;
+  overflow: hidden; border: 1px solid var(--border);
 }
 .g-confirm__body {
   padding: 24px 20px; text-align: center; font-size: 15px;

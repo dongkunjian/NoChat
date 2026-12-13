@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcEmptyState from '../components/NcEmptyState.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -204,25 +205,28 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
         </li>
       </ul>
 
-      <div v-if="!store.contactList.length && !store.groupList.length" class="nc-empty nc-empty--guide">
-        <div class="nc-empty__icon">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
-        </div>
-        <div class="nc-empty__title">{{ t('msg.noOne') }}</div>
-        <p class="nc-empty__desc" v-html="t('msg.empty.desc')"></p>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend/no')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
-          {{ t('msg.addFirst') }}
-        </button>
-        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="createGroup">{{ t('msg.createGroup') }}</button>
-        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/devices')">{{ t('me.devices.title') }}</button>
-      </div>
+      <NcEmptyState
+        v-if="!store.contactList.length && !store.groupList.length"
+        icon="message-square"
+        :title="t('msg.noOne')"
+        :description="t('msg.empty.desc')"
+        description-html
+        :action-label="t('msg.addFirst')"
+        @action="router.push('/add-friend/no')"
+      >
+        <template #actions>
+          <button class="nc-btn nc-btn--ghost nc-btn--block" :aria-label="t('msg.createGroup')" @click="createGroup">{{ t('msg.createGroup') }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block" :aria-label="t('me.devices.title')" @click="router.push('/devices')">{{ t('me.devices.title') }}</button>
+        </template>
+      </NcEmptyState>
 
       <template v-else>
-        <div v-if="q && !matchedContacts.length && !matchedGroups.length && !matchedMessages.length" class="nc-empty">
-          <div class="nc-empty__title">{{ t('msg.noResult') }}</div>
-          <p class="nc-empty__desc">{{ t('msg.tryAnother') }}</p>
-        </div>
+        <NcEmptyState
+          v-if="q && !matchedContacts.length && !matchedGroups.length && !matchedMessages.length"
+          icon="search"
+          :title="t('msg.noResult')"
+          :description="t('msg.tryAnother')"
+        />
         <template v-if="matchedContacts.length">
           <div class="nc-section-title">{{ t('msg.privateChat') }}</div>
           <ul class="nc-list">
@@ -305,7 +309,7 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
     <div v-if="pickContact" class="nc-overlay" @click.self="pickContact = false">
       <div class="nc-sheet">
         <div class="nc-sheet__title">{{ t('msg.pickContact') }}</div>
-        <div v-if="!store.contactList.length" class="nc-empty">{{ t('msg.noContacts') }}</div>
+        <NcEmptyState v-if="!store.contactList.length" icon="inbox" :title="t('msg.noContacts')" size="compact" />
         <div class="nc-menu">
           <button v-for="c in store.contactList" :key="c.pubkey" @click="startDM(c.pubkey)">
             <span class="nc-avatar nc-avatar--sm">{{ nameOf(c).slice(0, 1) }}</span>

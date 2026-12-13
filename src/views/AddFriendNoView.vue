@@ -224,7 +224,7 @@ function back() {
   min-height: 46px;
   margin-bottom: 12px;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: 12px;
   border-color: var(--row-line);
   font-size: 15px;
 }

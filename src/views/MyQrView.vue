@@ -138,7 +138,7 @@ onMounted(build)
 /* 画布 .me-line：gap 11、头像 50 r7、名 17-600、号 12 --text-3 margin-top 3 */
 .q-me { display: flex; align-items: center; gap: 11px; margin: 18px 0 16px; }
 .q-me__av {
-  width: 50px; height: 50px; flex: 0 0 50px; border-radius: 7px; overflow: hidden;
+  width: 50px; height: 50px; flex: 0 0 50px; border-radius: 8px; overflow: hidden;
   display: flex; align-items: center; justify-content: center;
   background: var(--primary-soft); color: var(--primary); font-size: 20px; font-weight: 600;
 }

@@ -270,7 +270,7 @@ onUnmounted(() => {
   height: 4px;
   margin: 0;
   border: 0;
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--border);
   outline: none;
   cursor: pointer;
@@ -284,7 +284,6 @@ onUnmounted(() => {
   border-radius: 50%;
   background: #fff;
   border: 1px solid var(--border);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
   cursor: pointer;
 }
 
@@ -294,12 +293,12 @@ onUnmounted(() => {
   border-radius: 50%;
   background: #fff;
   border: 1px solid var(--border);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
   cursor: pointer;
 }
 
 .fs-range:focus-visible {
-  box-shadow: 0 0 0 2px var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* 7 档刻度：覆盖在轨道上，两端缩进对准拇指中心，不挡手势 */

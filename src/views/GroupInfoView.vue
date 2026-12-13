@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 群聊信息（画布 #group-info / #group-info-family，01 篇 S24 / S102）
 // 画布口径：navbar「群聊信息」+ 右侧三点；白卡 profile-hero（群头像 66、群名 19-600、「N 位成员」13）；
 // 成员格 5 列（44 头像 + 11 号名字，末尾「添加」）；四格：群公告 查看 › / 群昵称 › /
@@ -138,11 +139,11 @@ onMounted(async () => {
       <div class="nc-cellgrp">
         <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('notice')">
           <span class="nc-cell__label">{{ t('group.notice') }}</span>
-          <span class="nc-cell__value">{{ t('common.view') }} ›</span>
+          <span class="nc-cell__value">{{ t('common.view') }}<NcIcon name="chevron-right" :size="14" /></span>
         </div>
         <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('nickname')">
           <span class="nc-cell__label">{{ t('group.myNickname') }}</span>
-          <span class="nc-cell__value">{{ myNick || t('common.unset') }} ›</span>
+          <span class="nc-cell__value">{{ myNick || t('common.unset') }}<NcIcon name="chevron-right" :size="14" /></span>
         </div>
         <div class="nc-cell">
           <span class="nc-cell__label">{{ t('group.mute') }}</span>
@@ -181,13 +182,13 @@ onMounted(async () => {
 .g-mem-grid {
   display: grid; grid-template-columns: repeat(5, 1fr);
   gap: 14px 8px; padding: 16px 10px;
-  background: var(--surface); border-radius: 10px; margin-bottom: 16px;
+  background: var(--surface); border-radius: 12px; margin-bottom: 16px;
 }
 .g-mem {
   display: flex; flex-direction: column; align-items: center; gap: 5px;
   border: 0; background: transparent; padding: 0; cursor: pointer; font-family: inherit;
 }
-.g-mem__av { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 6px; font-size: var(--font-sm); }
+.g-mem__av { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 8px; font-size: var(--font-sm); }
 .g-mem__av--add { background: var(--bg-subtle); color: var(--text-secondary); }
 .g-mem__name {
   font-size: 11px; color: var(--text-secondary);
@@ -197,7 +198,7 @@ onMounted(async () => {
 /* 画布 .toggle：44×26、radius 13、关 --chip-border、开 --green、白圆 20 */
 .g-toggle {
   width: 44px; height: 26px; flex: 0 0 44px; padding: 0;
-  border: 0; border-radius: 13px; background: var(--border-strong);
+  border: 0; border-radius: 12px; background: var(--border-strong);
   position: relative; cursor: pointer; transition: background .18s ease;
 }
 .g-toggle span {
@@ -210,7 +211,7 @@ onMounted(async () => {
 /* 画布 .btn-line（本页红字红边）：整宽、radius 10、padding 13、15-600 */
 .g-btn-line {
   width: 100%; background: var(--surface); color: var(--danger);
-  border: 1px solid var(--danger); border-radius: 10px; padding: 13px;
+  border: 1px solid var(--danger); border-radius: 12px; padding: 13px;
   font-size: 15px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit;
 }
 .g-menu-danger { color: var(--danger); }

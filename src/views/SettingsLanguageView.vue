@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 设置 · 语言（画布 #settings-language，01 篇 S91 / 07 篇 §2.4）
 //
 // 语言行由 i18n 引擎的 SUPPORTED_LOCALES 驱动：新增一门语言只需在
@@ -61,7 +62,9 @@ function pick(row: Row) {
           role="button" tabindex="0" @click="pick(row)">
           <span class="nc-cell__label">{{ row.label }}</span>
           <!-- 画布：只有当前语言有勾，其余右侧留空 -->
-          <span v-if="current === row.value" class="l-check" :aria-label="t('aria.currentLocale')">✓</span>
+          <span v-if="current === row.value" class="l-check" :aria-label="t('aria.currentLocale')" role="img">
+            <NcIcon name="check" :size="18" />
+          </span>
         </div>
       </div>
     </div>
@@ -73,5 +76,5 @@ function pick(row: Row) {
 .l-body { padding: 16px; }
 
 /* 画布：当前语言的勾走 --brand-deep（这里用同族的 --primary-deep） */
-.l-check { color: var(--primary-deep); font-size: 16px; font-weight: 600; flex: none; }
+.l-check { display: inline-flex; align-items: center; color: var(--primary-deep); flex: none; }
 </style>

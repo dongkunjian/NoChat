@@ -102,7 +102,7 @@ onMounted(async () => {
 
 /* 画布 .cell{padding:6px 14px;min-height:46px} + .cavatar34px} */
 .g-row { padding: 6px 14px; min-height: 46px; }
-.g-row__av { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 5px; font-size: var(--font-xs); }
+.g-row__av { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 8px; font-size: var(--font-xs); }
 .g-row__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-row__role { font-size: 14px; color: var(--text-tertiary); flex: 0 0 auto; }
 .g-row__act {

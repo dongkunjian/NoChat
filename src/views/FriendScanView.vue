@@ -276,7 +276,7 @@ onUnmounted(() => {
   width: 30px;
   height: 30px;
   border: 3px solid #fff;
-  border-radius: 2px;
+  border-radius: 8px;
   opacity: .92;
 }
 .nc-scan__corner--tl { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
@@ -292,7 +292,6 @@ onUnmounted(() => {
   top: 8%;
   height: 2px;
   background: var(--primary);
-  box-shadow: 0 0 10px var(--primary);
   animation: nc-scan-sweep 2.2s ease-in-out infinite;
 }
 @keyframes nc-scan-sweep {

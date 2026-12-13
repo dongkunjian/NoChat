@@ -244,7 +244,7 @@ onMounted(() => store.refresh())
   padding: 6px;
   border-radius: var(--radius-sm);
   background: var(--surface);
-  box-shadow: var(--shadow-raised);
+  border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
 }

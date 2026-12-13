@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 群管理（画布 #group-manage / #dt-pc-group-manage，01 篇 S25 / S89）
 // 画布口径：navbar「群管理」+ 右侧三点；第一组四格：群公告 编辑 › / 群名称 › /
 // 邀请朋友进群（需群主确认）› / 群成员管理 ›；第二组：转让群主 › / 解散群聊（红）。
@@ -53,15 +54,15 @@ onMounted(async () => {
         <div class="nc-cellgrp">
           <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('notice/edit')">
             <span class="nc-cell__label">{{ t('group.notice') }}</span>
-            <span class="nc-cell__value">{{ t('common.edit') }} ›</span>
+            <span class="nc-cell__value">{{ t('common.edit') }}<NcIcon name="chevron-right" :size="14" /></span>
           </div>
           <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('name')">
             <span class="nc-cell__label">{{ t('group.name.short') }}</span>
-            <span class="nc-cell__value">{{ groupName }} ›</span>
+            <span class="nc-cell__value">{{ groupName }}<NcIcon name="chevron-right" :size="14" /></span>
           </div>
           <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('invite')">
             <span class="nc-cell__label">{{ t('group.invite') }}</span>
-            <span class="nc-cell__value">{{ t('group.manage.ownerOnlyApproval') }} ›</span>
+            <span class="nc-cell__value">{{ t('group.manage.ownerOnlyApproval') }}<NcIcon name="chevron-right" :size="14" /></span>
           </div>
           <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('members')">
             <span class="nc-cell__label">{{ t('group.members.manage') }}</span>

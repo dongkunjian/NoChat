@@ -116,7 +116,7 @@ onMounted(async () => {
 
 /* 画布 .cell：padding 12 15、gap 12、min-height 50、15 号 */
 .g-row { cursor: pointer; }
-.g-row__av { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 5px; font-size: var(--font-sm); }
+.g-row__av { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 8px; font-size: var(--font-sm); }
 
 /* 画布 .radiodot：20 圆、1.6px 描边 --chip-border；.on 填 --brand + 白点 7 */
 .g-dot {

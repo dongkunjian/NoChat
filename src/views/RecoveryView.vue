@@ -248,7 +248,7 @@ async function restore() {
 <style scoped>
 .nc-recover-status {
   display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 14px;
-  padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5;
+  padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.5;
   color: var(--text-secondary); background: var(--surface-2, rgba(127, 127, 127, .08));
 }
 .nc-recover-status__dot {
@@ -260,7 +260,7 @@ async function restore() {
 
 .nc-recover-progress { margin-bottom: 14px; }
 .nc-recover-progress__bar {
-  height: 6px; border-radius: 3px; overflow: hidden;
+  height: 6px; border-radius: 8px; overflow: hidden;
   background: var(--divider, rgba(127, 127, 127, .2));
 }
 .nc-recover-progress__fill {

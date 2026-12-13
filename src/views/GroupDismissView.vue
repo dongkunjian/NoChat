@@ -89,8 +89,8 @@ onMounted(async () => {
 
 /* 画布 .confirm-sheet：左右 24、radius 14、正文 padding 24 20 居中、按钮等分 */
 .g-confirm {
-  width: calc(100% - 48px); background: var(--surface); border-radius: 14px;
-  overflow: hidden; box-shadow: var(--shadow-raised);
+  width: calc(100% - 48px); background: var(--surface); border-radius: 12px;
+  overflow: hidden; border: 1px solid var(--border);
 }
 .g-confirm__body {
   padding: 24px 20px; text-align: center; font-size: 15px;

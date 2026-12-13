@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -83,7 +84,7 @@ async function send() {
       </template>
 
       <template v-else>
-        <div class="nc-invite__ok nc-u-danger">×</div>
+        <div class="nc-invite__ok nc-u-danger"><NcIcon name="x" :size="34" /></div>
         <div class="nc-invite__name">{{ t('invite.failed') }}</div>
         <p class="nc-hint nc-warn">{{ msg }}</p>
         <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="send">{{ t('common.retry') }}</button>

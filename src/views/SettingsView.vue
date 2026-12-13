@@ -188,7 +188,7 @@ onMounted(() => {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-secondary);
-  border-radius: 16px;
+  border-radius: 12px;
   padding: 5px 12px;
   font-size: 13px;
   cursor: pointer;

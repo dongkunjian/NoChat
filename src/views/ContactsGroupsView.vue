@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -36,7 +37,7 @@ onMounted(() => store.refresh())
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="10" r="2.4"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/></svg>
           </span>
           <span class="nc-cell__label">{{ nameOf(g) }}({{ g.members.length }})</span>
-          <span class="nc-cell__chev">›</span>
+          <NcIcon name="chevron-right" :size="16" class="nc-cell__chev" />
         </div>
       </div>
       <div v-else class="nc-empty">{{ t('contacts.noGroups') }}</div>
