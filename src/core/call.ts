@@ -4,6 +4,12 @@
 // 标签 p=对端 edPub、s=会话 id。与直连文件(DIRECT_SIGNAL 1014)分离，互不干扰。
 // 媒体走 RTCPeerConnection，ICE 候选逐个经中继交换；连上后音视频点对点直连，不经中继。
 //
+// 会话模型（单例）：整个 App 同时只有一通通话。
+//  - 主叫：startOutgoing(peer, video) → 建 pc + getUserMedia → 发 offer → 等 answer。
+//  - 被叫：收到 offer → onIncoming 回调弹来电浮层 → acceptIncoming() 才建媒体回 answer，
+//          或 rejectIncoming() 发 bye 拒接。绝不偷偷自动接听。
+//  - 通话页(CallView) 与 来电浮层(App.vue) 通过全局 handler 注册共享同一会话。
+//
 // 诚实口径：仅配公共 STUN，未配 TURN。同网/有公网 IP 时可直连；
 // 复杂 NAT 下可能需要自建 TURN——这里不谎报，连不上时如实置 error。
 import { getIdentity } from './db'
@@ -21,8 +27,16 @@ export interface CallPeer {
   xPub: string    // 对端加密公钥（封装信令 content）
 }
 
+/** 来电信息：App.vue 用它显示来电浮层。 */
+export interface IncomingCall {
+  sid: string
+  fromPub: string
+  fromXPub: string
+  video: boolean
+}
+
 type Signal =
-  | { t: 'offer'; sid: string; sdp: string; fromXPub: string }
+  | { t: 'offer'; sid: string; sdp: string; fromXPub: string; video: boolean }
   | { t: 'answer'; sid: string; sdp: string }
   | { t: 'ice'; sid: string; candidate: RTCIceCandidateInit }
   | { t: 'bye'; sid: string }
@@ -32,14 +46,36 @@ let localStream: MediaStream | null = null
 let remoteStream: MediaStream | null = null
 let mySession = ''
 let peer: CallPeer | null = null
+let currentState: CallState = 'idle'
+let currentVideo = false
+
+// 全局 handler（App.vue / CallView 注册，单例会话共享）
 let stateHandler: ((s: CallState) => void) | null = null
 let localHandler: ((s: MediaStream | null) => void) | null = null
 let remoteHandler: ((s: MediaStream | null) => void) | null = null
+let incomingHandler: ((c: IncomingCall) => void) | null = null
+let endedHandler: (() => void) | null = null
+
+// 被叫待处理 offer：收到后先存着，接听时才 setRemoteDescription + answer
+let pendingOfferSdp = ''
 let pendingCandidates: RTCIceCandidateInit[] = []
 let remoteDescSet = false
 let installed = false
 
-function setState(s: CallState) { stateHandler?.(s) }
+function setState(s: CallState) { currentState = s; stateHandler?.(s) }
+
+/** 全局注册（返回解绑函数）。 */
+export function onState(cb: (s: CallState) => void) { stateHandler = cb; return () => { if (stateHandler === cb) stateHandler = null } }
+export function onLocalStream(cb: (s: MediaStream | null) => void) { localHandler = cb; return () => { if (localHandler === cb) localHandler = null } }
+export function onRemoteStream(cb: (s: MediaStream | null) => void) { remoteHandler = cb; return () => { if (remoteHandler === cb) remoteHandler = null } }
+export function onIncoming(cb: (c: IncomingCall) => void) { incomingHandler = cb; return () => { if (incomingHandler === cb) incomingHandler = null } }
+/** 会话结束回调（被叫拒接/对方挂断时通知 UI 清来电浮层）。 */
+export function onEnded(cb: () => void) { endedHandler = cb; return () => { if (endedHandler === cb) endedHandler = null } }
+
+export function getState(): CallState { return currentState }
+export function getLocalStream(): MediaStream | null { return localStream }
+export function getRemoteStream(): MediaStream | null { return remoteStream }
+export function isVideoCall(): boolean { return currentVideo }
 
 /** 等待中继连上（信令发不出去等于没法通话）。 */
 async function ensureRelay(timeoutMs = 8000): Promise<boolean> {
@@ -80,29 +116,26 @@ function waitIce(connection: RTCPeerConnection, ms = 4000): Promise<void> {
 }
 
 function newPeerConnection(): RTCPeerConnection {
-  const pc = new RTCPeerConnection({
+  const conn = new RTCPeerConnection({
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   })
-  pc.onicecandidate = (e) => {
+  conn.onicecandidate = (e) => {
     if (e.candidate && peer) {
       void publishSignal({ t: 'ice', sid: mySession, candidate: e.candidate.toJSON() })
     }
   }
-  pc.oniceconnectionstatechange = () => {
-    if (pc.iceConnectionState === 'connected') setState('connected')
-    else if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
-      // 断开不谎报已接通；仅在真正结束/错误时置 ended/error
+  conn.oniceconnectionstatechange = () => {
+    if (conn.iceConnectionState === 'connected') setState('connected')
+    else if (conn.iceConnectionState === 'failed' || conn.iceConnectionState === 'disconnected') {
       if (currentState === 'connected') setState('ended')
     }
   }
-  pc.ontrack = (e) => {
+  conn.ontrack = (e) => {
     remoteStream = e.streams[0]
     remoteHandler?.(remoteStream)
   }
-  return pc
+  return conn
 }
-
-let currentState: CallState = 'idle'
 
 /** 收到通话信令：只处理发给本机、且 kind 为 CALL_SIGNAL 的事件。 */
 async function handleCallSignal(ev: WireEvent): Promise<boolean> {
@@ -115,25 +148,25 @@ async function handleCallSignal(ev: WireEvent): Promise<boolean> {
   try { sig = JSON.parse(await decryptFrom(id.xSeedHex, ev.content)) } catch { return false }
 
   if (sig.t === 'offer') {
-    if (!pc) { pc = newPeerConnection() }
-    peer = { edPub: ev.pub, xPub: sig.fromXPub || '' } // 主叫把自身加密公钥随 offer 带来，被叫用它回 answer
+    // 正在通话中：直接拒接新来电（避免单例会话被覆盖）
+    if (currentState === 'connecting' || currentState === 'connected') {
+      peer = { edPub: ev.pub, xPub: sig.fromXPub || '' }
+      mySession = sig.sid
+      void publishSignal({ t: 'bye', sid: sig.sid }).catch(() => {})
+      return true
+    }
+    peer = { edPub: ev.pub, xPub: sig.fromXPub || '' }
     mySession = sig.sid
-    remoteDescSet = false
+    currentVideo = !!sig.video
+    pendingOfferSdp = sig.sdp
     pendingCandidates = []
-    try {
-      await pc.setRemoteDescription(JSON.parse(sig.sdp))
-      remoteDescSet = true
-      for (const c of pendingCandidates) await pc.addIceCandidate(c)
-      pendingCandidates = []
-      const answer = await pc.createAnswer()
-      await pc.setLocalDescription(answer)
-      await waitIce(pc)
-      await publishSignal({ t: 'answer', sid: sig.sid, sdp: JSON.stringify(pc.localDescription) })
-      setState('connecting')
-    } catch { setState('error') }
+    remoteDescSet = false
+    // 只弹来电，不自动接听——用户决定
+    incomingHandler?.({ sid: sig.sid, fromPub: ev.pub, fromXPub: sig.fromXPub || '', video: !!sig.video })
     return true
   }
-  if (sig.t === 'answer' && pc) {
+  if (sig.t === 'answer') {
+    if (!pc || sig.sid !== mySession) return false
     try {
       await pc.setRemoteDescription(JSON.parse(sig.sdp))
       remoteDescSet = true
@@ -142,12 +175,18 @@ async function handleCallSignal(ev: WireEvent): Promise<boolean> {
     } catch { setState('error') }
     return true
   }
-  if (sig.t === 'ice' && pc) {
-    if (!remoteDescSet) { pendingCandidates.push(sig.candidate); return true }
+  if (sig.t === 'ice') {
+    if (!pc || !remoteDescSet) { pendingCandidates.push(sig.candidate); return true }
     try { await pc.addIceCandidate(sig.candidate) } catch { /* 候选乱序，忽略 */ }
     return true
   }
-  if (sig.t === 'bye') { setState('ended'); return true }
+  if (sig.t === 'bye') {
+    setState('ended')
+    endedHandler?.()
+    void publishSignal({ t: 'bye', sid: mySession }).catch(() => {}) // 礼貌回执
+    reset()
+    return true
+  }
   return false
 }
 
@@ -157,76 +196,97 @@ function installIncoming() {
   relay.onEvent(ev => { void handleCallSignal(ev) })
 }
 
-export interface CallController {
-  readonly state: CallState
-  start(): Promise<void>
-  setMuted(on: boolean): void
-  setSpeaker(on: boolean): void
-  end(): void
-  onState(cb: (s: CallState) => void): () => void
-  onLocalStream(cb: (s: MediaStream | null) => void): () => void
-  onRemoteStream(cb: (s: MediaStream | null) => void): () => void
-}
-
-/** 发起一通通话（主叫）。peer 为对端身份。 */
-export function createCall(opts: { video: boolean; peer: CallPeer }): CallController {
+/** 主叫发起通话（CallView 主叫模式调用）。 */
+export async function startOutgoing(opts: { video: boolean; peer: CallPeer }): Promise<boolean> {
   installIncoming()
+  reset(false)
   peer = opts.peer
-  currentState = 'idle'
+  currentVideo = opts.video
   mySession = randomUuid()
   remoteDescSet = false
   pendingCandidates = []
-
-  const ctrl: CallController = {
-    get state() { return currentState },
-    async start() {
-      currentState = 'connecting'
-      setState('connecting')
-      const id = await getIdentity()
-      if (!id) { currentState = 'error'; setState('error'); return }
-      if (!(await ensureRelay())) { currentState = 'error'; setState('error'); return }
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({ video: opts.video, audio: true })
-        localHandler?.(localStream)
-      } catch (e) {
-        currentState = 'error'
-        setState('error')
-        return
-      }
-      pc = newPeerConnection()
-      if (opts.video) {
-        // 本地画面只用于视频自览；远端画面由 ontrack 提供
-      }
-      for (const track of localStream.getTracks()) pc.addTrack(track, localStream)
-      const offer = await pc.createOffer()
-      await pc.setLocalDescription(offer)
-      await waitIce(pc)
-      const ok = await publishSignal({ t: 'offer', sid: mySession, sdp: JSON.stringify(pc.localDescription), fromXPub: id.xPubHex })
-      if (!ok) { currentState = 'error'; setState('error') }
-    },
-    setMuted(on: boolean) {
-      localStream?.getAudioTracks().forEach(tr => { tr.enabled = !on })
-    },
-    setSpeaker(on: boolean) {
-      remoteStream?.getAudioTracks().forEach(tr => { tr.enabled = on })
-    },
-    end() {
-      void publishSignal({ t: 'bye', sid: mySession }).catch(() => {})
-      reset()
-    },
-    onState(cb) { stateHandler = cb; return () => { if (stateHandler === cb) stateHandler = null } },
-    onLocalStream(cb) { localHandler = cb; return () => { if (localHandler === cb) localHandler = null } },
-    onRemoteStream(cb) { remoteHandler = cb; return () => { if (remoteHandler === cb) remoteHandler = null } },
+  setState('connecting')
+  const id = await getIdentity()
+  if (!id) { setState('error'); return false }
+  if (!(await ensureRelay())) { setState('error'); return false }
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: opts.video, audio: true })
+    localHandler?.(localStream)
+  } catch {
+    setState('error')
+    return false
   }
-  return ctrl
+  pc = newPeerConnection()
+  for (const track of localStream.getTracks()) pc.addTrack(track, localStream)
+  const offer = await pc.createOffer()
+  await pc.setLocalDescription(offer)
+  await waitIce(pc)
+  const ok = await publishSignal({ t: 'offer', sid: mySession, sdp: JSON.stringify(pc.localDescription), fromXPub: id.xPubHex, video: opts.video })
+  if (!ok) { setState('error'); return false }
+  return true
 }
 
-export function reset() {
+/** 被叫接听（App.vue 来电浮层点接听调用）：建媒体 + 回 answer。 */
+export async function acceptIncoming(): Promise<boolean> {
+  installIncoming()
+  if (!peer || !pendingOfferSdp) { setState('error'); return false }
+  setState('connecting')
+  const id = await getIdentity()
+  if (!id) { setState('error'); return false }
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: currentVideo, audio: true })
+    localHandler?.(localStream)
+  } catch {
+    setState('error')
+    return false
+  }
+  pc = newPeerConnection()
+  for (const track of localStream.getTracks()) pc.addTrack(track, localStream)
+  try {
+    await pc.setRemoteDescription(JSON.parse(pendingOfferSdp))
+    remoteDescSet = true
+    for (const c of pendingCandidates) await pc.addIceCandidate(c)
+    pendingCandidates = []
+    const answer = await pc.createAnswer()
+    await pc.setLocalDescription(answer)
+    await waitIce(pc)
+    const ok = await publishSignal({ t: 'answer', sid: mySession, sdp: JSON.stringify(pc.localDescription) })
+    if (!ok) { setState('error'); return false }
+    pendingOfferSdp = ''
+    return true
+  } catch {
+    setState('error')
+    return false
+  }
+}
+
+/** 被叫拒接（App.vue 来电浮层点拒接调用）。 */
+export function rejectIncoming(): void {
+  void publishSignal({ t: 'bye', sid: mySession }).catch(() => {})
+  setState('ended')
+  endedHandler?.()
+  reset()
+}
+
+export function setMuted(on: boolean): void {
+  localStream?.getAudioTracks().forEach(tr => { tr.enabled = !on })
+}
+export function setSpeaker(on: boolean): void {
+  remoteStream?.getAudioTracks().forEach(tr => { tr.enabled = on })
+}
+
+/** 挂断（通话页按钮）：发 bye + 清理。 */
+export function endCall(): void {
+  void publishSignal({ t: 'bye', sid: mySession }).catch(() => {})
+  reset()
+}
+
+export function reset(emitIdle = true) {
   try { localStream?.getTracks().forEach(t => t.stop()) } catch { /* noop */ }
   try { pc?.close() } catch { /* noop */ }
   pc = null; localStream = null; remoteStream = null; peer = null; mySession = ''
-  pendingCandidates = []; remoteDescSet = false
-  if (currentState !== 'idle') { currentState = 'idle'; setState('idle') }
+  pendingOfferSdp = ''; pendingCandidates = []; remoteDescSet = false; currentVideo = false
+  if (emitIdle && currentState !== 'idle') setState('idle')
 }
 
 /** WebRTC 是否可用（浏览器能力检测）。 */

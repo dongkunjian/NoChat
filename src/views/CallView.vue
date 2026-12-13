@@ -3,12 +3,17 @@
 //
 // 真实 WebRTC：进入本页即向对端发起通话信令（CALL_SIGNAL 1050，经中继交换 SDP/ICE），
 // 收到 answer 且 ICE 连通后才显示「已接通」并开始计时。未接通不谎报。
+// 被叫端由 App.vue 的来电浮层接听后跳转进来，此时会话已建立，本页只挂 UI。
 // 媒体点对点直连，不经中继；信令密文封装，中继只见密文与路由标签。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
-import { createCall, callAvailable, type CallController, type CallState } from '../core/call'
+import {
+  callAvailable, startOutgoing, setMuted, setSpeaker, endCall, reset,
+  onState, onLocalStream, onRemoteStream, getState, getLocalStream, getRemoteStream,
+  type CallState,
+} from '../core/call'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,6 +22,8 @@ const { t } = useI18n()
 
 const convId = computed(() => String(route.params.convId || ''))
 const isVideo = computed(() => String(route.query.video || '') === '1')
+/** 被叫接听后跳进来：会话已在 App.vue 的 acceptIncoming 建立，本页不再发 offer。 */
+const isIncoming = computed(() => String(route.query.incoming || '') === '1')
 
 const peer = computed(() => store.contactList.find(c => c.pubkey === convId.value))
 const peerName = computed(() =>
@@ -27,14 +34,16 @@ const muted = ref(false)
 const speakerOn = ref(true)
 const flipped = ref(false)
 const seconds = ref(0)
-const status = ref<CallState>('idle')
+const status = ref<CallState>(getState())
 const toast = ref('')
 const localVideo = ref<HTMLVideoElement | null>(null)
 const remoteVideo = ref<HTMLVideoElement | null>(null)
 
-let ctrl: CallController | null = null
 let timer: number | undefined
 let startedAt = 0
+let offState: (() => void) | null = null
+let offLocal: (() => void) | null = null
+let offRemote: (() => void) | null = null
 
 const clock = computed(() => {
   const m = String(Math.floor(seconds.value / 60)).padStart(2, '0')
@@ -61,14 +70,37 @@ function stopTimer() {
   if (timer) { clearInterval(timer); timer = undefined }
 }
 
+function applyState(s: CallState) {
+  status.value = s
+  if (s === 'connected' && !startedAt) {
+    startedAt = Date.now()
+    seconds.value = 0
+    stopTimer()
+    timer = window.setInterval(() => { seconds.value = Math.floor((Date.now() - startedAt) / 1000) }, 1000)
+  } else if (s === 'ended' || s === 'error') {
+    stopTimer()
+  }
+}
+
+function bindStreams() {
+  if (localVideo.value) {
+    const s = getLocalStream()
+    if (s) localVideo.value.srcObject = s
+  }
+  if (remoteVideo.value) {
+    const s = getRemoteStream()
+    if (s) remoteVideo.value.srcObject = s
+  }
+}
+
 function toggleMute() {
   muted.value = !muted.value
-  ctrl?.setMuted(muted.value)
+  setMuted(muted.value)
   flash(muted.value ? t('call.muted') : t('call.unmuted'))
 }
 function toggleSpeaker() {
   speakerOn.value = !speakerOn.value
-  ctrl?.setSpeaker(speakerOn.value)
+  setSpeaker(speakerOn.value)
   flash(speakerOn.value ? t('call.speakerOn') : t('call.speakerOff'))
 }
 function toggleFlip() {
@@ -76,43 +108,48 @@ function toggleFlip() {
   flash(flipped.value ? t('call.flipOn') : t('call.flipOff'))
 }
 
-/** 语音 ↔ 视频切换：同一通话会话只换画面形态。 */
 function switchMode() {
-  router.replace({ path: `/call/${convId.value}`, query: isVideo.value ? {} : { video: '1' } })
+  router.replace({ path: `/call/${convId.value}`, query: isIncoming.value ? { video: isVideo.value ? undefined : '1', incoming: '1' } : (isVideo.value ? {} : { video: '1' }) })
 }
 
 function hangup() {
-  ctrl?.end()
+  endCall()
   router.replace(`/chat/${convId.value}`)
 }
-
-function backToChat() { ctrl?.end(); router.replace(`/chat/${convId.value}`) }
+function backToChat() { hangup() }
 
 onMounted(async () => {
   await store.refresh().catch(() => { /* 离线也能看到名字 */ })
-  if (!peer.value) { status.value = 'error'; return }
-  if (!callAvailable()) { status.value = 'error'; flash('当前环境不支持通话'); return }
-  ctrl = createCall({
-    video: isVideo.value,
-    peer: { edPub: peer.value.pubkey, xPub: peer.value.profile?.xpub || '' },
-  })
-  ctrl.onState(s => {
-    status.value = s
-    if (s === 'connected') {
-      startedAt = Date.now()
-      seconds.value = 0
-      stopTimer()
-      timer = window.setInterval(() => { seconds.value = Math.floor((Date.now() - startedAt) / 1000) }, 1000)
-    } else if (s === 'ended' || s === 'error') {
-      stopTimer()
-    }
-  })
-  ctrl.onLocalStream(s => { if (localVideo.value && s) localVideo.value.srcObject = s })
-  ctrl.onRemoteStream(s => { if (remoteVideo.value && s) remoteVideo.value.srcObject = s })
-  await ctrl.start()
+
+  // 挂全局 handler（单例会话，主叫/被叫共用）
+  offState = onState(applyState)
+  offLocal = onLocalStream(s => { if (localVideo.value && s) localVideo.value.srcObject = s })
+  offRemote = onRemoteStream(s => { if (remoteVideo.value && s) remoteVideo.value.srcObject = s })
+
+  if (isIncoming.value) {
+    // 被叫：会话已在 App.vue 接听时建好，只回填状态与流
+    applyState(getState())
+    requestAnimationFrame(bindStreams)
+    return
+  }
+
+  // 主叫：校验对端 + 能力，然后发起
+  if (!peer.value) { applyState('error'); return }
+  if (!callAvailable()) { applyState('error'); flash('当前环境不支持通话'); return }
+  const xpub = peer.value.profile?.xpub || ''
+  if (!xpub) { applyState('error'); flash('对方还没有可用的加密名片，无法通话'); return }
+  const ok = await startOutgoing({ video: isVideo.value, peer: { edPub: peer.value.pubkey, xPub: xpub } })
+  if (!ok) flash('通话发起失败，请检查转话站与麦克风权限')
+  requestAnimationFrame(bindStreams)
 })
 
-onUnmounted(() => { stopTimer(); ctrl?.end(); ctrl = null })
+onUnmounted(() => {
+  stopTimer()
+  offState?.(); offLocal?.(); offRemote?.()
+  // 通话页卸载即挂断（除非是被叫还没接听就退回——那种情况 App.vue 会清浮层）
+  if (getState() === 'connecting' || getState() === 'connected') endCall()
+  else reset()
+})
 </script>
 
 <template>
@@ -130,7 +167,7 @@ onUnmounted(() => { stopTimer(); ctrl?.end(); ctrl = null })
       <!-- 视频：整屏对方画面 + 右下自己的小画面 -->
       <template v-if="isVideo">
         <video ref="remoteVideo" class="call__remote" autoplay playsinline />
-        <video v-if="localVideo" ref="localVideo" class="call__self" :class="{ 'is-flip': flipped }" autoplay playsinline muted />
+        <video v-if="isIncoming || status !== 'idle'" ref="localVideo" class="call__self" :class="{ 'is-flip': flipped }" autoplay playsinline muted />
         <div class="call__video-top">
           <span class="call__name">{{ peerName }}</span>
           <span class="call__sub">{{ statusText }} · 端到端加密 · {{ clock }}</span>
