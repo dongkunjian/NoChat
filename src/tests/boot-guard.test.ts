@@ -17,8 +17,9 @@ function codeOnly(src: string): string {
 }
 
 describe('启动守卫 · 静态契约（防止退回白屏）', () => {
-  it('boot-guard.ts 含 typeof BigInt 能力检测', () => {
-    expect(read(GUARD_PATH)).toContain('typeof BigInt')
+  it('守卫不得把 BigInt 列为必需能力（应用已零 BigInt，否则会误拦 iOS 12/13）', () => {
+    const src = read(GUARD_PATH)
+    expect(src).not.toContain("has('BigInt'")
   })
 
   it('boot-guard.ts 检测了关键能力', () => {

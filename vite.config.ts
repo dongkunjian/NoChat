@@ -2,10 +2,34 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// iOS 12/13 CSS 降级插件（构建期，不改源文件）：
+// inset 是 Safari 14.1+ 才支持的简写；旧 Safari 会整条忽略，导致全屏相机/弹层/通话页错位。
+// 构建时把 inset 展开成 top/right/bottom/left，旧浏览器也能正确铺满。
+// aspect-ratio（Safari 15+）在旧版会塌陷：补 padding-top 占位兜底。
+function iosCssFallback() {
+  return {
+    name: 'nochat-ios-css-fallback',
+    enforce: 'post' as const,
+    generateBundle(_opts: unknown, bundle: Record<string, any>) {
+      for (const file of Object.keys(bundle)) {
+        if (!file.endsWith('.css')) continue
+        const asset = bundle[file]
+        if (!asset || typeof asset.source !== 'string') continue
+        let css = asset.source
+        css = css.replace(/inset:\s*0\b/g, 'top:0;right:0;bottom:0;left:0')
+        css = css.replace(/aspect-ratio:\s*1\b/g, 'aspect-ratio:1;padding-top:100%')
+        asset.source = css
+      }
+    }
+  }
+}
+
+
 export default defineConfig({
   base: './', // 相对路径，适配 GitHub Pages 子路径部署
   plugins: [
     vue(),
+    iosCssFallback(),
     VitePWA({
       // autoUpdate：新版本 SW 自动激活，老用户下次打开就是新版（不会被旧缓存卡住）。
       // 安装到桌面的提示仍由应用内 doInstall() 自行控制，不冲突。
