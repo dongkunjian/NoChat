@@ -3,7 +3,7 @@
  *
  * 用法（视图里不改模板结构，只把中文字符串换成 $t('key')）：
  *   const { t, locale, setLocale } = useI18n()
- *   <p>{{ t('welcome.tagline') }}</p>
+ *   <p>{{ t('settings.theme.system') }}</p>
  *
  * 组件卸载/未挂载插件时用全局兜底；语言切换是 ref 驱动，视图自动响应式更新。
  */

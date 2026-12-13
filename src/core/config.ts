@@ -172,7 +172,7 @@ export function isInstallScan(href: string): boolean {
 export const APP_ORIGIN = DEFAULT_ORIGIN
 
 // ---------------------------------------------------------------------------
-// 中继默认池（国内优先，13 条真实公开中继 + 1 条自建占位；全球兜底）
+// 中继默认池（国内优先，14 条真实公开中继 + 1 条自建占位；全球兜底）
 // ---------------------------------------------------------------------------
 
 /** 境内节点的示例地址与可选展示信息（ICP 有则显示，没有照常用，绝不作为启用门槛）。 */
@@ -219,20 +219,24 @@ export const MIN_DOMESTIC_RELAYS = 1
  * 任一节点挂掉由其余节点顶上（nextRelay / 指数退避重连），不存在单点。
  * ICP 只是可选展示，绝不参与启用判断。verified=false 表示尚未实测或实测被墙，仅作展示与降级候选筛选。
  *
- * 2026-12-13 国内网络实测（程序员WB/relay-health.mjs，WSS 握手 + REQ 回帧 + EVENT 发布路径三测）：
- *   ✅ verified=true 共 5 条全功能可用：siamstr(1.6s) / minibolt(1.4s) / highlighter(1.1s)
- *      / nostr.net(1.7s) / nostr.info(0.9~5s)。此前 10 条境外节点（damus/nos.lol/snort/primal 等）
- *      全部握手黑洞——这正是"NC 号加好友跑不通"的 P0 根因，国内节点现已前置。
- *   ⚠️ relays.diggoo.com：CF Workers 自建样例（zhoupingxiao/nostr-relay-proxy），握手 2s 可通，
- *      但 REQ/EVENT 均要求 AUTH（NIP-42），匿名加好友跑不通 → 留作自建参考，不标 verified。
+ * 2026-12-13 国内网络实测（程序员WB/relay-health.mjs + relay-worker 复测，WSS 握手 + REQ 回帧 + EVENT 发布路径三测）：
+ *   ✅ verified=true 共 6 条全功能可用：siamstr(1.6s) / minibolt(1.4s) / highlighter(1.1s)
+ *      / nostr.net(1.7s) / nostr.info(0.9~5s) / nostr.wirednet.jp(日本近场，本轮新增；握手+REQ+EVENT 全通，
+ *      EVENT OK:true)。此前 10 条欧美节点（damus/nos.lol/snort/primal 等）全部握手黑洞——这正是
+ *      "NC 号加好友跑不通"的 P0 根因，国内/近场节点现已前置。
+ *   ⚠️ 本轮并发复测 ~80 个候选 wss：绝大多数握手即失败（GFW 黑洞或被关站）；若干握手可通但被 AUTH/
+ *      白名单挡住发布（nostr.wf、nostr.io、nostr.moe、nostromo.social、nostr.thank.eu 等），
+ *      nostr.watch 只有 REQ 无 OK 回帧——一律不标 verified、不入池，绝不引入死节点。
+ *   ⚠️ relays.diggoo.com（CF Workers 自建样例，REQ/EVENT 要求 NIP-42 AUTH，匿名加好友走不通）
+ *      已由实测全通的 wss://relay.nostr.wirednet.jp 替换；自建路线仍可由用户按样例部署，不依赖预置节点。
  */
 export const RELAY_PRESETS: RelayPreset[] = [
   // 境内 / 近场优先（region=cn）：自建模板保留首位（不进运行时连接池，见 db.ts）
   { url: DOMESTIC_RELAY.url, region: 'cn', icp: DOMESTIC_RELAY.icp, verified: false, enabled: true, priority: 1 },
   // 2026-12-13 本机（国内网络）实测：WSS 握手 1.6s + REQ 回 EVENT 1.6s + EVENT 发布路径开放，泰国华人社区中继
   { url: 'wss://relay.siamstr.com', region: 'cn', icp: '', verified: true, enabled: true, priority: 2 },
-  // CF Workers 自建参考实例：握手可通但 REQ/EVENT 要求 AUTH（NIP-42），加好友走不通，仅证明自建路线国内可达
-  { url: 'wss://relays.diggoo.com', region: 'cn', icp: '', verified: false, enabled: true, priority: 3 },
+  // 2026-12-13 复测新增：日本近场社区中继，WSS 握手 + REQ 回帧 + EVENT OK:true 三测全通过（替换 AUTH 挡住的 diggoo）
+  { url: 'wss://relay.nostr.wirednet.jp', region: 'cn', icp: '', verified: true, enabled: true, priority: 3 },
   // —— 全球实测可用（2026-12-13 国内网络三测通过，verified=true）——
   { url: 'wss://relay.minibolt.info', region: 'global', icp: '', verified: true, enabled: true, priority: 4 },
   { url: 'wss://relay.highlighter.com', region: 'global', icp: '', verified: true, enabled: true, priority: 5 },

@@ -57,21 +57,6 @@ export const en = {
   'common.busy.recognizing': 'Verifying…',
   'common.busy.verifying': 'Verifying…',
 
-  // ── welcome ──────────────────────────────────────────────────
-  'welcome.tagline': 'A quieter way to chat',
-  'welcome.claim': 'Chat freely, without limits',
-  'welcome.install': 'Install NoChat',
-  'welcome.open': 'Open NoChat',
-  'welcome.installed': 'Installed on this device',
-  'welcome.manualAdd': 'Add to home screen manually',
-  'welcome.pcQrTip': 'Scan with your phone to install NoChat',
-  'welcome.sellingPoint.noServer': 'No server ever holds your messages',
-  'welcome.sellingPoint.noCensor': 'Friends talk without a censor',
-  'welcome.sellingPoint.noBan': 'One account, never banned',
-  'welcome.create.cta': 'Create my identity',
-  'welcome.create.busy': 'Preparing…',
-  'welcome.create.have': 'I already have an identity — add this device',
-
   // ── identity ─────────────────────────────────────────────────
   'identity.create.title': 'Create or restore identity',
   'identity.create.desc':
@@ -132,23 +117,6 @@ export const en = {
   'identity.input.pastePlaceholder': 'Paste here, or type the 12 words (separated by spaces)',
   'identity.input.connecting': 'Connecting…',
   'identity.version': 'NoChat v{version}',
-
-  // ── phrase (identity-code gate / temporary reveal) ─────────────────
-  'phrase.gate.noFace':
-    'No face verification is available on this device. Use your Identity Code below.',
-  'phrase.gate.tooManyFails':
-    'Verification failed. Check the 12 words you recorded, or use face verification on this device.',
-  'phrase.gate.lead':
-    'These 12 words are your account — anyone who sees them can take it. Confirm it\'s you first.',
-  'phrase.gate.noFaceHint':
-    "Face verification isn't set up on this device. Use your Identity Code below.",
-  'phrase.gate.codeLabel': 'Verify with Identity Code',
-  'phrase.gate.codePlaceholder': 'Enter the 12 words in order, separated by spaces',
-  'phrase.gate.verifyButton': 'Verify and view',
-  'phrase.gate.localOnly':
-    'Verification happens only on this device. <strong>Your Identity Code is never sent anywhere</strong>, and no network is used.',
-  'phrase.gate.saveHint':
-    'Once you\'ve seen it, write it on paper. Don\'t screenshot it, paste it into chats, or send it to anyone — not even "support".',
 
   // ── phrase.show (temporary reveal) ─────────────────────────────────
   'phrase.show.readFail': "Couldn't read your Identity Code. Go back and try again.",
@@ -307,36 +275,6 @@ export const en = {
     "Waiting for your other device to scan. After 30 seconds it switches to entering your Identity Code.",
   'recovery.skipScan': 'Enter Identity Code directly',
   'recovery.honest.last': "Don't enter it on someone else's device, and don't give it to anyone.",
-
-  // ── lock (screen lock / wake / sign out) ───────────────────────────
-  'lock.faceUnavailable':
-    'No face verification is available on this device. Use your Identity Code below.',
-  'lock.tooManyFails':
-    'Verification failed. Check the 12 words you wrote down, or use face verification on this device.',
-  'lock.logoutFlash': 'Signed out. Your chat history is still on this device.',
-  'lock.logout.lead':
-    'Signing out keeps your chat history on this device — <strong>nothing is deleted</strong>.<br />To get back in, verify with your Identity Code.',
-  'lock.logout.clearHint':
-    'To delete your history too, go to Settings → Clear Local Data.',
-  'lock.logout.confirm': 'Log out',
-  'lock.logout.busy': 'Logging out…',
-  'lock.wake.title': 'Scan this code with NoChat on your phone to wake this device',
-  'lock.wake.qrAlt': 'QR code for waking this device',
-  'lock.wake.valid': 'Valid for {time}. A new one is generated automatically when it expires.',
-  'lock.wake.refresh': 'Get a new code',
-  'lock.wake.hint':
-    'This is a one-time wake request with no Identity Code. Until phone support ships, enter with face verification or your Identity Code.',
-  'lock.wake.fallback': 'Use face / Identity Code instead',
-  'lock.locked.lead':
-    'Chat content is hidden. Nothing was deleted — your history is still here.<br />Get back in with your Identity Code or your phone.',
-  'lock.locked.faceButton': 'Wake with face',
-  'lock.locked.noFaceHint':
-    "Face verification isn't set up on this device. Use your Identity Code below.",
-  'lock.locked.codeLabel': 'Or enter your Identity Code (12 words, separated by spaces)',
-  'lock.locked.codePlaceholder': 'Enter in order, separated by spaces',
-  'lock.locked.verifyButton': 'Verify and wake',
-  'lock.locked.foot':
-    'Locking only hides the screen; nothing is encrypted. Your chat history stays on this device and nobody can take it.',
 
   // ── home ─────────────────────────────────────────────────────
   'home.tab.chats': 'NoChat',
@@ -621,7 +559,6 @@ export const en = {
   // settings / welcome
   'settings.language.zhTW': 'Traditional Chinese',
   'settings.language.zhTW.pending': 'Traditional Chinese is coming soon. Use Simplified Chinese or English for now.',
-  'welcome.theme.system': 'Follow system',
 
   // invite
   'invite.invalid.noCard': 'This invite has no card. The link may be incomplete.',
@@ -735,10 +672,6 @@ export const en = {
   'pair.rescan': 'Scan again',
 
   // welcome
-  'welcome.install.noPrompt': "Your browser didn't offer to install. Open its menu and choose Add to Home Screen.",
-  'welcome.install.dismissed': 'Installation cancelled. Tap again if you want to install.',
-  'welcome.install.installing': 'Installing…',
-  'welcome.install.tip': 'Once installed, it can be opened quickly from the home screen.',
 
   // group + circle · Phase 1 append (128)
   'group.chat.nameUpdated': 'Group name updated',
