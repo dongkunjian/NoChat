@@ -121,6 +121,26 @@ const title = computed(() => isSelf.value
   ? t('home.self')
   : (peer.value ? (peer.value.remark || peer.value.profile?.displayName || t('common.unnamedFriend')) : t('common.unnamedFriend')))
 
+const mutualCount = ref(0)
+const isGroup = computed(() => (store.groupList || []).some(g => g.id === id.value))
+const showMutual = computed(() => !isSelf.value && !isGroup.value && !!peer.value)
+
+async function loadMutualCount() {
+  if (!showMutual.value) { mutualCount.value = 0; return }
+  try { mutualCount.value = (await store.mutualOf(id.value)).length }
+  catch { mutualCount.value = 0 }
+}
+
+watch(
+  () => `${id.value}|${showMutual.value}|${(store.contactList || []).map(c => c.pubkey).join(',')}`,
+  () => { void loadMutualCount() },
+  { immediate: true },
+)
+
+function openMutual() {
+  router.push({ path: `/mutual/${id.value}`, query: { from: 'chat' } })
+}
+
 function flash(msg: string) { toast.value = msg; setTimeout(() => (toast.value = ''), 3000) }
 
 async function sendHello() { draft.value = t('chat.hello.default'); await sendText() }
@@ -319,6 +339,12 @@ onUnmounted(() => {
       </button>
     </header>
 
+    <button v-if="showMutual" type="button" class="nc-mutual-bar" @click="openMutual">
+      <NcIcon name="users" :size="14" />
+      <span>{{ t('mutual.chatBar', { n: mutualCount }) }}</span>
+      <NcIcon name="chevron-right" :size="14" />
+    </button>
+
     <div ref="listEl" class="nc-chat__messages">
       <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>
       <NcEmptyState
@@ -464,5 +490,13 @@ onUnmounted(() => {
 .nc-page--chat .nc-msg--self .nc-bubble { background: var(--bg-subtle); color: var(--text); border: 1px solid var(--border); }
 .nc-page--chat .nc-chat__time { font-size: 12px; color: var(--text-tertiary); }
 
+
+.nc-mutual-bar {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-1);
+  flex: none; width: 100%; height: 28px; padding: 0 var(--space-3);
+  border: 0; border-bottom: 1px solid var(--border);
+  background: var(--surface-tint); color: var(--text-secondary);
+  font-size: var(--font-xs); cursor: pointer;
+}
 </style>
 

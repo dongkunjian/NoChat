@@ -96,4 +96,16 @@ export const fr = {
   'group.dissolve': 'Dissoudre le groupe',
   'group.transferOwner': 'Transférer la propriété',
   'me.logout': 'Déconnexion',
+  'mutual.title': '共同好友',
+  'mutual.section': '共同好友',
+  'mutual.intro': '这些朋友，你们都认识。',
+  'mutual.friendsLine': '你们有 {n} 位共同好友：{names}{more}',
+  'mutual.more': '等',
+  'mutual.viewAll': '查看全部',
+  'mutual.introduce': '介绍给朋友',
+  'mutual.chatBar': '共同好友 {n} 人',
+  'mutual.empty': '你们还没有共同好友',
+  'mutual.loading': '正在算…',
+  'mutual.footer': '只显示你们都认识的人。通讯录不会上传。',
+  'route.mutual': '共同好友'
 } satisfies Record<MessageKey, string>

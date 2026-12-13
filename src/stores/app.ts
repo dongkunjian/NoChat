@@ -26,6 +26,7 @@ import { publishBackup, restoreBackupFromRelay } from '../core/backup'
 import { RELAY_PRESETS, defaultRelays, hasDomesticRelay, nextRelay, relayPoolGap, mirrorPoolGap } from '../core/config'
 import { bytesToPhrase } from '../core/mnemonic'
 import { fromHex } from '../core/crypto'
+import { loadMutualPubkeys, clearMutualPubkeys } from '../core/mutual'
 import {
   FONT_SCALE_KEY,
   FONT_SCALE_ORDER,
@@ -415,7 +416,36 @@ export const useAppStore = defineStore('app', () => {
   async function leaveGroup(groupId: string) { await chat.leaveGroup(groupId); await refresh(); publishBackup() }
   async function rotateGroupKey(groupId: string) { const ok = await chat.rotateGroupKey(groupId); return ok }
   async function setRemark(pubkey: string, remark: string) { await contacts.setRemark(pubkey, remark); await refresh(); publishBackup() }
-  async function removeFriend(pubkey: string) { await contacts.removeContact(pubkey); await refresh(); publishBackup() }
+
+  /**
+   * 共同好友：读 mutual:<pubkey> 的 pubkey 列表，映射当前通讯录。
+   * 已删除的人不在通讯录里，天然被过滤；按 displayName 排序，同名时以 pubkey 兜底保证稳定。
+   */
+  async function mutualOf(pubkey: string): Promise<Contact[]> {
+    if (!pubkey) return []
+    const pubs = await loadMutualPubkeys(pubkey)
+    const byPub = new Map(contactList.value.map(c => [c.pubkey, c]))
+    const seen = new Set<string>()
+    const list: Contact[] = []
+    for (const p of pubs) {
+      if (!p || p === pubkey || seen.has(p)) continue
+      const c = byPub.get(p)
+      if (!c) continue // 已删除/不在当前通讯录
+      seen.add(p)
+      list.push(c)
+    }
+    const nameOf = (c: Contact) => c.profile?.displayName || c.remark || c.pubkey
+    return list.sort((a, b) => {
+      const byName = nameOf(a).localeCompare(nameOf(b), 'zh-CN')
+      return byName || a.pubkey.localeCompare(b.pubkey)
+    })
+  }
+
+  async function removeFriend(pubkey: string) {
+    await clearMutualPubkeys(pubkey)
+    await contacts.removeContact(pubkey)
+    await refresh(); publishBackup()
+  }
 
   // 恢复流程里调用：从中继取回自备份的通讯录/群。
   async function restoreBackup() {
@@ -464,6 +494,7 @@ export const useAppStore = defineStore('app', () => {
     announceDevice, removeDevice, revokeDevice, renameDevice,
     addDeviceClaim, approveAddDevice, waitAddDevice,
     setNCNumber, resolveNCNumber, addByNCNumber, announceNCWhenConnected,
+    mutualOf,
     directSendFile, onDirectFile, onDirectState, resetDirect, directAvailable,
     updateProfile, logout, createGroup, invite, kick, setRemark, removeFriend,
     revealPhrase, clearData,

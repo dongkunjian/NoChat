@@ -1112,5 +1112,17 @@ export const zhCN = {
   'chatDetail.videoCall': "视频通话",
   'chatDetail.selfNoCall': "这是发给自己的消息，无法发起通话",
   'chatDetail.groupNoCall': "群聊暂不支持通话",
-  'search.messagesSection': "聊天记录"
+  'search.messagesSection': "聊天记录",
+  'mutual.title': '共同好友',
+  'mutual.section': '共同好友',
+  'mutual.intro': '这些朋友，你们都认识。',
+  'mutual.friendsLine': '你们有 {n} 位共同好友：{names}{more}',
+  'mutual.more': '等',
+  'mutual.viewAll': '查看全部',
+  'mutual.introduce': '介绍给朋友',
+  'mutual.chatBar': '共同好友 {n} 人',
+  'mutual.empty': '你们还没有共同好友',
+  'mutual.loading': '正在算…',
+  'mutual.footer': '只显示你们都认识的人。通讯录不会上传。',
+  'route.mutual': '共同好友'
 } as const

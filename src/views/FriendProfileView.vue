@@ -28,6 +28,7 @@ const REMARK_KEY = 'nochat-pending-remarks'
 const toast = ref('')
 const remarkEdit = ref('')
 const menuOpen = ref(false)
+const detailMutuals = ref<Contact[]>([])
 
 function flash(msg: string) {
   toast.value = msg
@@ -82,12 +83,22 @@ const sentAgo = computed(() => {
   return `${Math.floor(hour / 24)} 天`
 })
 
-watch(contact, c => {
+watch(contact, async c => {
+  detailMutuals.value = []
   if (!c) return
   // 优先用已有备注；刚成为好友时，把发申请时填的备注带过来
   const pending = String(readJSON<string>(REMARK_KEY)[c.pubkey] || '')
   remarkEdit.value = c.remark || pending
+  try { detailMutuals.value = await store.mutualOf(c.pubkey) } catch { /* 读不到就按空态展示 */ }
 }, { immediate: true })
+
+function displayName(c: Contact): string {
+  return c.profile?.displayName || c.remark || c.pubkey
+}
+
+function openMutual(pub: string) {
+  router.push({ path: `/mutual/${pub}`, query: { from: 'profile' } })
+}
 
 async function saveRemark() {
   if (!contact.value) return
@@ -170,7 +181,33 @@ onMounted(() => store.refresh())
       </div>
       <p class="nc-hint nc-u-mb-3">{{ t('friendProfile.remarkHint') }}</p>
 
+      <div class="nc-mutual-block">
+        <div class="nc-mutual-block__head">
+          <span>{{ t('mutual.section') }}</span>
+          <button type="button" class="nc-mutual-block__all" @click="openMutual(pubkey)">
+            {{ t('mutual.viewAll') }}
+            <NcIcon name="chevron-right" :size="14" />
+          </button>
+        </div>
+        <div v-if="detailMutuals.length" class="nc-mutual-block__avatars">
+          <button
+            v-for="c in detailMutuals.slice(0, 3)"
+            :key="c.pubkey"
+            type="button"
+            class="nc-mutual-block__avatar"
+            :aria-label="displayName(c)"
+            @click="router.push('/contacts/' + c.pubkey)"
+          >
+            <img v-if="c.profile?.avatar" :src="c.profile?.avatar" :alt="displayName(c)" />
+            <template v-else>{{ displayName(c).slice(0, 1) }}</template>
+          </button>
+        </div>
+        <p v-else class="nc-mutual-block__empty">{{ t('mutual.empty') }}</p>
+      </div>
+
       <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/chat/' + pubkey)">{{ t('contacts.message') }}</button>
+
+      <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" disabled aria-disabled="true">{{ t('mutual.introduce') }}</button>
 
       <!-- 3 点菜单：删除好友（画布 navbar .act） -->
       <div v-if="menuOpen" class="nc-fp__menu" role="menu">
@@ -254,6 +291,13 @@ onMounted(() => store.refresh())
 .nc-fp__menu-item--danger { color: var(--danger); }
 
 .nc-profile-hero { border: 1px solid var(--border); border-radius: 12px; }
+.nc-mutual-block { margin-top: var(--space-4); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.nc-mutual-block__head { display: flex; align-items: center; justify-content: space-between; font-size: var(--font-sm); color: var(--text-secondary); }
+.nc-mutual-block__all { display: inline-flex; align-items: center; gap: 2px; border: 0; background: transparent; color: var(--primary); font-size: var(--font-xs); cursor: pointer; }
+.nc-mutual-block__avatars { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.nc-mutual-block__avatar { width: 40px; height: 40px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-tint); color: var(--text-secondary); font-size: var(--font-sm); cursor: pointer; }
+.nc-mutual-block__avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nc-mutual-block__empty { margin: var(--space-3) 0 0; font-size: var(--font-xs); color: var(--text-tertiary); }
 .nc-cell { min-height: 52px; }
 
 /* 批次2视觉接线 */</style>

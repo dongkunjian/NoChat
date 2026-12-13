@@ -96,6 +96,7 @@ export const ROUTE_SPECS: RouteSpec[] = [
   { name: 'my-profile', path: '/me/profile', shell: 'M', component: () => import('./views/MyProfileView.vue') },
   { name: 'profile-edit', path: '/profile/edit', shell: 'M', component: () => import('./views/ProfileEditView.vue') },
   { name: 'friend-profile', path: '/contacts/:pub', shell: 'M', component: () => import('./views/FriendProfileView.vue') },
+  { name: 'mutual', path: '/mutual/:pubkey', shell: 'M', component: () => import('./views/MutualView.vue') },
 
   // ---- 26–32 加好友 / 新的朋友 ----
   // 老板 2026-12-12：12-加好友汇聚页废除（第三方必屏蔽邀请链接，加好友只剩
@@ -188,6 +189,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'my-profile': '我的资料',
   'profile-edit': '编辑资料',
   'friend-profile': '联系人资料',
+  mutual: '共同好友',
 
   'add-friend': '加好友',
   'add-friend-no': '加好友',

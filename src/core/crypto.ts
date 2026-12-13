@@ -29,6 +29,15 @@ export function fromHex(hex: string): Uint8Array {
   const m = hex.match(/.{2}/g) || []
   return new Uint8Array(m.map(h => parseInt(h, 16)))
 }
+/** X25519 共享密钥：复用纯 ES5 后端，避免重新引入老 iOS 不支持的 WebCrypto X25519。 */
+export async function deriveSharedKey(xSeedHex: string, peerXPubHex: string): Promise<Uint8Array> {
+  if (!/^[0-9a-fA-F]{64}$/.test(xSeedHex) || !/^[0-9a-fA-F]{64}$/.test(peerXPubHex)) {
+    throw new Error('x25519 key must be 32-byte hex')
+  }
+  const shared = x25519SharedSecret(fromHex(xSeedHex), fromHex(peerXPubHex))
+  if (shared.length !== 32 || shared.every(b => b === 0)) throw new Error('invalid x25519 shared secret')
+  return shared
+}
 
 /** SHA-256 摘要（hex）。用于种子完整性校验，不用于口令派生。 */
 export async function sha256Hex(data: string | Uint8Array): Promise<string> {
