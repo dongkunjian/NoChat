@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#ededed" />
-    <link rel="icon" type="image/png" href="./nc-round-ui.png" />
+    <link rel="icon" type="image/svg+xml" href="./nc-logo-vector.svg" />
     <link rel="apple-touch-icon" href="./nc-maskable-v5.png" />
-    <!-- 首屏 logo 预加载：27KB 缩略图优先取回，欢迎页/加到桌面后 logo 秒显（老板反馈问题1/2） -->
-    <link rel="preload" as="image" href="./nc-round-ui.png" />
+    <!-- 首屏 logo 矢量预加载：SVG gzip 12.8KB 一份全尺寸复用，替代原 27KB 缩略图+175KB 原图两次请求（老板反馈「logo 加载很久」） -->
+    <link rel="preload" as="image" type="image/svg+xml" href="./nc-logo-vector.svg" />
     <title>NoChat</title>
     <!-- T3-7 首屏防闪白：在样式表解析前就把主题定下来。
          原来 applyTheme() 要等 App.vue onMounted 才跑，暗色用户会先看到一帧白屏。
@@ -28,7 +28,7 @@
       html[data-theme="dark"] { background: #0E1016; color-scheme: dark; }
       html[data-theme="light"] { background: #F7F7F9; color-scheme: light; }
     </style>
-    <script type="module" crossorigin src="./assets/index-C3rcaJoA.js"></script>
+    <script type="module" crossorigin src="./assets/index-BTrMwhe7.js"></script>
   <link rel="manifest" href="./nc-manifest-v5.webmanifest"><script id="vite-plugin-pwa:register-sw" src="./registerSW.js"></script></head>
   <body>
     <div id="app"></div>
