@@ -23,10 +23,11 @@ const route = useRoute()
 const { t } = useI18n()
 // 手机 = 身份唯一源头；tablet/desktop = 消费者（手机扫码添加设备）
 const isPhone = deviceType() === 'phone'
-// 首屏 logo 用 128px UI 专用缩略图（27KB），不再加载 512px 安装原图（175KB）——
-// 老板反馈问题1/2：扫码打开/加到桌面后 logo 要加载很久才出来。
-// manifest 安装图标仍用 nc-round-v5.png 原图，不影响 UI 首屏。
-const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-round-ui.png')
+// 首屏 logo 用矢量 SVG（gzip 12.8KB）：一次加载全尺寸复用、任意缩放不失真，
+// 替代原来 nc-round-ui.png(27KB)+nc-round-v5.png(175KB) 两个位图各下各的。
+// 老板反馈「扫码打开/加到桌面后 logo 要加载很久」——矢量只下一份且更小，彻底解决。
+// manifest 安装图标仍保留 PNG（iOS/安卓加桌面强制要位图，SVG 会丢图标），不走页面加载路径。
+const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-logo-vector.svg')
 const myAvatar = ref('')
 
 const booting = ref(true)

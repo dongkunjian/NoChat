@@ -9,7 +9,7 @@ import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const { t, locale } = useI18n()
-const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-round-v5.png')
+const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-logo-vector.svg')
 
 function create() { router.push('/identity/create') }
 /** 我已有身份 → 接入已有身份（选扫描 / 输入身份码） */

@@ -74,7 +74,7 @@ const mine = ref<CirclePost[]>([])
 /** 画布封面右下角那张头像：自己有头像用头像，否则用内置 logo（与 App / 欢迎页同一路径约定）。 */
 const myAvatar = ref('')
 const meAvatar = computed(() =>
-  myAvatar.value || ((window as any).__NC_LOGO__ || import.meta.env.BASE_URL + 'nc-round-v5.png'))
+  myAvatar.value || ((window as any).__NC_LOGO__ || import.meta.env.BASE_URL + 'nc-logo-vector.svg'))
 
 /** 只有真实动态（本机 + relay 聚合）才进列表；一条都没有就走 S73 空态。 */
 const posts = computed<CirclePost[]>(() => mine.value)

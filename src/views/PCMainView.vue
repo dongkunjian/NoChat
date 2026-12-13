@@ -21,7 +21,7 @@ import type { Message, Contact } from '../core/types'
 
 /** logo 与 App / 欢迎页同一约定：外壳可覆盖，否则用内置圆标 */
 const logoSrc = (window as unknown as { __NC_LOGO__?: string }).__NC_LOGO__
-  || import.meta.env.BASE_URL + 'nc-round-v5.png'
+  || import.meta.env.BASE_URL + 'nc-logo-vector.svg'
 
 const store = useAppStore()
 const router = useRouter()
