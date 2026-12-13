@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import NcIcon from './NcIcon.vue'
 
-type EmptyIcon = 'inbox' | 'message-square' | 'user-plus' | 'search'
+type EmptyIcon = 'inbox' | 'message-square' | 'user-plus' | 'search' | 'users' | 'shield' | 'shield-check' | 'settings' | 'user' | 'file' | 'qr-code' | 'heart' | 'alert-circle' | 'lock' | 'key-round'
 const props = withDefaults(defineProps<{
   title: string
   description?: string
@@ -63,3 +63,4 @@ const emit = defineEmits<{ action: [] }>()
 }
 .nc-empty-state__extra :deep(.nc-btn) { margin-top: 0; }
 </style>
+

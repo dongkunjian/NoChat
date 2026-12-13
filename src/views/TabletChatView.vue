@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
+import NcEmptyState from '../components/NcEmptyState.vue'
 // 平板消息页 · 画布 #tablet-portrait / #tablet-landscape / #tablet-resize
 //
 // 复用规则（01 篇 §4 断点 + 画布 #dt-tablet-portrait-as-phone / #dt-tablet-landscape-as-pc）：
@@ -212,20 +214,18 @@ onUnmounted(() => { toast.value = '' })
   <div class="tc">
     <!-- 顶栏：画布 #tablet-landscape 44px / --tabbar-bg；竖屏同款（平板竖屏 = 手机消息页） -->
     <header class="tc__top">
-      <span class="tc__logo" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
-      </span>
+      <span class="tc__logo" aria-hidden="true">NC</span>
       <span class="tc__brand">NoChat</span>
       <div class="tc__search" role="search">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+        <NcIcon name="search" :size="15" />
         <span>搜索会话、联系人、聊天记录</span>
       </div>
       <span class="tc__topacts">
         <button class="tc__topact" aria-label="加好友" @click="router.push('/add-friend/no')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          <NcIcon name="plus" :size="18" />
         </button>
         <button class="tc__topact" aria-label="搜索" @click="router.push('/search')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>
+          <NcIcon name="search" :size="18" />
         </button>
         <button class="tc__topact" aria-label="更多" @click="router.push('/me')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
@@ -235,7 +235,7 @@ onUnmounted(() => { toast.value = '' })
 
     <!-- 竖屏搜索行：画布 #tablet-portrait .search -->
     <div class="tc__searchrow">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+      <NcIcon name="search" :size="16" />
       <span>搜索</span>
     </div>
 
@@ -265,10 +265,14 @@ onUnmounted(() => { toast.value = '' })
             <span class="nc-list-item__desc">{{ r.summary }}</span>
           </span>
         </button>
-        <div v-if="!rows.length" class="nc-empty">
-          <div class="nc-empty__title">还没有会话</div>
-          <p class="nc-empty__desc">加个好友，或先往「发给自己」里放点东西。</p>
-        </div>
+        <NcEmptyState
+          v-if="!rows.length"
+          class="tc__listempty"
+          icon="message-square"
+          title="还没有会话"
+          description="加个好友，或先往「发给自己」里放点东西。"
+          size="compact"
+        />
       </aside>
 
       <!-- 中栏：聊天 -->
@@ -287,13 +291,14 @@ onUnmounted(() => { toast.value = '' })
 
         <div ref="listEl" class="tc__msgs">
           <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>
-          <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
-            <div class="nc-empty__icon">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
-            </div>
-            <div class="nc-empty__title">还没有消息</div>
-            <p class="nc-empty__desc">一句你好，就是聊天的开始。<br/>你们说的话只留在这两台设备上。</p>
-          </div>
+          <NcEmptyState
+            v-if="!store.messages.length"
+            class="tc__chatempty"
+            icon="message-square"
+            title="还没有消息"
+            description="一句你好，就是聊天的开始。<br/>你们说的话只留在这两台设备上。"
+            description-html
+          />
           <div
             v-for="m in store.messages"
             :key="m.id"
@@ -320,7 +325,7 @@ onUnmounted(() => { toast.value = '' })
 
         <div class="tc__compose">
           <button class="tc__tool" aria-label="语音" @click="flash('长按录音在会话详情页里')">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 10v4"/><path d="M11 9a4 4 0 0 1 0 6"/><path d="M14 7a7 7 0 0 1 0 10"/></svg>
+            <NcIcon name="mic" :size="20" />
           </button>
           <input
             v-model="draft"
@@ -351,10 +356,10 @@ onUnmounted(() => { toast.value = '' })
         </div>
 
         <div class="tc__btnline">
-          <button class="tc__linebtn" @click="openConvFull">发消息</button>
-          <button class="tc__linebtn" @click="flash('语音通话在会话详情页里发起')">语音</button>
+          <button class="tc__linebtn" @click="openConvFull"><NcIcon name="send" :size="16" />发消息</button>
+          <button class="tc__linebtn" @click="flash('语音通话在会话详情页里发起')"><NcIcon name="phone" :size="16" />语音</button>
         </div>
-        <button class="tc__linebtn tc__linebtn--full" @click="flash('视频通话在会话详情页里发起')">视频通话</button>
+        <button class="tc__linebtn tc__linebtn--full" @click="flash('视频通话在会话详情页里发起')"><NcIcon name="video" :size="16" />视频通话</button>
 
         <div class="tc__infocells">
           <div class="tc__cell">
@@ -376,7 +381,10 @@ onUnmounted(() => { toast.value = '' })
           <div v-if="!files.length" class="tc__filesempty">还没有图片或文件</div>
           <div v-else class="tc__files">
             <div v-for="(f, i) in files" :key="i" class="tc__file">
-              <div class="tc__filethumb" :class="`tc__filethumb--${f.type}`"></div>
+              <div class="tc__filethumb" :class="`tc__filethumb--${f.type}`">
+                <NcIcon v-if="f.type === 'file'" class="tc__fileicon" name="file" :size="20" />
+                <NcIcon v-else class="tc__fileicon" name="image" :size="20" />
+              </div>
               <div class="tc__filename">{{ f.name }}</div>
             </div>
           </div>
@@ -403,9 +411,10 @@ onUnmounted(() => { toast.value = '' })
   border-bottom: 1px solid var(--border);
 }
 .tc__logo {
-  width: 22px; height: 22px; flex: none; border-radius: 8px;
+  width: 24px; height: 24px; flex: none; border-radius: 8px;
   display: grid; place-items: center;
   background: var(--primary); color: var(--on-primary);
+  font-size: 10px; font-weight: 800; letter-spacing: -.5px;
 }
 .tc__brand { font-size: 15px; font-weight: 700; color: var(--brand-deep); }
 /* 搜索框：max 290 / 高 30 / --search-bg / radius 7 / 13 --text-3 */
@@ -447,6 +456,8 @@ onUnmounted(() => { toast.value = '' })
 }
 .tc__row { border-radius: 0; }
 .tc__row--active { background: var(--primary-wash); }
+.tc__listempty { padding-top: 12px; }
+.tc__chatempty { padding-top: 40px; }
 
 /* 中栏：默认不出现（单栏时只有列表） */
 .tc__chat { display: none; }
@@ -556,6 +567,7 @@ onUnmounted(() => { toast.value = '' })
 .tc__btnline { display: flex; gap: 6px; width: 100%; margin-top: 2px; }
 .tc__linebtn {
   flex: 1; min-height: 32px; padding: 8px 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   font-family: inherit; font-size: 13px; font-weight: 600;
   color: var(--primary-deep); background: var(--surface);
   border: 1px solid var(--brand-line); border-radius: 8px;
@@ -586,8 +598,11 @@ onUnmounted(() => { toast.value = '' })
 .tc__file { width: 52px; flex: 0 0 52px; }
 .tc__filethumb {
   width: 52px; height: 40px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
   background: var(--primary-soft); border: 1px solid var(--border);
+  color: var(--text-secondary);
 }
+.tc__fileicon { width: 20px; height: 20px; }
 .tc__filethumb--file { background: var(--bg-subtle); }
 .tc__filename {
   margin-top: 3px; font-size: 9px; line-height: 1.3;

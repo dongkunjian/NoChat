@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
+import NcEmptyState from '../components/NcEmptyState.vue'
 // PC · 通讯录 + 好友资料（画布 #pc-contacts，01 篇 S38 / §4.2）
 //
 // 画布口径：
@@ -107,7 +109,7 @@ onMounted(() => { void store.refresh() })
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="2" /><path d="M9 5V4" /></svg>
         </button>
         <button class="pc-win__btn pc-win__btn--close" aria-label="关闭" @click="winAction('close')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <NcIcon name="x" :size="14" />
         </button>
       </span>
     </div>
@@ -116,16 +118,16 @@ onMounted(() => { void store.refresh() })
       <nav class="pc-rail" aria-label="主导航">
         <img class="pc-rail__logo" :src="logoSrc" alt="NoChat" />
         <button class="pc-rail__item" title="消息" @click="router.push('/pc')">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-4.3A8.5 8.5 0 1 1 21 11.5z" /></svg>
+          <NcIcon name="message-square" :size="19" />
         </button>
         <button class="pc-rail__item pc-rail__item--on" title="通讯录" aria-current="page">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9" /></svg>
+          <NcIcon name="users" :size="19" />
         </button>
         <button class="pc-rail__item" title="圈子" @click="router.push('/pc/circle')">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></svg>
         </button>
         <button class="pc-rail__item" title="设置" @click="router.push('/pc/settings')">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 2h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 22h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" /></svg>
+          <NcIcon name="settings" :size="19" />
         </button>
       </nav>
 
@@ -144,7 +146,7 @@ onMounted(() => { void store.refresh() })
         </div>
 
         <label class="pc-list__field">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.2-3.2" /></svg>
+          <NcIcon name="search" :size="14" />
           <input v-model="query" type="search" placeholder="搜索好友" aria-label="搜索好友" />
         </label>
 
@@ -158,11 +160,17 @@ onMounted(() => { void store.refresh() })
             <span class="pc-cell__label">{{ nameOf(c) }}</span>
           </button>
 
-          <div v-if="!store.contactList.length" class="pc-list__empty">
-            <p>通讯录还是空的。</p>
-            <button class="nc-btn nc-btn--primary nc-btn--sm" @click="router.push('/add-friend/no')">加第一个好友</button>
-          </div>
-          <div v-else-if="!filtered.length" class="pc-list__empty"><p>没找到这个人。</p></div>
+          <NcEmptyState
+            v-if="!store.contactList.length"
+            class="pc-list__empty"
+            icon="user-plus"
+            title="通讯录还是空的"
+            description="加个好友后，这里就会出现。"
+            action-label="加第一个好友"
+            size="compact"
+            @action="router.push('/add-friend/no')"
+          />
+          <NcEmptyState v-else-if="!filtered.length" class="pc-list__empty" icon="search" title="没找到这个人" size="compact" />
         </div>
       </aside>
 
@@ -202,13 +210,13 @@ onMounted(() => { void store.refresh() })
           </div>
         </template>
 
-        <div v-else class="nc-empty pc-detail__empty">
-          <div class="nc-empty__icon">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.2" /><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M19 8v6M16 11h6" /></svg>
-          </div>
-          <div class="nc-empty__title">选择一个联系人</div>
-          <p class="nc-empty__desc">左边点谁，右边就显示谁的资料。</p>
-        </div>
+        <NcEmptyState
+          v-else
+          class="pc-detail__empty"
+          icon="users"
+          title="选择一个联系人"
+          description="左边点谁，右边就显示谁的资料。"
+        />
       </main>
     </div>
 
@@ -269,8 +277,7 @@ onMounted(() => { void store.refresh() })
   font-size: 12px; color: var(--text); font-family: inherit;
 }
 .pc-list__field input::placeholder { color: var(--text-tertiary); }
-.pc-list__empty { padding: 20px 14px; text-align: center; font-size: 13px; color: var(--text-tertiary); }
-.pc-list__empty p { margin: 0 0 12px; }
+.pc-list__empty { padding: 8px 8px 18px; }
 
 .pc-cell {
   width: 100%; display: flex; align-items: center; gap: 12px;
@@ -298,6 +305,7 @@ onMounted(() => { void store.refresh() })
 .pc-detail__actions { display: flex; gap: 8px; }
 .pc-detail__actions .nc-btn { flex: 1; }
 .pc-detail__empty { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.pc-detail__empty :deep(.nc-empty-state) { padding-top: 0; }
 
 /* 响应式：≥900 三栏；760–899 两栏（列表 + 详情，列表收窄）；<760 单栏 */
 @media (max-width: 899px) {

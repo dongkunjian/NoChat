@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import NcIcon from '../components/NcIcon.vue'
+import NcEmptyState from '../components/NcEmptyState.vue'
 // PC · 圈子（画布 #pc-circle，01 篇 S39 / §4.2）
 //
 // 画布口径（S39 明确：PC 圈子是「列表 + 内容」两栏，不套聊天三栏）：
@@ -141,7 +142,7 @@ onMounted(async () => {
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="2" /><path d="M9 5V4" /></svg>
         </button>
         <button class="pc-win__btn pc-win__btn--close" aria-label="关闭" @click="winAction('close')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <NcIcon name="x" :size="14" />
         </button>
       </span>
     </div>
@@ -150,16 +151,16 @@ onMounted(async () => {
       <nav class="pc-rail" aria-label="主导航">
         <img class="pc-rail__logo" :src="logoSrc" alt="NoChat" />
         <button class="pc-rail__item" title="消息" @click="router.push('/pc')">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-4.3A8.5 8.5 0 1 1 21 11.5z" /></svg>
+          <NcIcon name="message-square" :size="19" />
         </button>
         <button class="pc-rail__item" title="通讯录" @click="router.push('/pc/contacts')">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9" /></svg>
+          <NcIcon name="users" :size="19" />
         </button>
         <button class="pc-rail__item pc-rail__item--on" title="圈子" aria-current="page">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></svg>
         </button>
         <button class="pc-rail__item" title="设置" @click="router.push('/pc/settings')">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 2h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 22h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" /></svg>
+          <NcIcon name="settings" :size="19" />
         </button>
       </nav>
 
@@ -179,38 +180,28 @@ onMounted(async () => {
       <!-- 右内容 -->
       <main class="pc-feed">
         <header class="pc-feed__top">
-          <span class="pc-feed__title">{{ scope === 'mine' ? '我的动态' : '圈子' }}</span>
+          <span class="pc-feed__title">{{ scope === 'mine' ? '我的动态' : '全部动态' }}</span>
           <button class="pc-feed__cam" aria-label="发圈子" @click="goPost">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 8.6A2.6 2.6 0 0 1 5.6 6h1.8l1.3-1.7a1 1 0 0 1 .8-.4h5a1 1 0 0 1 .8.4L16.6 6h1.8A2.6 2.6 0 0 1 21 8.6v9.8A2.6 2.6 0 0 1 18.4 21H5.6A2.6 2.6 0 0 1 3 18.4z" /><circle cx="12" cy="13" r="3.6" /></svg>
           </button>
         </header>
 
         <div class="pc-feed__scroll">
-          <div v-if="!posts.length" class="nc-empty">
-            <div class="nc-empty__icon">
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></svg>
-            </div>
-            <div class="nc-empty__title">{{ scope === 'mine' ? '你还没发过动态' : '这里还没有动态' }}</div>
-            <p class="nc-empty__desc">圈子只显示你通讯录里的人。<br />先把身边的人加进来，或者自己发一条。</p>
-            <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="goPost">发一条动态</button>
-          </div>
+          <NcEmptyState
+            v-if="!posts.length"
+            class="pc-feed__empty"
+            icon="inbox"
+            :title="scope === 'mine' ? '你还没发过动态' : '这里还没有动态'"
+            description="圈子只显示你通讯录里的人。<br />先把身边的人加进来，或者自己发一条。"
+            description-html
+            action-label="发一条动态"
+            @action="goPost"
+          />
 
           <article v-for="p in posts" :key="p.id" class="pc-moment" role="button" tabindex="0"
             @click="openPost(p.id)" @keyup.enter="openPost(p.id)">
             <span class="pc-moment__av">
               <img v-if="avatarOf(p)" :src="avatarOf(p)" :alt="p.name" />
-              <svg v-else-if="p.art === 'li'" viewBox="0 0 48 48" aria-hidden="true">
-                <rect width="48" height="48" fill="#cfe0f5" />
-                <circle cx="24" cy="20" r="10" fill="#f3c9a2" />
-                <path d="M13 19 Q13 8 24 8 Q35 8 35 19 Q31 13 24 13 Q17 13 13 19 Z" fill="#33312f" />
-                <ellipse cx="24" cy="48" rx="15" ry="12" fill="#3f5f96" />
-              </svg>
-              <svg v-else-if="p.art === 'wang'" viewBox="0 0 48 48" aria-hidden="true">
-                <rect width="48" height="48" fill="#f7dfe4" />
-                <circle cx="24" cy="20" r="10" fill="#f7d2b0" />
-                <path d="M13 19 Q13 8 24 8 Q35 8 35 19 Q31 12 24 12 Q17 12 13 19 Z" fill="#5a3a2a" />
-                <ellipse cx="24" cy="48" rx="14" ry="11" fill="#d76a8a" />
-              </svg>
               <img v-else-if="p.owner === store.myPub && meAvatar" :src="meAvatar" alt="" />
               <template v-else>{{ p.name.slice(0, 1) }}</template>
             </span>
@@ -222,27 +213,7 @@ onMounted(async () => {
               <div v-if="p.imgs.length" class="pc-moment__imgs">
                 <span v-for="(im, i) in p.imgs" :key="i" class="pc-moment__img">
                   <img v-if="im.src" :src="im.src" alt="" />
-                  <svg v-else-if="im.art === 'm1'" viewBox="0 0 60 60" aria-hidden="true">
-                    <rect width="60" height="60" fill="#8fc7ee" />
-                    <circle cx="45" cy="15" r="8" fill="#fff3b0" />
-                    <path d="M0 60L25 22L50 60Z" fill="#5b9e6b" />
-                    <path d="M20 60L42 28L60 60Z" fill="#3f7d52" />
-                  </svg>
-                  <svg v-else-if="im.art === 'm2'" viewBox="0 0 60 60" aria-hidden="true">
-                    <rect width="60" height="60" fill="#a9d8f0" />
-                    <path d="M0 45 Q15 30 30 45 T60 45 V60 H0Z" fill="#6f9fb5" />
-                  </svg>
-                  <svg v-else-if="im.art === 'm3'" viewBox="0 0 60 60" aria-hidden="true">
-                    <rect width="60" height="60" fill="#bfe3f5" />
-                    <path d="M0 60 Q30 10 60 60Z" fill="#4e8a5e" />
-                    <circle cx="30" cy="18" r="6" fill="#fff2a8" />
-                  </svg>
-                  <svg v-else-if="im.art === 'coffee'" viewBox="0 0 120 60" aria-hidden="true">
-                    <rect width="120" height="60" fill="#e8d5b7" />
-                    <ellipse cx="60" cy="34" rx="26" ry="18" fill="#fff" />
-                    <ellipse cx="60" cy="34" rx="20" ry="13" fill="#a86b3c" />
-                    <path d="M52 34q8-10 16 0" stroke="#fff" stroke-width="3" fill="none" />
-                  </svg>
+                  <NcIcon v-else class="pc-moment__imgicon" name="image" :size="24" />
                 </span>
               </div>
 
@@ -253,6 +224,10 @@ onMounted(async () => {
               </div>
             </div>
           </article>
+
+          <div class="pc-feed__foot">
+            <NcIcon name="lock" :size="13" /> 动态只发送给通讯录里的人，没有推荐算法。
+          </div>
         </div>
       </main>
     </div>
@@ -330,6 +305,8 @@ onMounted(async () => {
 }
 .pc-feed__cam:hover { background: var(--search-bg); color: var(--text); }
 .pc-feed__scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.pc-feed__empty { padding-top: 56px; }
+.pc-feed__foot { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 14px 12px 20px; font-size: 12px; color: var(--text-tertiary); }
 
 .pc-moment {
   display: flex; gap: 11px; padding: 15px 13px;
@@ -347,8 +324,9 @@ onMounted(async () => {
 .pc-moment__name { font-size: 15px; font-weight: 600; color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-moment__text { font-size: 15px; line-height: 1.6; color: var(--text); margin-top: 5px; overflow-wrap: anywhere; }
 .pc-moment__imgs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.pc-moment__img { flex: 0 0 74px; width: 74px; height: 74px; border-radius: 8px; overflow: hidden; display: block; }
-.pc-moment__img img, .pc-moment__img svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pc-moment__img { flex: 0 0 74px; width: 74px; height: 74px; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--bg-subtle); border: 1px solid var(--border); color: var(--text-tertiary); }
+.pc-moment__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pc-moment__imgicon { width: 24px; height: 24px; }
 .pc-moment__meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 9px; }
 .pc-moment__time { font-size: 12px; color: var(--text-tertiary); }
 .pc-moment__like { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
