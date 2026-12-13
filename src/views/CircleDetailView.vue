@@ -91,7 +91,8 @@ const comments = computed<CircleComment[]>(() => [...post.value.comments, ...ext
 /** 点赞人一行：线性心形图标 + 人名，我点了就接一个「我」在后面，不另造人数。 */
 const likeLine = computed(() => {
   const names = post.value.likes
-    .map(x => x.trim())
+    // 兼容历史本地数据里带 ❤️ 前缀的点赞文本，避免与新线性心形图标重复显示
+    .map(x => x.replace(/^❤️\s*/, '').trim())
     .filter(Boolean)
   if (myLike.value) names.push('我')
   return names.length ? names.join('、') : ''

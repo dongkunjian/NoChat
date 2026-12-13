@@ -28,6 +28,12 @@ describe('群路由参数契约', () => {
     expect(src).not.toContain('route.params.id')
   })
 
+  it('CircleDetail likeLine 兼容历史 ❤️ 前缀，避免与新线性心形图标重复', () => {
+    const src = readFileSync('src/views/CircleDetailView.vue', 'utf-8')
+    expect(src).toMatch(/replace\(\/\^❤️\\s\*\/,\s*''\)/)
+    expect(src).toContain('NcIcon name="heart"')
+  })
+
   it('其余带参 view 读取名与路由一致：CircleDetail(postId)/FriendProfile(pub)/ChatDetail+Call(convId)', () => {
     const cases: [string, string][] = [
       ['CircleDetailView.vue', 'postId'],
