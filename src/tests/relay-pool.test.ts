@@ -46,9 +46,35 @@ describe('默认中继池 · 真实公开中继扩充', () => {
       'wss://nostr.bitcoiner.social', 'wss://relay.snort.social'
     ]
     for (const url of required) expect(urls).toContain(url)
-    // 13 条真实域名 + 1 条自建 .example 占位
+    // 14 条真实域名 + 1 条自建 .example 占位
     expect(RELAY_PRESETS.filter(r => !r.url.includes('.example')).length).toBeGreaterThanOrEqual(10)
     expect(RELAY_PRESETS.filter(r => r.url === DOMESTIC_RELAY.url).length).toBe(1)
+  })
+
+  it('2026-12-13 扩充：实测全通的近场节点入池，NIP-42 AUTH 死节点出池', () => {
+    const urls = RELAY_PRESETS.map(r => r.url)
+    // 新节点：WSS 握手 + REQ 回帧 + EVENT OK:true 三测全通过
+    expect(urls).toContain('wss://relay.nostr.wirednet.jp')
+    // 被替换的 diggoo：握手可通但 REQ/EVENT 均要求 AUTH，匿名加好友走不通 → 不得回流
+    expect(urls).not.toContain('wss://relays.diggoo.com')
+    const added = RELAY_PRESETS.find(r => r.url === 'wss://relay.nostr.wirednet.jp')!
+    expect(added.region).toBe('cn')
+    expect(added.icp).toBe('')
+    expect(added.enabled).toBe(true)
+    expect(added.verified).toBe(true)
+  })
+
+  it('verified=true 只标三测全通节点；被墙 / AUTH / 白名单节点一律不标', () => {
+    const verifiedUrls = RELAY_PRESETS.filter(r => r.verified).map(r => r.url)
+    for (const url of [
+      'wss://relay.siamstr.com', 'wss://relay.nostr.wirednet.jp',
+      'wss://relay.minibolt.info', 'wss://relay.highlighter.com',
+      'wss://relay.nostr.net', 'wss://relay.nostr.info'
+    ]) expect(verifiedUrls).toContain(url)
+    expect(verifiedUrls).toHaveLength(6)
+    expect(verifiedUrls).not.toContain('wss://relays.diggoo.com')
+    expect(verifiedUrls).not.toContain('wss://relay.primal.net')
+    expect(verifiedUrls.every(u => !u.includes('.example'))).toBe(true)
   })
 
   it('国内优先 + 全球兜底：两种 region 都有，cn 排在最前', () => {

@@ -50,21 +50,6 @@ export const zhCN = {
   'common.busy.recognizing': '正在识别…',
   'common.busy.verifying': '正在验证…',
 
-  // ── welcome（画布 -1 屏 / 落地页） ───────────────────────────────
-  'welcome.tagline': '一种更安静的聊天方式',
-  'welcome.claim': '自由沟通，不受约束',
-  'welcome.install': '安装 NoChat 到桌面',
-  'welcome.open': '打开 NoChat',
-  'welcome.installed': '已安装到桌面',
-  'welcome.manualAdd': '手动添加到桌面',
-  'welcome.pcQrTip': '使用手机扫描二维码，安装 NoChat。',
-  'welcome.sellingPoint.noServer': '密文传输不设服务器',
-  'welcome.sellingPoint.noCensor': '好友聊天不受监管',
-  'welcome.sellingPoint.noBan': '惟一账号永不被封',
-  'welcome.create.cta': '创建我的身份',
-  'welcome.create.busy': '正在准备…',
-  'welcome.create.have': '已有身份，添加此设备',
-
   // ── identity（0 屏 / 0.1 屏 / 0.2 屏 / 身份码门禁） ──────────────
   'identity.create.title': '创建或接入身份',
   'identity.create.desc':
@@ -113,17 +98,6 @@ export const zhCN = {
   'identity.input.pastePlaceholder': '在这里粘贴，或直接输入 12 个词（用空格隔开）',
   'identity.input.connecting': '正在接入…',
   'identity.version': 'NoChat v{version}',
-
-  // ── phrase（我的身份码门禁 / 临时显示）───────────────────────────
-  'phrase.gate.noFace': '本设备无可用的人脸验证，请使用下方的身份码。',
-  'phrase.gate.tooManyFails': '验证未通过。请核对已记录的 12 个词，或使用本设备已启用的人脸验证。',
-  'phrase.gate.lead': '这 12 个词即你的账号，他人获取后即可盗用。请先确认使用者身份。',
-  'phrase.gate.noFaceHint': '本设备未启用人脸验证，请使用下方的身份码。',
-  'phrase.gate.codeLabel': '用身份码验证',
-  'phrase.gate.codePlaceholder': '按顺序输入 12 个词，用空格隔开',
-  'phrase.gate.verifyButton': '验证并查看',
-  'phrase.gate.localOnly': '验证仅在本设备完成，<strong>不会上传身份码</strong>，也不连接网络。',
-  'phrase.gate.saveHint': '确认后请抄录于纸上。请勿截图、粘贴至聊天工具或发送给任何人，包括自称客服者。',
 
   // ── phrase.show（临时显示页）──────────────────────────────────
   'phrase.show.readFail': '无法读取身份码，请返回上一页重试。',
@@ -252,28 +226,6 @@ export const zhCN = {
   'recovery.scanning': '等待旧设备扫码交接。若超时，30 秒后将自动切换为输入身份码。',
   'recovery.skipScan': '直接输入身份码',
   'recovery.honest.last': '请勿在他人设备上输入，也不要提供给任何人。',
-
-  // ── lock（锁屏 / 唤醒 / 退出）─────────────────────────────────
-  'lock.faceUnavailable': '本设备无可用的人脸验证，请使用下方的身份码。',
-  'lock.tooManyFails': '验证未通过。请核对已记录的 12 个词，或使用本设备已启用的人脸验证。',
-  'lock.logoutFlash': '已退出，聊天记录保留在本机。',
-  'lock.logout.lead': '退出后本机聊天记录<strong>保留，不删除</strong>。<br />再次进入需通过身份码验证。',
-  'lock.logout.clearHint': '如需同时清除记录，请前往「设置 → 清除本机数据」。',
-  'lock.logout.confirm': '确认退出',
-  'lock.logout.busy': '正在退出…',
-  'lock.wake.title': '用手机 NoChat 扫这个码唤醒',
-  'lock.wake.qrAlt': '唤醒二维码',
-  'lock.wake.valid': '{time} 内有效，过期会自动换一张。',
-  'lock.wake.refresh': '换一张码',
-  'lock.wake.hint': '此为一次性唤醒请求，不含身份码。手机端上线前，请使用人脸验证或身份码进入。',
-  'lock.wake.fallback': '改用人脸验证 / 身份码',
-  'lock.locked.lead': '聊天内容已隐藏，记录保留在本机，未删除任何内容。<br />可凭身份码或手机扫码唤醒。',
-  'lock.locked.faceButton': '人脸验证唤醒',
-  'lock.locked.noFaceHint': '本设备未启用人脸验证，请使用下方的身份码进入。',
-  'lock.locked.codeLabel': '或输入身份码（12 个词，用空格隔开）',
-  'lock.locked.codePlaceholder': '按顺序输入，用空格隔开',
-  'lock.locked.verifyButton': '验证并唤醒',
-  'lock.locked.foot': '锁定仅隐藏界面，数据未加密——本机聊天记录仍保留，不会被他人获取。',
 
   // ── home（第一屏消息 / 空态） ───────────────────────────────────
   'home.tab.chats': 'NoChat',
@@ -538,7 +490,6 @@ export const zhCN = {
   // settings / welcome · 语言与主题（settings.theme.system 逐字保真新建，不复用「跟着系统走」）
   'settings.language.zhTW': '繁體中文',
   'settings.language.zhTW.pending': '繁體中文还在准备中，先用简体中文或 English',
-  'welcome.theme.system': '跟随系统',
 
   // invite · 邀请
   'invite.invalid.noCard': '这张邀请没带名片，可能链接不完整',
@@ -643,10 +594,6 @@ export const zhCN = {
   'pair.rescan': '重新扫码',
 
   // welcome · 安装引导
-  'welcome.install.noPrompt': '浏览器未显示安装提示。请打开浏览器菜单，选择「添加到主屏幕」。',
-  'welcome.install.dismissed': '已取消安装。如需安装，请再次点击。',
-  'welcome.install.installing': '正在安装…',
-  'welcome.install.tip': '安装后可从桌面图标快速打开。',
 
   // group + circle · Phase 1 追加（128 条）
   'group.chat.nameUpdated': '群名已更新',

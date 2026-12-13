@@ -53,21 +53,6 @@ export const zhTW = {
   'common.busy.recognizing': '正在辨識…',
   'common.busy.verifying': '正在驗證…',
 
-  // ── welcome ────────────────────────────────────────────────────
-  'welcome.tagline': '一種更安靜的聊天方式',
-  'welcome.claim': '自由溝通，不受約束',
-  'welcome.install': '安裝 NoChat 到桌面',
-  'welcome.open': '開啟 NoChat',
-  'welcome.installed': '已安裝到桌面',
-  'welcome.manualAdd': '手動添加到桌面',
-  'welcome.pcQrTip': '使用手機掃描二維碼，安裝 NoChat。',
-  'welcome.sellingPoint.noServer': '密文傳輸不設伺服器',
-  'welcome.sellingPoint.noCensor': '好友聊天不受監管',
-  'welcome.sellingPoint.noBan': '唯一帳號永不被封',
-  'welcome.create.cta': '建立我的身份',
-  'welcome.create.busy': '正在準備…',
-  'welcome.create.have': '已有身份，新增此裝置',
-
   // ── identity ───────────────────────────────────────────────────
   'identity.create.title': '建立或接入身份',
   'identity.create.desc':
@@ -116,17 +101,6 @@ export const zhTW = {
   'identity.input.pastePlaceholder': '在此貼上，或直接輸入 12 個詞（用空格隔開）',
   'identity.input.connecting': '正在接入…',
   'identity.version': 'NoChat v{version}',
-
-  // ── phrase（我的身分碼門禁 / 暫時顯示）───────────────────────────
-  'phrase.gate.noFace': '本裝置無可用的人臉驗證，請使用下方的身份碼。',
-  'phrase.gate.tooManyFails': '驗證未通過。請核對已記錄的 12 個詞，或使用本裝置已啟用的人臉驗證。',
-  'phrase.gate.lead': '這 12 個詞即你的帳號，他人取得後即可盜用。請先確認使用者身份。',
-  'phrase.gate.noFaceHint': '本裝置未啟用人臉驗證，請使用下方的身份碼。',
-  'phrase.gate.codeLabel': '用身分碼驗證',
-  'phrase.gate.codePlaceholder': '依順序輸入 12 個詞，用空格隔開',
-  'phrase.gate.verifyButton': '驗證並檢視',
-  'phrase.gate.localOnly': '驗證僅在本機完成，<strong>不會上傳身份碼</strong>，也不連網。',
-  'phrase.gate.saveHint': '確認後請抄錄於紙上。請勿截圖、貼至聊天工具或傳送給任何人，包括自稱客服者。',
 
   // ── phrase.show（暫時顯示頁）──────────────────────────────────
   'phrase.show.readFail': '無法讀取身份碼，請返回上一頁重試。',
@@ -255,28 +229,6 @@ export const zhTW = {
   'recovery.scanning': '等待舊裝置掃碼交接。若逾時，30 秒後將自動切換為輸入身份碼。',
   'recovery.skipScan': '直接輸入身分碼',
   'recovery.honest.last': '請勿在他人裝置上輸入，也不要提供給任何人。',
-
-  // ── lock（鎖屏 / 喚醒 / 登出）─────────────────────────────────
-  'lock.faceUnavailable': '本裝置無可用的人臉驗證，請使用下方的身份碼。',
-  'lock.tooManyFails': '驗證未通過。請核對已記錄的 12 個詞，或使用本裝置已啟用的人臉驗證。',
-  'lock.logoutFlash': '已退出，聊天記錄保留在本機。',
-  'lock.logout.lead': '退出後本機聊天記錄<strong>保留，不刪除</strong>。<br />再次進入需透過身份碼驗證。',
-  'lock.logout.clearHint': '如需同時清除記錄，請前往「設定 → 清除本機資料」。',
-  'lock.logout.confirm': '確認登出',
-  'lock.logout.busy': '正在登出…',
-  'lock.wake.title': '用手機 NoChat 掃這個碼喚醒',
-  'lock.wake.qrAlt': '喚醒用 QR 碼',
-  'lock.wake.valid': '{time} 內有效，過期會自動換一張。',
-  'lock.wake.refresh': '換一張碼',
-  'lock.wake.hint': '此為一次性喚醒要求，不含身份碼。手機端上線前，請使用人臉驗證或身份碼進入。',
-  'lock.wake.fallback': '改用人臉驗證 / 身份碼',
-  'lock.locked.lead': '聊天內容已隱藏，記錄保留在本機，未刪除任何內容。<br />可憑身份碼或手機掃碼喚醒。',
-  'lock.locked.faceButton': '人臉驗證喚醒',
-  'lock.locked.noFaceHint': '本裝置未啟用人臉驗證，請使用下方的身份碼進入。',
-  'lock.locked.codeLabel': '或輸入身分碼（12 個詞，用空格隔開）',
-  'lock.locked.codePlaceholder': '依順序輸入，用空格隔開',
-  'lock.locked.verifyButton': '驗證並喚醒',
-  'lock.locked.foot': '鎖定僅隱藏畫面，資料未加密——本機聊天記錄仍保留，不會被他人取得。',
 
   // ── home ───────────────────────────────────────────────────────
   'home.tab.chats': 'NoChat',
@@ -541,7 +493,6 @@ export const zhTW = {
   // settings / welcome
   'settings.language.zhTW': '繁體中文',
   'settings.language.zhTW.pending': '繁體中文還在準備中，先用簡體中文或 English',
-  'welcome.theme.system': '跟隨系統',
 
   // invite
   'invite.invalid.noCard': '這張邀請沒帶名片，可能連結不完整',
@@ -646,10 +597,6 @@ export const zhTW = {
   'pair.rescan': '重新掃碼',
 
   // welcome
-  'welcome.install.noPrompt': '瀏覽器未顯示安裝提示。請開啟瀏覽器選單，選擇「加入主畫面」。',
-  'welcome.install.dismissed': '已取消安裝。如需安裝，請再次點擊。',
-  'welcome.install.installing': '正在安裝…',
-  'welcome.install.tip': '安裝後可從桌面圖示快速開啟。',
 
   // group + circle · Phase 1 追加（128 條）
   'group.chat.nameUpdated': '群組名稱已更新',
