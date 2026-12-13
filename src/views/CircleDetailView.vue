@@ -131,7 +131,7 @@ onMounted(async () => {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ t('circle.detail.title') }}</span>
       <span class="nc-header__spacer" />
@@ -259,4 +259,8 @@ onMounted(async () => {
   font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
 }
 .d-send:disabled { opacity: .45; cursor: default; }
-</style>
+
+.nc-circle-card { border: 1px solid var(--border); border-radius: 12px; }
+
+/* 批次2视觉接线 */</style>
+

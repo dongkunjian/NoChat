@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcEmptyState from '../components/NcEmptyState.vue'
+import NcIcon from '../components/NcIcon.vue'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -308,7 +310,7 @@ onUnmounted(() => {
   <section class="nc-page nc-page--chat">
     <header class="nc-header">
       <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.back()">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ title }}</span>
       <button v-if="isSelf && store.directAvailable" class="nc-direct-entry" @click="openDirect">
@@ -319,18 +321,18 @@ onUnmounted(() => {
 
     <div ref="listEl" class="nc-chat__messages">
       <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>
-      <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
-        <div class="nc-empty__icon">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
-        </div>
-        <div class="nc-empty__title">{{ t('chat.empty.title') }}</div>
-        <p class="nc-empty__desc">{{ t('chat.empty.desc') }}</p>
-        <button v-if="!isSelf" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="sendHello">
-          <svg class="nc-btn__ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
-          {{ t('chat.sayHello') }}
-        </button>
-        <button v-if="!isSelf" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.push('/add-friend/no')">{{ t('chat.goAddFriend') }}</button>
-      </div>
+      <NcEmptyState
+        v-if="!store.messages.length"
+        icon="message-square"
+        :title="t('chat.empty.title')"
+        :description="t('chat.empty.desc')"
+        :action-label="!isSelf ? t('chat.sayHello') : ''"
+        @action="sendHello"
+      >
+        <template v-if="!isSelf" #actions>
+          <button class="nc-btn nc-btn--ghost nc-btn--block" @click="router.push('/add-friend/no')">{{ t('chat.goAddFriend') }}</button>
+        </template>
+      </NcEmptyState>
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }"
         @contextmenu="onContextMenu(m, $event)" @touchstart.passive="onTouchStart(m, $event)"
         @touchend.passive="onTouchEnd" @touchcancel.passive="onTouchEnd">
@@ -419,10 +421,7 @@ onUnmounted(() => {
         <div class="nc-sheet__title">{{ t('chat.direct.title') }}</div>
         <p class="nc-hint nc-u-hint-flush nc-u-mb-3">{{ t('chat.direct.desc') }}</p>
 
-        <div v-if="!store.deviceList.length" class="nc-empty nc-empty--guide">
-          <div class="nc-empty__title">{{ t('chat.direct.noDevice') }}</div>
-          <p class="nc-empty__desc">{{ t('chat.direct.addDeviceHint') }}</p>
-        </div>
+        <NcEmptyState v-if="!store.deviceList.length" :title="t('chat.direct.noDevice')" :description="t('chat.direct.addDeviceHint')" size="compact" />
         <template v-else>
           <div class="nc-direct-devices">
             <button v-for="d in store.deviceList" :key="d.id" class="nc-direct-device"
@@ -457,3 +456,13 @@ onUnmounted(() => {
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>
+
+<style scoped>
+/* 批次2视觉接线 */
+
+.nc-page--chat .nc-bubble { max-width: 72%; border-radius: 12px; }
+.nc-page--chat .nc-msg--self .nc-bubble { background: var(--bg-subtle); color: var(--text); border: 1px solid var(--border); }
+.nc-page--chat .nc-chat__time { font-size: 12px; color: var(--text-tertiary); }
+
+</style>
+

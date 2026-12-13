@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 import NcEmptyState from '../components/NcEmptyState.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -158,7 +159,7 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
     <header class="nc-header nc-header--top">
       <span class="nc-header__title">NoChat</span>
       <button class="nc-icon-btn" :aria-label="t('aria.newChat')" @click="showMenu = true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <NcIcon name="plus" :size="24"  />
       </button>
     </header>
 
@@ -172,14 +173,14 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
 
     <div class="nc-page__body">
       <label class="nc-search nc-u-mb-3">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <NcIcon name="search" :size="18"  />
         <input v-model="searchQuery" type="search" :placeholder="t('msg.search.placeholder')" :aria-label="t('common.search')" />
       </label>
 
       <ul v-if="!q" class="nc-list nc-u-mb-3">
         <li class="nc-list-item nc-list-item--pinned" @click="goChat(store.SELF_CONV)" role="button" tabindex="0">
           <span class="nc-avatar nc-avatar--tint">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg>
+            <NcIcon name="paperclip" :size="22"  />
           </span>
           <div class="nc-list-item__body">
             <div class="nc-list-item__l1">
@@ -191,7 +192,7 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
         </li>
         <li class="nc-list-item" @click="router.push('/requests')" role="button" tabindex="0">
           <span class="nc-avatar nc-avatar--tint">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
+            <NcIcon name="user-plus" :size="24"  />
           </span>
           <div class="nc-list-item__body">
             <div class="nc-list-item__l1">
@@ -322,3 +323,12 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>
+
+<style scoped>
+/* 批次2视觉接线 */
+
+.nc-page--messages .nc-cellgrp--flush > .nc-cell { min-height: 72px; }
+.nc-page--messages .nc-badge--alert { background: var(--accent); color: var(--on-primary); border-radius: 999px; }
+.nc-page--messages .nc-avatar { border-radius: 10px; }
+
+</style>

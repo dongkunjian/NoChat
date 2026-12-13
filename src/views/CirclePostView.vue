@@ -136,7 +136,7 @@ async function publish() {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ t('circle.newPost') }}</span>
       <button class="nc-icon-btn" aria-label="更多" @click="flash(t('circle.post.deleteHint'))">
@@ -163,7 +163,7 @@ async function publish() {
 
       <div class="p-tools">
         <button class="p-tool" aria-label="加图片" @click="fileInput?.click()">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="1.5"/><path d="M5 17l4-4 3 3 3-3 4 4"/></svg>
+          <NcIcon name="image" :size="26"  />
         </button>
         <button class="p-tool" aria-label="加表情" @click="addEmoji">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/></svg>
@@ -222,4 +222,7 @@ async function publish() {
   font-family: inherit; font-size: var(--font-md); font-weight: 600;
   cursor: pointer; transition: opacity .15s ease;
 }
-</style>
+
+.nc-post-editor { border-radius: 8px; }
+
+/* 批次2视觉接线 */</style>

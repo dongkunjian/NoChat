@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcEmptyState from '../components/NcEmptyState.vue'
+import NcIcon from '../components/NcIcon.vue'
 // 好友资料（画布 #friend-profile / #friend-pending-self / #friend-applied，01 篇 S21）
 // 四种状态共用一个页面：
 //   friend   已加好友 —— 头像 + 名字 + NC号、备注名、圈子入口、「发消息」
@@ -113,7 +115,7 @@ onMounted(() => store.refresh())
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ state === 'applied' ? t('friend.add.pendingTitle') : t('contacts.profile.title') }}</span>
       <button v-if="state === 'friend'" class="nc-icon-btn" aria-label="更多" @click="menuOpen = !menuOpen">
@@ -125,10 +127,7 @@ onMounted(() => store.refresh())
     <!-- 刚刚通过：画布 #friend-applied 的 .result-big -->
     <div v-if="state === 'applied'" class="nc-page__body nc-page__scroll nc-u-p-4">
       <div class="nc-result">
-        <svg class="nc-result__ico nc-result__ico--ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="9" />
-          <path d="m8 12 3 3 5-6" />
-        </svg>
+        <NcIcon name="check" :size="2" class="nc-result__ico nc-result__ico--ok" />
         <div class="nc-result__title">{{ t('friendProfile.applied') }}</div>
         <div class="nc-result__sub">对方现在在你的{{ t('home.tab.contacts') }}里了。<br />可以直接{{ t('contacts.message') }}。</div>
       </div>
@@ -206,14 +205,7 @@ onMounted(() => store.refresh())
 
     <!-- 陌生人：没加过、也没发过申请 -->
     <div v-else class="nc-page__body nc-page__scroll nc-u-p-4">
-      <div class="nc-empty nc-empty--guide">
-        <div class="nc-empty__icon">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.2" /><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /></svg>
-        </div>
-        <div class="nc-empty__title">{{ t('friendProfile.notInContacts') }}</div>
-        <p class="nc-empty__desc">{{ t('friendProfile.strangerHint') }}</p>
-      </div>
-      <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" @click="router.push('/add-friend/no')">{{ t('friendProfile.addByNC') }}</button>
+      <NcEmptyState icon="user-plus" :title="t('friendProfile.notInContacts')" :description="t('friendProfile.strangerHint')" :action-label="t('friendProfile.addByNC')" @action="router.push('/add-friend/no')" />
     </div>
 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
@@ -260,4 +252,8 @@ onMounted(() => store.refresh())
 }
 .nc-fp__menu-item:hover { background: var(--surface-tint); }
 .nc-fp__menu-item--danger { color: var(--danger); }
-</style>
+
+.nc-profile-hero { border: 1px solid var(--border); border-radius: 12px; }
+.nc-cell { min-height: 52px; }
+
+/* 批次2视觉接线 */</style>

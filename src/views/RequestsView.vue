@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 import NcEmptyState from '../components/NcEmptyState.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -48,7 +49,7 @@ async function ignore(r: FriendRequest) {
   <section class="nc-page nc-page--list nc-requests">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ t('contacts.newFriends') }}</span>
     </header>
@@ -88,3 +89,11 @@ async function ignore(r: FriendRequest) {
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>
+
+<style scoped>
+/* 批次2视觉接线 */
+
+.nc-request-card { border: 1px solid var(--border); border-radius: 12px; }
+
+</style>
+

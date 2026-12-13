@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 扫码结果（画布 #friend-scan-ok / #friend-scan-fail，01 篇 S18 / S19）
 // 成功：绿色对勾 64px + 「识别成功」+「名字 · NC号」+「发送好友申请」
 // 失败：红色叉 64px + 「没识别到二维码」+「请把二维码完整放进框里，对准后重试。」+「重新扫描」
@@ -69,7 +70,7 @@ async function send() {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="emit('back')">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ state === 'ok' ? t('friend.result.ok') : t('friend.result.fail') }}</span>
       <span class="nc-header__spacer"></span>
@@ -78,19 +79,8 @@ async function send() {
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
       <!-- 画布 .result-big -->
       <div class="nc-result">
-        <svg
-          v-if="state === 'ok'"
-          class="nc-result__ico nc-result__ico--ok"
-          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-        >
-          <circle cx="12" cy="12" r="9" />
-          <path d="m8 12 3 3 5-6" />
-        </svg>
-        <svg v-else class="nc-result__ico nc-result__ico--err" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 8v5" />
-          <circle cx="12" cy="16.4" r="0.9" fill="currentColor" stroke="none" />
-        </svg>
+        <NcIcon name="check" :size="2" class="nc-result__ico nc-result__ico--ok" v-if="state === 'ok'" />
+        <NcIcon name="alert-circle" :size="2" class="nc-result__ico nc-result__ico--err" />
 
         <div class="nc-result__title">{{ state === 'ok' ? t('friend.result.ok') : t('friend.result.failLong') }}</div>
         <div v-if="state === 'ok'" class="nc-result__sub">
@@ -129,4 +119,7 @@ async function send() {
 .nc-result__title { font-size: 18px; font-weight: 600; color: var(--text); }
 .nc-result__sub { margin-top: 8px; font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
 .nc-result__note { color: var(--text-tertiary); }
-</style>
+
+.nc-scan-result { border: 1px solid var(--border); border-radius: 12px; }
+
+/* 批次2视觉接线 */</style>

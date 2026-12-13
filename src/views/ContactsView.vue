@@ -63,7 +63,7 @@ onMounted(() => store.refresh())
     <template v-if="props.pane === 'detail'">
       <header class="nc-header">
         <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.push('/contacts')">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+          <NcIcon name="arrow-left" :size="24"  />
         </button>
         <span class="nc-header__title">{{ t('contacts.profile.title') }}</span>
       </header>
@@ -163,3 +163,12 @@ onMounted(() => store.refresh())
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>
+
+<style scoped>
+/* 批次2视觉接线 */
+
+.nc-page--list .nc-cellgrp--flush > .nc-cell { min-height: 56px; }
+.nc-page--list .nc-section-h { font-size: 12px; color: var(--text-tertiary); }
+.nc-page--list .nc-cell__chev { color: var(--text-tertiary); }
+
+</style>

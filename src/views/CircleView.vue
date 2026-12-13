@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 import NcEmptyState from '../components/NcEmptyState.vue'
 // 圈子 · 动态列表（画布 #circle / #circle-empty，01 篇 S34 / S73）
 //
@@ -106,11 +107,11 @@ onMounted(async () => {
       <!-- 画布 #circle-empty 的顶栏左返回（#circle 那一屏因为是底部 tab 才没有）；
            本应用 圈子 不是 tab，没有返回就出不去，所以两态都留返回。 -->
       <button class="nc-icon-btn c-feedtop__back" aria-label="返回" @click="router.push('/messages')">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5 8 12l7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="c-feedtop__title">{{ t('home.tab.circle') }}</span>
       <button class="nc-icon-btn c-feedtop__cam" aria-label="发圈子" @click="goPost">
-        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h16a1.6 1.6 0 0 1 1.6 1.6v7a1.6 1.6 0 0 1-1.6 1.6H4a1.6 1.6 0 0 1-1.6-1.6v-7A1.6 1.6 0 0 1 4 9.5z"/><path d="M8.4 9.5l1.3-2.2a1.2 1.2 0 0 1 1-.6h2.6a1.2 1.2 0 0 1 1 .6l1.3 2.2"/><circle cx="12" cy="14.3" r="3.3"/><circle cx="17.4" cy="12" r=".9" fill="currentColor" stroke="none"/></svg>
+        <NcIcon name="inbox" :size="23"  />
       </button>
     </header>
 
@@ -290,4 +291,8 @@ onMounted(async () => {
 .c-empty__title { font-size: var(--font-md); font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; }
 .c-empty__sub { font-size: 14px; color: var(--text-tertiary); line-height: 1.7; }
 .c-empty__btn { max-width: 260px; margin-top: var(--space-5); }
-</style>
+
+.nc-circle-card { border: 1px solid var(--border); border-radius: 12px; }
+
+/* 批次2视觉接线 */</style>
+
