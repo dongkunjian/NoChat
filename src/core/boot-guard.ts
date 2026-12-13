@@ -2,14 +2,14 @@
  * 启动守卫（boot guard）——纯 ES5，必须在任何应用代码之前执行。
  *
  * 为什么单独一个文件：
- *  · iOS 12/13 等老浏览器缺少 BigInt 等现代能力时，任何含 BigInt 的模块一旦被解析就抛
+ *  · iOS 12/13 等老浏览器缺少某些现代能力时，一旦解析到依赖它们的模块就会抛
  *    ReferenceError，整页白屏。守卫必须在这些模块加载之前跑完判断。
  *  · 因此本文件只允许 ES5 语法：var / function，不用箭头函数、可选链、模板字符串、
  *    解构、class、BigInt 字面量、async/await。也不要 import 任何模块。
  *  · main.ts 在动态 import 主应用之前调用 runBootGuard()；被拦设备根本不会去解析 App 等重模块。
  *
  * 判定口径（与 docs/兼容性矩阵.md 一致）：
- *  · 必需能力：BigInt、Promise、Symbol、Map、Set、TextEncoder/TextDecoder、
+ *  · 必需能力：Promise、Symbol、Map、Set、TextEncoder/TextDecoder、
  *    crypto.getRandomValues、crypto.subtle、indexedDB。
  *  · 缺任何一项 → 显示友好提示页，不加载主应用。
  *
@@ -38,7 +38,6 @@ export function detectMissingCapabilities(): string[] {
     if (!ok) missing.push(name)
   }
 
-  has('BigInt', function () { return typeof BigInt === 'function' })
   has('Promise', function () { return typeof Promise === 'function' })
   has('Symbol', function () { return typeof Symbol === 'function' })
   has('Map', function () { return typeof Map === 'function' })
