@@ -271,7 +271,6 @@ svg { display: block; flex: none; }
 }
 .nc-avatar--lg { width: 64px; height: 64px; font-size: var(--font-xl); border-radius: var(--radius-md); }
 .nc-avatar--sm { width: 36px; height: 36px; font-size: var(--font-sm); border-radius: var(--radius-xs); }
-.nc-avatar--round { border-radius: 50%; }
 .nc-avatar--tint { background: var(--primary-soft); color: var(--primary); }
 .nc-avatar--cell { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 8px; font-size: var(--font-md); }
 .nc-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -856,7 +855,7 @@ svg { display: block; flex: none; }
 /* 欢迎 / 邀请页 */
 .nc-invite { padding: var(--space-7) var(--space-5); text-align: center; }
 .nc-invite__avatar {
-  width: 72px; height: 72px; border-radius: 50%; background: var(--primary);
+  width: 72px; height: 72px; border-radius: 14px; background: var(--primary);
   color: var(--on-primary); font-size: var(--font-2xl); font-weight: 600;
   display: flex; align-items: center; justify-content: center;
   margin: 0 auto var(--space-4); border: 1px solid var(--border);
