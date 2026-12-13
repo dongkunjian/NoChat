@@ -282,7 +282,7 @@ button.nc-cell:last-child { border-bottom: 0; }
 .d-confirm {
   width: calc(100% - 48px); max-width: 320px;
   background: var(--surface); border-radius: var(--radius-md);
-  box-shadow: var(--shadow-raised); overflow: hidden;
+  border: 1px solid var(--border); overflow: hidden;
 }
 .d-confirm__info { padding: 4px 20px; border-bottom: 1px solid var(--row-line); }
 .d-confirm__row {

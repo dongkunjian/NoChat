@@ -86,7 +86,7 @@ export function renderUnsupportedPage(missing: string[]): void {
 
   var html = ''
   html += '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#f5f6fa;font-family:' + font + ';">'
-  html += '<div style="max-width:420px;width:100%;background:#fff;border-radius:16px;padding:28px 24px;box-shadow:0 8px 30px rgba(30,40,80,.08);text-align:center;">'
+  html += '<div style="max-width:420px;width:100%;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:28px 24px;text-align:center;">'
   html += '<div style="width:56px;height:56px;margin:0 auto 16px;border-radius:14px;background:#eef1ff;display:flex;align-items:center;justify-content:center;font-size:26px;">&#9888;</div>'
   html += '<h1 style="font-size:19px;line-height:1.4;margin:0 0 12px;color:#1c2333;">' + escapeHtml(title) + '</h1>'
   html += '<p style="font-size:14px;line-height:1.75;color:#5a6273;margin:0 0 18px;text-align:left;">' + escapeHtml(body) + '</p>'

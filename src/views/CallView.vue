@@ -241,13 +241,13 @@ onUnmounted(() => {
   position: absolute; right: 16px; bottom: 132px;
   width: 96px; height: 132px; object-fit: cover;
   border-radius: 12px; background: #202532;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.25);
 }
 .call__self.is-flip { transform: scaleX(-1); }
 .call__video-top {
   position: absolute; top: 0; left: 0; right: 0;
   padding: 20px 24px; text-align: center;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent);
+  background: rgba(0, 0, 0, 0.42);
   color: #fff;
 }
 .call__name { font-size: 19px; font-weight: 600; }

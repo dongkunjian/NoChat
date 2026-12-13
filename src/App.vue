@@ -461,7 +461,7 @@ function onRoleButtonKey(e: KeyboardEvent) {
   border-radius: 20px;
   padding: 32px 24px 24px;
   text-align: center;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--border);
 }
 .nc-incoming__ic {
   width: 64px; height: 64px; margin: 0 auto 16px;
