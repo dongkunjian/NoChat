@@ -41,6 +41,40 @@ const tutorialOpen = ref(false)
 
 // 直连收到文件时的全局轻提示
 const globalToast = ref('')
+let bannerTimer: ReturnType<typeof setTimeout> | null = null
+async function openBanner() {
+  const b = store.banner
+  if (!b) return
+  store.clearBanner()
+  // 通知目标已删除/已过期：回到对应列表，不白屏。
+  if (b.path.startsWith('/intro/')) {
+    const id = b.path.split('/')[2] || ''
+    if (!store.intros.some(x => x.id === id)) {
+      router.push('/requests?tab=intros')
+      showGlobalToast(t('notify.gone'))
+      return
+    }
+  }
+  if (b.path.startsWith('/meet/chat/')) {
+    const pub = b.path.split('/')[3] || ''
+    if (!store.meetChats.some(x => x.tempPub === pub)) {
+      router.push('/meet/hellos')
+      showGlobalToast(t('notify.gone'))
+      return
+    }
+  }
+  router.push(b.path)
+}
+// v1.1：前台顶部横幅；同页不提醒，3 秒自动消失。
+watch(() => store.banner, b => {
+  if (!b) return
+  if (route.path === b.path || (b.path.startsWith('/meet/chat/') && route.path === b.path)) {
+    store.clearBanner()
+    return
+  }
+  if (bannerTimer) clearTimeout(bannerTimer)
+  bannerTimer = setTimeout(() => store.clearBanner(), 3000)
+})
 function showGlobalToast(msg: string) {
   globalToast.value = msg
   setTimeout(() => { if (globalToast.value === msg) globalToast.value = '' }, 3500)
@@ -414,6 +448,11 @@ function onRoleButtonKey(e: KeyboardEvent) {
     </nav>
   </div>
 
+  <div v-if="store.banner" class="nc-social-banner" role="status" @click="openBanner">
+    <span class="nc-social-banner__text">{{ store.banner.text }}</span>
+    <button type="button" class="nc-social-banner__x" :aria-label="t('aria.close')" @click.stop="store.clearBanner()">×</button>
+  </div>
+
   <div v-if="globalToast" class="nc-toast">{{ globalToast }}</div>
 
   <!-- 通话来电浮层：收到对端 offer，用户决定接听/拒接（绝不自动接听） -->
@@ -481,4 +520,14 @@ function onRoleButtonKey(e: KeyboardEvent) {
 .nc-incoming__accept { background: var(--primary); color: var(--on-primary); }
 .nc-call-fade-enter-active, .nc-call-fade-leave-active { transition: opacity 0.2s; }
 .nc-call-fade-enter-from, .nc-call-fade-leave-to { opacity: 0; }
+.nc-social-banner {
+  position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
+  z-index: 260; display: flex; align-items: center; gap: var(--space-3);
+  width: min(420px, calc(100% - 24px)); min-height: 44px;
+  padding: 8px 12px; border: 1px solid var(--brand-line); border-radius: var(--radius-md);
+  background: var(--surface); color: var(--text); font-size: var(--font-sm);
+  cursor: pointer;
+}
+.nc-social-banner__text { flex: 1; min-width: 0; }
+.nc-social-banner__x { border: 0; background: transparent; color: var(--text-tertiary); font-size: 20px; line-height: 1; cursor: pointer; }
 </style>

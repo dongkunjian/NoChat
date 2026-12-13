@@ -18,7 +18,8 @@ vi.mock('../stores/app', () => ({
       { pub: 'p2', card: { pubkey: 'p2', xpub: 'x', displayName: '小李', avatar: '', bio: '', realName: '', sig: '', updatedAt: 1 },
         greeting: '', ts: Date.now() }
     ],
-    acceptRequest, ignoreRequest, refresh
+    acceptRequest, ignoreRequest, refresh,
+    intros: [], removeIntro: vi.fn(async () => {}), clearIntros: vi.fn(async () => {})
   })
 }))
 

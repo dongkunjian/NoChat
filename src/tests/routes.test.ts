@@ -8,9 +8,9 @@ import router from '../router'
 // me-phrase-reveal 全部废除；加好友汇聚页改成直接落 NC号页。
 // 原始 59 条契约 − 6 条废除 + settings-font 字体页 = 55 条；
 // 名字与路径不能重，兼容重定向不挤进契约里。
-describe('路由总表 · 55 条契约', () => {
-  it('恰好 55 条（55 = 59 原契约 − 6 废除 + 字体页）', () => {
-    expect(ROUTE_SPECS.length).toBe(55)
+describe('路由总表 · 64 条契约', () => {
+  it('恰好 64 条（55 条原契约 + 社交功能 9 页）', () => {
+    expect(ROUTE_SPECS.length).toBe(64)
   })
 
   it('废除路由确实不存在（welcome/lock/unlock/logout/identity-scan/me-phrase-reveal）', () => {
@@ -93,8 +93,8 @@ describe('路由总表 · 关键路由口径', () => {
 describe('实际注册的路由表', () => {
   it('兼容重定向不占契约条数，但确实注册了兜底', () => {
     // 55 条 + 5 条 PC/平板整页路由 + 兼容重定向（/、/claim、/pair、/grant、通配）
-    expect(routes.length).toBeGreaterThanOrEqual(55)
-    expect(routes.length).toBeLessThanOrEqual(55 + 8 + 5)
+    expect(routes.length).toBeGreaterThanOrEqual(64)
+    expect(routes.length).toBeLessThanOrEqual(64 + 8 + 5)
   })
 
   it('PC/平板 5 条专用整页路由已接入（画布桌面三栏孤儿 view 不再零引用）', () => {

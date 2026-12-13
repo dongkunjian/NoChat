@@ -110,6 +110,21 @@ export async function getKV<T>(key: string): Promise<T | undefined> {
 export async function setKV<T>(key: string, value: T): Promise<void> {
   await (await db()).put('kv', value, key)
 }
+export async function delKV(key: string): Promise<void> {
+  await (await db()).delete('kv', key)
+}
+/** 列出指定前缀的全部 kv 项（遇见临时对话等按前缀分组的本地数据用）。 */
+export async function listKVEntries<T>(prefix: string): Promise<Array<{ key: string; value: T }>> {
+  const d = await db()
+  const keys = await d.getAllKeys('kv')
+  const out: Array<{ key: string; value: T }> = []
+  for (const key of keys) {
+    if (!String(key).startsWith(prefix)) continue
+    const value = await d.get('kv', key) as T | undefined
+    if (value !== undefined) out.push({ key: String(key), value })
+  }
+  return out
+}
 
 // 聊天记录备份默认开启且不可关闭（老板口径：默认都是要备份的）。
 // 保留 setMsgBackupEnabled 以兼容既有调用方，但读取恒为 true。

@@ -139,6 +139,13 @@ export const EVENT_KIND = Object.freeze({
 
   // ---- 1050+：通话段（语音/视频 WebRTC 信令）----
   CALL_SIGNAL: 1050,             // 通话信令：offer/answer/ice/bye，content 加密给对端
+
+  // ---- 1060–1064：社交段（Lead 2026-12-13 裁决：1018–1022 已被圈子占用，改用空闲号段）----
+  INTRO: 1060,                   // 好友介绍：content 加密给接收方，p=接收者
+  AREA_CARD: 1061,               // 遇见区域名片：公开签名名片，a=区域
+  AREA_REVOKE: 1062,             // 遇见名片下架：仅从广场移除
+  HELLO: 1063,                   // 遇见打招呼：加密给对方临时公钥，p=对方临时公钥
+  HELLO_REPLY: 1064,             // 回应招呼 / 交换真实名片（加好友）
 } as const)
 
 export type EventKind = (typeof EVENT_KIND)[keyof typeof EVENT_KIND]

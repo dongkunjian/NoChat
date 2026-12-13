@@ -1,0 +1,246 @@
+<script setup lang="ts">
+// 遇见 · 临时对话（E-F / v1.1）：最后一条消息起 7 天；名片 24h 到期不影响对话。
+import NcIcon from '../components/NcIcon.vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAppStore } from '../stores/app'
+import { compressImage } from '../core/image'
+import { relay } from '../core/relay'
+import type { MeetProfile } from '../core/meet'
+import { useI18n } from '../i18n/composables/useI18n'
+
+const route = useRoute()
+const router = useRouter()
+const store = useAppStore()
+const { t } = useI18n()
+
+const tempPub = computed(() => String(route.params.id || ''))
+const profile = ref<MeetProfile | null>(null)
+const loading = ref(true)
+const draft = ref('')
+const busy = ref(false)
+const toast = ref('')
+const menuOpen = ref(false)
+const confirmAction = ref<'' | 'end' | 'forget'>('')
+const listEl = ref<HTMLElement | null>(null)
+const showEmoji = ref(false)
+const imageInput = ref<HTMLInputElement | null>(null)
+const EMOJIS = ['😀','😂','🥹','😍','🤔','😎','😭','😡','👍','👎','👏','🙏','💪','❤️','✨','🎉','🔥','🌹','☕','🍺','🐶','🐱','🌈','🚀']
+
+const chat = computed(() => store.meetChats.find(c => c.tempPub === tempPub.value) || null)
+const alias = computed(() => chat.value?.alias || profile.value?.alias || t('meet.chat.aliasFallback'))
+const avatar = computed(() => chat.value?.avatar || profile.value?.avatar || '')
+const expiredProfile = computed(() => !!profile.value && (profile.value.expired || !!profile.value.revoked))
+const offline = computed(() => relay.getStatus() === 'offline')
+const gone = computed(() => !loading.value && !chat.value && !!profile.value && (profile.value.expired || !!profile.value.revoked))
+
+function flash(msg: string) {
+  toast.value = msg
+  setTimeout(() => { if (toast.value === msg) toast.value = '' }, 3000)
+}
+function timeOf(ts: number): string {
+  const d = new Date(ts)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+async function scrollBottom() {
+  await nextTick()
+  if (listEl.value) listEl.value.scrollTop = listEl.value.scrollHeight
+}
+
+onMounted(async () => {
+  await store.meetRefresh()
+  profile.value = (await store.meetProfile(tempPub.value)) || null
+  await store.meetMarkChatSeen(tempPub.value)
+  loading.value = false
+  await scrollBottom()
+})
+
+function openProfile() {
+  router.push({ path: `/meet/u/${tempPub.value}`, query: { from: 'chat' } })
+}
+
+async function send() {
+  const text = draft.value.trim()
+  if (!text || busy.value) return
+  busy.value = true
+  try {
+    const msg = await store.meetSendMessage(tempPub.value, text, { type: 'text' })
+    if (!msg) { flash(t('meet.chat.sendFail')); return }
+    draft.value = ''
+    showEmoji.value = false
+    await scrollBottom()
+    if (msg.status === 'failed') flash(t('meet.chat.sendFail'))
+  } catch { flash(t('meet.chat.sendFail')) }
+  finally { busy.value = false }
+}
+
+async function sendEmoji(emoji: string) {
+  if (busy.value) return
+  busy.value = true
+  showEmoji.value = false
+  try {
+    const msg = await store.meetSendMessage(tempPub.value, emoji, { type: 'emoji' })
+    if (!msg) { flash(t('meet.chat.sendFail')); return }
+    await scrollBottom()
+    if (msg.status === 'failed') flash(t('meet.chat.sendFail'))
+  } catch { flash(t('meet.chat.sendFail')) }
+  finally { busy.value = false }
+}
+
+async function onImage(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || busy.value) return
+  busy.value = true
+  try {
+    const { dataUrl, mime } = await compressImage(file)
+    const msg = await store.meetSendMessage(tempPub.value, '', { type: 'image', media: { mime, dataUrl } })
+    if (!msg) { flash(t('meet.chat.sendFail')); return }
+    await scrollBottom()
+    if (msg.status === 'failed') flash(t('meet.chat.sendFail'))
+  } catch { flash(t('meet.chat.sendFail')) }
+  finally { busy.value = false }
+}
+
+async function addFriend() {
+  menuOpen.value = false
+  if (busy.value) return
+  busy.value = true
+  try {
+    const ok = await store.meetAddFriend(tempPub.value, t('meet.hellos.addGreeting'))
+    flash(ok ? t('meet.chat.friendSent') : t('meet.chat.sendFail'))
+  } catch { flash(t('meet.chat.sendFail')) }
+  finally { busy.value = false }
+}
+
+async function doConfirm() {
+  const action = confirmAction.value
+  confirmAction.value = ''
+  if (!action) return
+  if (action === 'end') await store.meetEndChat(tempPub.value)
+  else await store.meetForget(tempPub.value)
+  flash(action === 'end' ? t('meet.chat.ended') : t('meet.profile.hidden'))
+  setTimeout(() => router.replace('/meet'), 300)
+}
+</script>
+
+<template>
+  <section class="nc-page nc-page--chat nc-meet-chat">
+    <header class="nc-header">
+      <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.push('/meet/hellos')">
+        <NcIcon name="arrow-left" :size="24" />
+      </button>
+      <button type="button" class="nc-meet-chat__peer" @click="openProfile">
+        <span class="nc-avatar nc-meet-chat__avatar">
+          <img v-if="avatar" :src="avatar" :alt="alias" />
+          <template v-else>{{ alias.slice(0, 1) }}</template>
+        </span>
+        <span class="nc-meet-chat__name">{{ alias }}</span>
+      </button>
+      <button class="nc-icon-btn" :aria-label="t('aria.more')" @click="menuOpen = !menuOpen">···</button>
+    </header>
+
+    <div class="nc-meet-chat__tip">{{ t('meet.chat.tip') }}</div>
+    <div v-if="offline" class="nc-meet-chat__net">{{ t('meet.chat.network') }}</div>
+    <div v-if="profile?.revoked" class="nc-meet-chat__status">{{ t('meet.chat.cardRevoked') }}</div>
+    <div v-else-if="expiredProfile" class="nc-meet-chat__status">{{ t('meet.chat.cardExpired') }}</div>
+
+    <div v-if="loading" class="nc-meet-chat__loading">
+      <span class="nc-spinner"></span>{{ t('common.loading') }}
+    </div>
+
+    <div v-else-if="gone" class="nc-meet-chat__gone">
+      <p>{{ t('meet.chat.expired') }}</p>
+      <button class="nc-btn nc-btn--ghost" @click="router.replace('/meet')">{{ t('meet.chat.backSquare') }}</button>
+    </div>
+
+    <template v-else>
+      <div ref="listEl" class="nc-meet-chat__messages">
+        <div v-if="!chat?.messages.length" class="nc-meet-chat__empty">{{ t('meet.chat.empty') }}</div>
+        <div
+          v-for="m in chat?.messages || []"
+          :key="m.id"
+          class="nc-meet-bubble"
+          :class="m.from === 'me' ? 'is-me' : 'is-them'"
+        >
+          <span v-if="(m.type || 'text') === 'text'" class="nc-meet-bubble__text">{{ m.text }}</span>
+          <span v-else-if="m.type === 'emoji'" class="nc-meet-bubble__emoji">{{ m.text }}</span>
+          <span v-else-if="m.type === 'image' && m.media" class="nc-meet-bubble__image">
+            <img :src="m.media.dataUrl" :alt="t('meet.chat.imageAlt')" />
+          </span>
+          <span class="nc-meet-bubble__meta">
+            {{ timeOf(m.ts) }}<template v-if="m.status === 'failed'"> · {{ t('meet.chat.failed') }}</template>
+          </span>
+        </div>
+      </div>
+
+      <div class="nc-meet-chat__compose">
+        <div class="nc-meet-chat__row">
+          <button type="button" class="nc-icon-btn" :aria-label="t('aria.emoji')" @click="showEmoji = !showEmoji">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.1 2.1 1.7 3.5 1.7s2.6-.6 3.5-1.7"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>
+          </button>
+          <label class="nc-icon-btn nc-u-cursor" :aria-label="t('aria.image')">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
+            <input ref="imageInput" type="file" accept="image/*" class="nc-u-hidden" @change="onImage" />
+          </label>
+          <input v-model="draft" class="nc-input" maxlength="500" :placeholder="t('meet.chat.placeholder')" @keyup.enter="send" />
+          <button class="nc-btn nc-btn--primary" :disabled="busy || !draft.trim()" @click="send">{{ t('meet.chat.send') }}</button>
+        </div>
+        <div v-if="showEmoji" class="nc-meet-chat__emoji">
+          <button v-for="e in EMOJIS" :key="e" type="button" @click="sendEmoji(e)">{{ e }}</button>
+        </div>
+      </div>
+    </template>
+
+    <div v-if="menuOpen" class="nc-meet-menu" @click.self="menuOpen = false">
+      <button type="button" class="nc-meet-menu__item" @click="addFriend">{{ t('meet.chat.menuAdd') }}</button>
+      <button type="button" class="nc-meet-menu__item" @click="menuOpen = false; confirmAction = 'end'">{{ t('meet.chat.menuEnd') }}</button>
+      <button type="button" class="nc-meet-menu__item nc-meet-menu__item--danger" @click="menuOpen = false; confirmAction = 'forget'">{{ t('meet.chat.menuForget') }}</button>
+    </div>
+
+    <div v-if="confirmAction" class="nc-modal-scrim" @click.self="confirmAction = ''">
+      <div class="nc-modal">
+        <p class="nc-modal__text">{{ confirmAction === 'end' ? t('meet.chat.endConfirm') : t('meet.chat.forgetConfirm') }}</p>
+        <div class="nc-modal__actions">
+          <button class="nc-btn nc-btn--ghost" @click="confirmAction = ''">{{ t('common.cancel') }}</button>
+          <button class="nc-btn nc-btn--primary" @click="doConfirm">{{ t('common.confirm') }}</button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="toast" class="nc-toast">{{ toast }}</div>
+  </section>
+</template>
+
+<style scoped>
+.nc-meet-chat { display: flex; flex-direction: column; }
+.nc-meet-chat__peer { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; border: 0; background: transparent; cursor: pointer; }
+.nc-meet-chat__avatar { width: 28px; height: 28px; flex: none; border-radius: 8px; overflow: hidden; background: var(--surface-tint); color: var(--text-secondary); font-size: 12px; }
+.nc-meet-chat__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.nc-meet-chat__name { font-size: var(--font-sm); font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-meet-chat__tip { flex: none; padding: 6px var(--space-4); background: #fff4e5; color: #8a5a00; font-size: var(--font-xs); text-align: center; }
+.nc-meet-chat__net { flex: none; padding: 5px var(--space-4); background: var(--danger-soft); color: var(--danger-ink); font-size: var(--font-xs); text-align: center; }
+.nc-meet-chat__status { flex: none; padding: 5px var(--space-4); background: var(--surface-tint); color: var(--text-tertiary); font-size: var(--font-xs); text-align: center; }
+.nc-meet-chat__loading { display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-8) 0; color: var(--text-tertiary); }
+.nc-meet-chat__gone { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-8) 0; color: var(--text-secondary); }
+.nc-meet-chat__messages { flex: 1; overflow-y: auto; padding: var(--space-4); background: var(--chat-bg); display: flex; flex-direction: column; gap: var(--space-3); }
+.nc-meet-chat__empty { margin: auto; color: var(--text-tertiary); font-size: var(--font-sm); }
+.nc-meet-bubble { max-width: 78%; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; font-size: var(--font-md); line-height: 1.45; word-break: break-word; }
+.nc-meet-bubble.is-me { align-self: flex-end; background: var(--bubble-self); color: var(--bubble-self-ink); }
+.nc-meet-bubble.is-them { align-self: flex-start; background: var(--bubble-other); color: var(--bubble-other-ink); border: 1px solid var(--bubble-other-line); }
+.nc-meet-bubble__meta { font-size: 10px; opacity: .65; align-self: flex-end; }
+.nc-meet-bubble__emoji { font-size: 36px; line-height: 1.2; }
+.nc-meet-bubble__image { max-width: 100%; }
+.nc-meet-bubble__image img { display: block; max-width: min(240px, 100%); max-height: 240px; border-radius: 8px; object-fit: cover; }
+.nc-meet-chat__compose { flex: none; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--row-line); background: var(--surface); }
+.nc-meet-chat__row { display: flex; align-items: center; gap: var(--space-2); }
+.nc-meet-chat__row .nc-input { flex: 1; min-width: 0; }
+.nc-meet-chat__emoji { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; margin-top: var(--space-2); padding: var(--space-2); border: 1px solid var(--row-line); border-radius: var(--radius-sm); background: var(--surface-tint); }
+.nc-meet-chat__emoji button { min-height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; font-size: 20px; cursor: pointer; }
+.nc-meet-chat__emoji button:active { background: var(--surface); }
+.nc-meet-menu { position: fixed; top: 52px; right: 12px; z-index: 240; min-width: 160px; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.nc-meet-menu__item { width: 100%; padding: 10px 12px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: var(--font-sm); text-align: left; cursor: pointer; }
+.nc-meet-menu__item:hover { background: var(--surface-tint); }
+.nc-meet-menu__item--danger { color: var(--danger); }
+</style>

@@ -6,8 +6,9 @@
 //  - syncReady / lastSyncAt = 同步通道状态，UI 可据此提示「正在同步…」
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { t as tr } from '../i18n'
 import type { Message, Contact, Group, Profile, FriendRequest, DeviceInfo } from '../core/types'
-import { EVENT_KIND } from '../core/types'
+import { EVENT_KIND, TAGS } from '../core/types'
 import * as db from '../core/db'
 import * as identity from '../core/identity'
 import * as chat from '../core/chat'
@@ -15,6 +16,8 @@ import * as contacts from '../core/contacts'
 import { relay } from '../core/relay'
 import { parseCard, makeMyCard } from '../core/friend'
 import * as friendReq from '../core/friend-request'
+import * as introSvc from '../core/intro'
+import * as meetSvc from '../core/meet'
 import * as device from '../core/device'
 import * as ncnum from '../core/nc-number'
 import * as direct from '../core/direct'
@@ -26,6 +29,9 @@ import { publishBackup, restoreBackupFromRelay } from '../core/backup'
 import { RELAY_PRESETS, defaultRelays, hasDomesticRelay, nextRelay, relayPoolGap, mirrorPoolGap } from '../core/config'
 import { bytesToPhrase } from '../core/mnemonic'
 import { fromHex } from '../core/crypto'
+import { loadMutualPubkeys, clearMutualPubkeys } from '../core/mutual'
+import type { Intro } from '../core/intro'
+import type { MeetProfile, MeetHello, MeetChat, MeetBadge } from '../core/meet'
 import {
   FONT_SCALE_KEY,
   FONT_SCALE_ORDER,
@@ -58,6 +64,23 @@ export const useAppStore = defineStore('app', () => {
   const activeConv = ref('')
   const unread = ref<Record<string, number>>({})
   const requests = ref<FriendRequest[]>([])
+  /** 收到的好友介绍（kv 收件箱，不进消息表） */
+  const intros = ref<Intro[]>([])
+  /** 遇见（v1.1）：状态/名片缓存/招呼/临时对话/未读，全部只读本地 kv。 */
+  const meetStatus = ref<Awaited<ReturnType<typeof meetSvc.getMeetStatus>> | null>(null)
+  const meetBadge = ref<MeetBadge>({ hellos: 0, chats: 0, total: 0 })
+  const meetCards = ref<MeetProfile[]>([])
+  const meetHellos = ref<MeetHello[]>([])
+  const meetChats = ref<MeetChat[]>([])
+  const meetArea = ref('')
+  const meetTempPub = ref('')
+  /** 前台顶部通知横幅（3 秒消失；不遮标题栏，不含正文）。 */
+  const banner = ref<{ text: string; path: string } | null>(null)
+  const seenRequestsAt = ref(0)
+  const seenIntrosAt = ref(0)
+  const introsRead = ref<string[]>([])
+  const unreadRequests = computed(() => requests.value.filter(r => r.ts > seenRequestsAt.value).length)
+  const unreadIntros = computed(() => intros.value.filter(i => i.ts > seenIntrosAt.value && !introsRead.value.includes(i.id)).length)
   /** 本号设备清单（三端平等；含已移出项） */
   const deviceList = ref<DeviceInfo[]>([])
   /** 本机 deviceId（"我的设备"列表里标"本机"用） */
@@ -136,7 +159,17 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function configureRelay() {
-    db.listRelays().then(rs => relay.configure(myPub.value, rs, contactList.value.map(c => c.pubkey)))
+    db.listRelays().then(rs => relay.configure(
+      myPub.value, rs, contactList.value.map(c => c.pubkey),
+      meetArea.value ? [meetArea.value] : [],
+      meetTempPub.value ? [meetTempPub.value] : []
+    ))
+  }
+
+  /** 遇见区域/临时身份变化后，重订阅让 #a 与临时 p 生效。 */
+  function reconfigureMeetRelay() {
+    try { relay.disconnect() } catch { /* 未连接忽略 */ }
+    configureRelay()
   }
 
   // 国内可达（02 篇 §8.4 / 05 篇 §7.9）：「设置 → 转话站」页要展示的默认池与体检结果。
@@ -158,7 +191,20 @@ export const useAppStore = defineStore('app', () => {
     contactList.value = await db.listContacts()
     groupList.value = await db.listGroups()
     requests.value = await db.listRequests()
+    intros.value = await introSvc.listIntros()
     deviceList.value = await device.pairedDevices()
+    try { await meetSvc.pruneExpired() } catch { /* 生命周期清理失败不阻断主流程 */ }
+    meetArea.value = await meetSvc.getMeetArea()
+    const mid = await meetSvc.getMeetIdentity()
+    meetTempPub.value = mid?.edPubHex || ''
+    meetStatus.value = await meetSvc.getMeetStatus()
+    meetBadge.value = meetStatus.value.badge
+    meetHellos.value = await meetSvc.listMeetHellos()
+    meetChats.value = await meetSvc.listMeetChats()
+    meetCards.value = meetArea.value ? await meetSvc.listAreaCards(meetArea.value) : []
+    seenRequestsAt.value = (await db.getKV<number>('seen-requests-at')) || 0
+    seenIntrosAt.value = (await db.getKV<number>('seen-intros-at')) || 0
+    introsRead.value = (await db.getKV<string[]>('intros-read')) || []
   }
 
   async function loadMessages(convId: string) {
@@ -184,12 +230,40 @@ export const useAppStore = defineStore('app', () => {
       // 好友请求/通过：先拦下来走握手流程，不进消息管道
       if (ev.kind === EVENT_KIND.FRIEND_REQUEST) {
         const ok = await friendReq.receiveFriendRequest(ev)
-        if (ok) { await refresh(); await notifyNewMessage('有人想加你为好友') }
+        if (ok) { await refresh(); const name = requests.value[0]?.card?.displayName || ''; await notifyNewMessage(name ? tr('notify.friendRequest', { name }) : tr('notify.friendRequestAnon'), '/requests') }
+        return
+      }
+      // 遇见：区域名片 / 下架 / 招呼 / 回应 / 临时消息，全部不走 chat.receiveEvent。
+      if (ev.kind === EVENT_KIND.AREA_CARD) { await meetSvc.cacheAreaCard(ev); await refresh(); return }
+      if (ev.kind === EVENT_KIND.AREA_REVOKE) { await meetSvc.removeAreaCard(ev); await refresh(); return }
+      if (ev.kind === EVENT_KIND.HELLO) {
+        const h = await meetSvc.receiveHello(ev)
+        if (h) { await refresh(); await notifyNewMessage(tr('notify.hello'), '/meet/hellos') }
+        return
+      }
+      if (ev.kind === EVENT_KIND.HELLO_REPLY) {
+        const r = await meetSvc.receiveHelloReply(ev)
+        if (r) {
+          await refresh()
+          if (r.kind === 'friend') await notifyNewMessage(tr('notify.friendRequestAnon'), '/requests')
+        }
+        return
+      }
+      // 临时对话消息：p 指向本机临时身份时才归遇见处理。
+      if (meetTempPub.value && ev.tags.some(t => t[0] === TAGS.recipient && t[1] === meetTempPub.value)) {
+        const m = await meetSvc.receiveMeetMessage(ev)
+        if (m) { await refresh(); await notifyNewMessage(tr('notify.meetMessage'), '/meet/chat/' + ev.pub) }
+        return
+      }
+      // 好友介绍：只进 kv 收件箱，不进消息管道。
+      if (ev.kind === EVENT_KIND.INTRO) {
+        const ok = await introSvc.receiveIntro(ev)
+        if (ok) { await refresh(); const by = intros.value[0]?.by?.displayName || ''; await notifyNewMessage(by ? tr('notify.intro', { name: by }) : tr('notify.introAnon'), intros.value[0] ? '/intro/' + intros.value[0].id : '/requests') }
         return
       }
       if (ev.kind === EVENT_KIND.FRIEND_ACCEPT) {
         const ok = await friendReq.receiveFriendAccept(ev)
-        if (ok) { await refresh(); configureRelay(); publishBackup(); await notifyNewMessage('对方通过了你的好友请求') }
+        if (ok) { await refresh(); configureRelay(); publishBackup(); await notifyNewMessage(tr('notify.accepted'), '/messages') }
         return
       }
       // 设备事件：上线广播（互相补快照）/ 被移出（软下线）/ 已废除的 GRANT·ROTATE（忽略）
@@ -281,6 +355,81 @@ export const useAppStore = defineStore('app', () => {
     return ok
   }
   async function ignoreRequest(pub: string) { await friendReq.ignoreRequest(pub); await refresh() }
+
+  // ---------- 未读与已读（v1.1 1.5.3） ----------
+  async function markRequestsSeen() {
+    seenRequestsAt.value = Date.now()
+    await db.setKV('seen-requests-at', seenRequestsAt.value)
+  }
+  async function markIntrosSeen() {
+    seenIntrosAt.value = Date.now()
+    await db.setKV('seen-intros-at', seenIntrosAt.value)
+  }
+  async function markIntroRead(id: string) {
+    if (!id || introsRead.value.includes(id)) return
+    introsRead.value = [...introsRead.value, id]
+    await db.setKV('intros-read', introsRead.value)
+  }
+
+  // ---------- 遇见（阶段 3 / v1.1） ----------
+  function clearBanner() { banner.value = null }
+  async function meetRefresh() { await refresh() }
+  async function meetPublish(input: { alias: string; avatar?: string; bio?: string; tags?: string[]; area: string }) {
+    const ok = await meetSvc.publishAreaCard(input)
+    if (ok) { await refresh(); reconfigureMeetRelay() }
+    return ok
+  }
+  async function meetRevoke() {
+    const ok = await meetSvc.revokeAreaCard()
+    await refresh()
+    return ok
+  }
+  async function meetClose() {
+    const ok = await meetSvc.closeMeetMode()
+    await refresh()
+    return ok
+  }
+  async function meetListCards(area: string) { return meetSvc.listAreaCards(area) }
+  async function meetProfile(tempPub: string) { return meetSvc.getMeetProfile(tempPub) }
+  async function meetHelloState(tempPub: string) { return meetSvc.getHelloState(tempPub) }
+  async function meetSendHello(tempPub: string, text: string) {
+    const ok = await meetSvc.sendHello(tempPub, text)
+    if (ok) await refresh()
+    return ok
+  }
+  async function meetMarkHelloSent(tempPub: string) { await meetSvc.markHelloSent(tempPub); await refresh() }
+  async function meetSendMessage(
+    tempPub: string,
+    text = '',
+    opts: { type?: 'text' | 'emoji' | 'image'; media?: { mime: string; dataUrl: string } } = {}
+  ) {
+    const msg = await meetSvc.sendMeetMessage(tempPub, text, opts)
+    await refresh()
+    return msg
+  }
+  async function meetGetChat(tempPub: string) { return meetSvc.getMeetChat(tempPub) }
+  async function meetMarkChatSeen(tempPub: string) { await meetSvc.markChatSeen(tempPub); await refresh() }
+  async function meetMarkHellosSeen() { await meetSvc.markHellosSeen(); await refresh() }
+  async function meetIgnoreHello(id: string) { await meetSvc.ignoreHello(id); await refresh() }
+  async function meetMute(tempPub: string) { await meetSvc.muteMeetPerson(tempPub); await refresh() }
+  async function meetForget(tempPub: string) { await meetSvc.forgetMeetPerson(tempPub); await refresh() }
+  async function meetEndChat(tempPub: string) { await meetSvc.endMeetChat(tempPub); await refresh() }
+  async function meetAddFriend(tempPub: string, greeting = '') { return meetSvc.sendMeetFriendRequest(tempPub, greeting) }
+  async function meetSetArea(area: string) { await meetSvc.setMeetArea(area); await refresh() }
+  async function meetPrune() { return meetSvc.pruneExpired() }
+  async function meetPrivacySeen() { return meetSvc.hasSeenMeetPrivacy() }
+  async function markMeetPrivacySeen() { await meetSvc.markMeetPrivacySeen() }
+  async function meetTipSeen() { return meetSvc.hasSeenMeetTip() }
+  async function markMeetTipSeen() { await meetSvc.markMeetTipSeen() }
+
+  // ---------- 好友介绍（阶段 2） ----------
+  async function introduce(target: Profile, toPub: string, note: string): Promise<boolean> {
+    return introSvc.sendIntro(target, toPub, note)
+  }
+  async function introHelloSent(pub: string) { return introSvc.hasIntroHelloSent(pub) }
+  async function markIntroHelloSent(pub: string) { await introSvc.markIntroHelloSent(pub) }
+  async function removeIntro(id: string) { await introSvc.removeIntro(id); await refresh() }
+  async function clearIntros() { await introSvc.clearIntros(); await refresh() }
 
   // ---------- 设备（三端平等，方案 §3.4） ----------
   async function announceDevice() { await device.announceDevice() }
@@ -415,7 +564,36 @@ export const useAppStore = defineStore('app', () => {
   async function leaveGroup(groupId: string) { await chat.leaveGroup(groupId); await refresh(); publishBackup() }
   async function rotateGroupKey(groupId: string) { const ok = await chat.rotateGroupKey(groupId); return ok }
   async function setRemark(pubkey: string, remark: string) { await contacts.setRemark(pubkey, remark); await refresh(); publishBackup() }
-  async function removeFriend(pubkey: string) { await contacts.removeContact(pubkey); await refresh(); publishBackup() }
+
+  /**
+   * 共同好友：读 mutual:<pubkey> 的 pubkey 列表，映射当前通讯录。
+   * 已删除的人不在通讯录里，天然被过滤；按 displayName 排序，同名时以 pubkey 兜底保证稳定。
+   */
+  async function mutualOf(pubkey: string): Promise<Contact[]> {
+    if (!pubkey) return []
+    const pubs = await loadMutualPubkeys(pubkey)
+    const byPub = new Map(contactList.value.map(c => [c.pubkey, c]))
+    const seen = new Set<string>()
+    const list: Contact[] = []
+    for (const p of pubs) {
+      if (!p || p === pubkey || seen.has(p)) continue
+      const c = byPub.get(p)
+      if (!c) continue // 已删除/不在当前通讯录
+      seen.add(p)
+      list.push(c)
+    }
+    const nameOf = (c: Contact) => c.profile?.displayName || c.remark || c.pubkey
+    return list.sort((a, b) => {
+      const byName = nameOf(a).localeCompare(nameOf(b), 'zh-CN')
+      return byName || a.pubkey.localeCompare(b.pubkey)
+    })
+  }
+
+  async function removeFriend(pubkey: string) {
+    await clearMutualPubkeys(pubkey)
+    await contacts.removeContact(pubkey)
+    await refresh(); publishBackup()
+  }
 
   // 恢复流程里调用：从中继取回自备份的通讯录/群。
   async function restoreBackup() {
@@ -431,9 +609,13 @@ export const useAppStore = defineStore('app', () => {
     try { return (await Notification.requestPermission()) === 'granted' } catch { return false }
   }
 
-  async function notifyNewMessage(body = '你有新消息') {
-    // 用 Service Worker 发通知：点通知能跳回应用（new Notification 在部分 PWA 里点了没反应）。
-    // 提醒只带文字不带内容——内容始终只在本机，不经过任何推送服务。
+  async function notifyNewMessage(body = '你有新消息', path = '/messages') {
+    // 前台：只显示顶部横幅（不弹系统通知）；正在对应页面时由 App.vue 静默吞掉。
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      banner.value = { text: body, path }
+      return
+    }
+    // 后台：系统通知；只带一句提示，不带招呼/消息正文，避免锁屏泄露。
     try {
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
       if ('serviceWorker' in navigator) {
@@ -441,12 +623,11 @@ export const useAppStore = defineStore('app', () => {
         if (reg) {
           await reg.showNotification('NoChat', {
             body, tag: 'nochat-msg', icon: './nc-round-v5.png', badge: './nc-round-v5.png',
-            data: { url: location.href.split('#')[0] }
+            data: { url: location.href.split('#')[0] + '#' + path, path }
           } as NotificationOptions)
           return
         }
       }
-      // 没有 SW（离线种子 file://）时退回普通通知
       new Notification('NoChat', { body })
     } catch { /* ignore */ }
   }
@@ -464,6 +645,14 @@ export const useAppStore = defineStore('app', () => {
     announceDevice, removeDevice, revokeDevice, renameDevice,
     addDeviceClaim, approveAddDevice, waitAddDevice,
     setNCNumber, resolveNCNumber, addByNCNumber, announceNCWhenConnected,
+    intros, introduce, removeIntro, clearIntros, introHelloSent, markIntroHelloSent,
+    unreadRequests, unreadIntros, introsRead, markRequestsSeen, markIntrosSeen, markIntroRead,
+    meetStatus, meetBadge, meetCards, meetHellos, meetChats, meetArea, meetTempPub, banner, clearBanner,
+    meetRefresh, meetPublish, meetRevoke, meetClose, meetListCards, meetProfile, meetHelloState,
+    meetSendHello, meetMarkHelloSent, meetSendMessage, meetGetChat, meetMarkChatSeen, meetMarkHellosSeen,
+    meetIgnoreHello, meetMute, meetForget, meetEndChat, meetAddFriend, meetSetArea, meetPrune,
+    meetPrivacySeen, markMeetPrivacySeen, meetTipSeen, markMeetTipSeen,
+    mutualOf,
     directSendFile, onDirectFile, onDirectState, resetDirect, directAvailable,
     updateProfile, logout, createGroup, invite, kick, setRemark, removeFriend,
     revealPhrase, clearData,

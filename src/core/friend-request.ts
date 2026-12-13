@@ -7,15 +7,39 @@ import { parseCard } from './friend'
 import { EVENT_KIND } from './types'
 import type { Profile, WireEvent, FriendRequest } from './types'
 import { relay } from './relay'
+import { buildDigest, matchDigest, newNonce, saveMutualPubkeys, clearMutualPubkeys, consumeNonce } from './mutual'
 
-// 请求/通过事件里携带的内容：我的签名名片（+ 请求时的一句话）
+// 请求/通过事件里携带的内容：我的签名名片（+ 请求时的一句话 + 可选共同好友指纹）。
 interface HandshakePayload {
   card: Profile
   greeting?: string
+  digest?: string
+  nonce?: string
+}
+
+// 指纹只是附加信息：任何失败都静默省略，好友请求/通过主流程照常进行。
+async function withDigest<T extends HandshakePayload>(payload: T, xSeedHex: string, peerXPubHex: string): Promise<T> {
+  try {
+    const nonce = newNonce()
+    const digest = await buildDigest(xSeedHex, peerXPubHex, nonce)
+    return { ...payload, digest, nonce }
+  } catch { return payload }
+}
+
+// 收到指纹时本地比对并落 kv；digest/nonce 缺失、nonce 重放或任何异常一律静默跳过。
+async function recordMutual(payload: HandshakePayload, peerXPubHex: string, peerPub: string): Promise<void> {
+  if (!payload.digest || !payload.nonce) return
+  try {
+    if (!await consumeNonce(payload.nonce)) return
+    const pubs = await matchDigest(
+      (await getIdentity())?.xSeedHex || '', peerXPubHex, payload.digest, payload.nonce
+    )
+    await saveMutualPubkeys(peerPub, pubs)
+  } catch { /* 共同好友失败绝不影响好友主流程 */ }
 }
 
 // 用当前已保存的资料签一张名片，让对方看得见是谁在请求。
-async function mySignedCard(): Promise<Profile> {
+export async function mySignedCard(): Promise<Profile> {
   const id = await getIdentity()
   if (!id) throw new Error('no identity')
   const saved = await getProfile(id.edPubHex)
@@ -34,7 +58,8 @@ export async function sendFriendRequest(targetCard: Profile, greeting = ''): Pro
   if (!id || !targetCard?.xpub || !targetCard?.pubkey) throw new Error('bad invite')
   for (let i = 0; i < 15 && !relay.hasConnection(); i++) await new Promise(r => setTimeout(r, 200))
   const card = await mySignedCard()
-  const payload: HandshakePayload = { card, greeting: greeting.slice(0, 60) }
+  const base: HandshakePayload = { card, greeting: greeting.slice(0, 60) }
+  const payload = await withDigest(base, id.xSeedHex, targetCard.xpub)
   const content = await encryptFor(targetCard.xpub, JSON.stringify(payload))
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.FRIEND_REQUEST,
     [['p', targetCard.pubkey], ['v', '1']], content)
@@ -49,6 +74,7 @@ export async function receiveFriendRequest(ev: WireEvent): Promise<boolean> {
     const payload: HandshakePayload = JSON.parse(await decryptFrom(id.xSeedHex, ev.content))
     const profile = await parseCard(JSON.stringify({ p: payload.card, ts: ev.created_at * 1000 }))
     if (profile.pubkey !== ev.pub) return false // 名片身份必须与事件签名者一致，防掉包
+    try { await recordMutual(payload, profile.xpub, profile.pubkey) } catch { /* 指纹失败静默 */ }
     const r: FriendRequest = { pub: profile.pubkey, card: profile, greeting: payload.greeting || '', ts: ev.created_at * 1000 }
     const existing = await listRequests()
     const old = existing.find(x => x.pub === r.pub)
@@ -67,7 +93,7 @@ export async function acceptRequest(pub: string): Promise<boolean> {
   await putContact({ pubkey: req.card.pubkey, remark: '', profile: req.card, addedAt: Date.now() })
   await delRequest(pub)
   const card = await mySignedCard()
-  const payload: HandshakePayload = { card }
+  const payload = await withDigest<HandshakePayload>({ card }, id.xSeedHex, req.card.xpub)
   const content = await encryptFor(req.card.xpub, JSON.stringify(payload))
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.FRIEND_ACCEPT,
     [['p', pub], ['v', '1']], content)
@@ -83,6 +109,7 @@ export async function receiveFriendAccept(ev: WireEvent): Promise<boolean> {
     const payload: HandshakePayload = JSON.parse(await decryptFrom(id.xSeedHex, ev.content))
     const profile = await parseCard(JSON.stringify({ p: payload.card, ts: ev.created_at * 1000 }))
     if (profile.pubkey !== ev.pub) return false
+    try { await recordMutual(payload, profile.xpub, profile.pubkey) } catch { /* 指纹失败静默 */ }
     if (await getContact(profile.pubkey)) return true // 幂等
     await putContact({ pubkey: profile.pubkey, remark: '', profile, addedAt: Date.now() })
     return true
@@ -90,4 +117,7 @@ export async function receiveFriendAccept(ev: WireEvent): Promise<boolean> {
 }
 
 // 「忽略」：从收件箱删掉，不加通讯录，也不回执——对方一直停在「已发出、等待通过」。
-export async function ignoreRequest(pub: string) { await delRequest(pub) }
+export async function ignoreRequest(pub: string) {
+  await delRequest(pub)
+  try { await clearMutualPubkeys(pub) } catch { /* 清理失败不影响忽略请求 */ }
+}
