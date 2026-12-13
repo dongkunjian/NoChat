@@ -1161,5 +1161,9 @@ export const zhCN = {
   'phrase.viewButton': "查看我的身份码",
   'aria.newChat': "发起会话",
   'friend.nc.remarkHint': "备注只存{device}，不会发给对方。",
+  'chatDetail.voiceCall': "语音通话",
+  'chatDetail.videoCall': "视频通话",
+  'chatDetail.selfNoCall': "这是发给自己的消息，无法发起通话",
+  'chatDetail.groupNoCall': "群聊暂不支持通话",
   'search.messagesSection': "聊天记录"
 } as const

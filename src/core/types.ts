@@ -135,7 +135,10 @@ export const EVENT_KIND = Object.freeze({
   GROUP_JOIN_DECIDE: 1041,       // 批准/拒绝
   GROUP_DISMISS: 1042,           // 解散通知
   GROUP_META: 1043,              // 群元数据（群主/管理员/转让，rev + LWW）
-  GROUP_NICK: 1044               // 群昵称
+  GROUP_NICK: 1044,               // 群昵称
+
+  // ---- 1050+：通话段（语音/视频 WebRTC 信令）----
+  CALL_SIGNAL: 1050,             // 通话信令：offer/answer/ice/bye，content 加密给对端
 } as const)
 
 export type EventKind = (typeof EVENT_KIND)[keyof typeof EVENT_KIND]

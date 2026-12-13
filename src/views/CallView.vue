@@ -1,25 +1,19 @@
 <script setup lang="ts">
 // 通话 · 语音 / 视频（画布 #chat-voice-call、#chat-video-call，01 篇 S67 / S101）
 //
-// 画布口径：
-//   语音：白底顶栏「语音通话」左返回；中间竖排 118 圆头像 + 名字 19-600 + 「语音通话 · 端到端加密 · 00:08」；
-//         底部 104 高操作条，56 圆钮（浅蓝底 --primary-soft / 深字），挂断是红底白字。
-//   视频：没有顶栏，整屏是对方画面（深色渐变 + 人像插画），顶部居中名字与「视频通话 · 端到端加密 · 00:12」，
-//         右下角 96×132 自己的小画面；底部同一条操作条。
-//
-// 这一版没有接 WebRTC：不谎报「已接通对方」。计时从进入本页开始走，文案固定带「端到端加密」（S67 要求常显），
-// 挂断回到会话页。真正的音视频链路接上后，只需把 startedAt 改成收到 answer 的时刻。
-//
-// 画布待修项②：视频页顶部那块米色圆斑不要了——本页视频背景里没有圆斑，只有渐变 + 人像。
+// 真实 WebRTC：进入本页即向对端发起通话信令（CALL_SIGNAL 1050，经中继交换 SDP/ICE），
+// 收到 answer 且 ICE 连通后才显示「已接通」并开始计时。未接通不谎报。
+// 媒体点对点直连，不经中继；信令密文封装，中继只见密文与路由标签。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { createCall, callAvailable, type CallController, type CallState } from '../core/call'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 const convId = computed(() => String(route.params.convId || ''))
 const isVideo = computed(() => String(route.query.video || '') === '1')
@@ -30,11 +24,17 @@ const peerName = computed(() =>
 const peerAvatar = computed(() => peer.value?.profile?.avatar || '')
 
 const muted = ref(false)
-const speaker = ref(false)
+const speakerOn = ref(true)
 const flipped = ref(false)
 const seconds = ref(0)
+const status = ref<CallState>('idle')
 const toast = ref('')
+const localVideo = ref<HTMLVideoElement | null>(null)
+const remoteVideo = ref<HTMLVideoElement | null>(null)
+
+let ctrl: CallController | null = null
 let timer: number | undefined
+let startedAt = 0
 
 const clock = computed(() => {
   const m = String(Math.floor(seconds.value / 60)).padStart(2, '0')
@@ -42,46 +42,82 @@ const clock = computed(() => {
   return `${m}:${s}`
 })
 
+const statusText = computed(() => {
+  switch (status.value) {
+    case 'connecting': return '正在接通…'
+    case 'connected': return '已接通'
+    case 'ended': return '通话已结束'
+    case 'error': return '通话未接通'
+    default: return '准备中…'
+  }
+})
+
 function flash(msg: string) {
   toast.value = msg
   setTimeout(() => { if (toast.value === msg) toast.value = '' }, 2400)
 }
 
+function stopTimer() {
+  if (timer) { clearInterval(timer); timer = undefined }
+}
+
 function toggleMute() {
   muted.value = !muted.value
+  ctrl?.setMuted(muted.value)
   flash(muted.value ? t('call.muted') : t('call.unmuted'))
 }
 function toggleSpeaker() {
-  speaker.value = !speaker.value
-  flash(speaker.value ? t('call.speakerOn') : t('call.speakerOff'))
+  speakerOn.value = !speakerOn.value
+  ctrl?.setSpeaker(speakerOn.value)
+  flash(speakerOn.value ? t('call.speakerOn') : t('call.speakerOff'))
 }
 function toggleFlip() {
   flipped.value = !flipped.value
   flash(flipped.value ? t('call.flipOn') : t('call.flipOff'))
 }
 
-/** 语音 ↔ 视频切换：画布两屏共用同一个通话会话，只换画面形态。 */
+/** 语音 ↔ 视频切换：同一通话会话只换画面形态。 */
 function switchMode() {
   router.replace({ path: `/call/${convId.value}`, query: isVideo.value ? {} : { video: '1' } })
 }
 
 function hangup() {
-  if (timer) { clearInterval(timer); timer = undefined }
+  ctrl?.end()
   router.replace(`/chat/${convId.value}`)
 }
 
-function backToChat() { router.replace(`/chat/${convId.value}`) }
+function backToChat() { ctrl?.end(); router.replace(`/chat/${convId.value}`) }
 
 onMounted(async () => {
-  timer = window.setInterval(() => { seconds.value++ }, 1000)
-  try { await store.refresh() } catch { /* 离线也能看到名字 */ }
+  await store.refresh().catch(() => { /* 离线也能看到名字 */ })
+  if (!peer.value) { status.value = 'error'; return }
+  if (!callAvailable()) { status.value = 'error'; flash('当前环境不支持通话'); return }
+  ctrl = createCall({
+    video: isVideo.value,
+    peer: { edPub: peer.value.pubkey, xPub: peer.value.profile?.xpub || '' },
+  })
+  ctrl.onState(s => {
+    status.value = s
+    if (s === 'connected') {
+      startedAt = Date.now()
+      seconds.value = 0
+      stopTimer()
+      timer = window.setInterval(() => { seconds.value = Math.floor((Date.now() - startedAt) / 1000) }, 1000)
+    } else if (s === 'ended' || s === 'error') {
+      stopTimer()
+    }
+  })
+  ctrl.onLocalStream(s => { if (localVideo.value && s) localVideo.value.srcObject = s })
+  ctrl.onRemoteStream(s => { if (remoteVideo.value && s) remoteVideo.value.srcObject = s })
+  await ctrl.start()
 })
-onUnmounted(() => { if (timer) clearInterval(timer) })
+
+onUnmounted(() => { stopTimer(); ctrl?.end(); ctrl = null })
 </script>
 
 <template>
   <section class="call" :class="{ 'call--video': isVideo }">
-    <!-- 语音：画布 .navbar.dark（白底、居中标题、左返回） -->
+    <!-- 语音：白底顶栏「语音通话」左返回 -->
     <header v-if="!isVideo" class="call__nav">
       <button class="call__back" :aria-label="t('aria.back')" @click="backToChat">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
@@ -91,164 +127,106 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     </header>
 
     <div class="call__screen">
-      <!-- 视频：画布 .call-video（渐变 + 人像全画在 SVG 里，CSS 不写裸色） -->
+      <!-- 视频：整屏对方画面 + 右下自己的小画面 -->
       <template v-if="isVideo">
-        <svg class="call__remote" viewBox="0 0 390 844" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="vcSky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#3a5170" />
-              <stop offset="0.58" stop-color="#1d2b41" />
-              <stop offset="1" stop-color="#0c1420" />
-            </linearGradient>
-            <radialGradient id="vcRoom" cx="0.26" cy="0.14" r="0.9">
-              <stop offset="0" stop-color="#8aa4c8" stop-opacity=".32" />
-              <stop offset="1" stop-color="#8aa4c8" stop-opacity="0" />
-            </radialGradient>
-          </defs>
-          <rect width="390" height="844" fill="url(#vcSky)" />
-          <rect width="390" height="844" fill="url(#vcRoom)" />
-          <path d="M0 606h390" stroke="#16233a" stroke-width="3" />
-          <ellipse cx="195" cy="884" rx="232" ry="290" fill="#22364f" />
-          <rect x="179" y="540" width="32" height="66" rx="14" fill="#d7a884" />
-          <circle cx="195" cy="498" r="62" fill="#eccfab" />
-          <path d="M133 498Q133 416 195 416Q257 416 257 498Q257 458 244 452Q220 440 195 440Q170 440 146 452Q133 458 133 498Z" fill="#2b303b" />
-        </svg>
-
-        <div class="call__head">
-          <div class="call__name call__name--onvideo">{{ peerName }}</div>
-          <div class="call__sub call__sub--onvideo">{{ t('call.video') }} · {{ t('about.e2ee') }} · {{ clock }}</div>
-        </div>
-
-        <div class="call__self">
-          <img v-if="peerAvatar" :src="peerAvatar" alt="" />
-          <svg v-else viewBox="0 0 96 132" preserveAspectRatio="none" aria-hidden="true">
-            <rect width="96" height="132" fill="#1b2740" />
-            <circle cx="48" cy="54" r="20" fill="#f0c9a4" />
-            <path d="M26 52Q26 28 48 28Q70 28 70 52Q64 38 48 38Q32 38 26 52Z" fill="#2f2a26" />
-            <ellipse cx="48" cy="132" rx="34" ry="46" fill="#2b3a56" />
-          </svg>
+        <video ref="remoteVideo" class="call__remote" autoplay playsinline />
+        <video v-if="localVideo" ref="localVideo" class="call__self" :class="{ 'is-flip': flipped }" autoplay playsinline muted />
+        <div class="call__video-top">
+          <span class="call__name">{{ peerName }}</span>
+          <span class="call__sub">{{ statusText }} · 端到端加密 · {{ clock }}</span>
         </div>
       </template>
 
-      <!-- 语音：竖排居中，头像 118 圆 -->
+      <!-- 语音：竖排头像 + 名字 + 状态 -->
       <template v-else>
-        <span class="call__avatar">
+        <div class="call__avatar">
           <img v-if="peerAvatar" :src="peerAvatar" alt="" />
-          <svg v-else viewBox="0 0 96 96" aria-hidden="true">
-            <rect width="96" height="96" fill="#cfdcec" />
-            <circle cx="48" cy="40" r="21" fill="#f3c9a2" />
-            <path d="M26 38Q26 15 48 15Q70 15 70 38Q64 24 48 24Q32 24 26 38Z" fill="#33312f" />
-            <ellipse cx="48" cy="97" rx="34" ry="30" fill="#5f7391" />
-          </svg>
-        </span>
-        <div class="call__name">{{ peerName }}</div>
-        <div class="call__sub">{{ t('call.voice') }} · {{ t('about.e2ee') }} · {{ clock }}</div>
+          <span v-else class="call__avatar-ph">{{ peerName.slice(0, 1) }}</span>
+        </div>
+        <div class="call__who">
+          <div class="call__name">{{ peerName }}</div>
+          <div class="call__sub">{{ t('call.voice') }} · 端到端加密 · {{ clock }}</div>
+          <div class="call__stat" :class="'is-' + status">{{ statusText }}</div>
+        </div>
       </template>
     </div>
 
-    <!-- 画布 .call-acts：104 高、上边框、56 圆钮、gap 26 -->
+    <!-- 操作条 -->
     <div class="call__acts">
-      <button class="call__btn" :class="{ 'call__btn--on': muted }" :aria-label="muted ? t('call.unmute') : t('call.mute')" @click="toggleMute">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="9" rx="3"/><path d="M5 10v4a7 7 0 0 0 14 0v-4"/><path d="M12 17v3"/><path v-if="muted" d="M4 4l16 16"/></svg>
+      <button class="call__btn" :class="{ 'call__btn--on': !muted }" :aria-label="t('call.mute')" @click="toggleMute">
+        <svg v-if="!muted" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        <svg v-else width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
       </button>
-
+      <button class="call__btn" :class="{ 'call__btn--on': speakerOn }" :aria-label="t('call.speaker')" @click="toggleSpeaker">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+      </button>
+      <button v-if="isVideo" class="call__btn" :class="{ 'call__btn--on': flipped }" :aria-label="t('call.flip')" @click="toggleFlip">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+      <button class="call__btn call__btn--switch" :aria-label="isVideo ? '切到语音' : '切到视频'" @click="switchMode">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M22 8l-6 4 6 4V8z"/></svg>
+      </button>
       <button class="call__btn call__btn--hang" :aria-label="t('call.hangup')" @click="hangup">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10c6-5 12-5 18 0v4l-5-1-1-3c-2-1-4-1-6 0l-1 3-5 1z"/></svg>
-      </button>
-
-      <button
-        v-if="!isVideo"
-        class="call__btn"
-        :class="{ 'call__btn--on': speaker }"
-        :aria-label="speaker ? t('call.speakerOff') : t('call.speaker')"
-        @click="toggleSpeaker"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9h3l4-4v14l-4-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>
-      </button>
-
-      <button
-        v-else
-        class="call__btn"
-        :class="{ 'call__btn--on': flipped }"
-        :aria-label="flipped ? t('call.front') : t('call.flip')"
-        @click="toggleFlip"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8h3l1.6-2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><path d="M9.5 12.5a3 3 0 0 1 5 0"/><path d="M14.5 15.5a3 3 0 0 1-5 0"/></svg>
-      </button>
-
-      <!-- 画布两屏之间可互切（S67 的第四钮「切视频」，视频侧镜像为「切语音」） -->
-      <button class="call__btn" :aria-label="isVideo ? t('call.toVoice') : t('call.toVideo')" @click="switchMode">
-        <svg v-if="!isVideo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8h3l1.6-2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.2"/></svg>
-        <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9h3l4-4v14l-4-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 15a5 5 0 0 0 0-6"/></svg>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
       </button>
     </div>
 
-    <div v-if="toast" class="nc-toast">{{ toast }}</div>
+    <transition name="fade">
+      <div v-if="toast" class="call__toast">{{ toast }}</div>
+    </transition>
   </section>
 </template>
 
 <style scoped>
-/* 整屏：上顶栏 / 中画面 / 下操作条，铺满 bare shell */
 .call {
-  height: 100%; display: flex; flex-direction: column;
-  background: var(--surface); color: var(--text);
-}
-
-/* 画布 .navbar.dark：白底、下边框、居中 17 号标题 */
-.call__nav {
-  flex: 0 0 auto; position: relative;
-  min-height: 50px; display: flex; align-items: center; justify-content: center;
-  padding: var(--safe-top) 14px 0;
+  position: fixed; inset: 0; z-index: 120;
+  display: flex; flex-direction: column;
   background: var(--surface);
-  border-bottom: 1px solid var(--row-line);
-  color: var(--text);
 }
-.call__ttl { font-size: 17px; font-weight: 600; }
-.call__back {
-  position: absolute; left: 4px; bottom: 3px;
-  width: var(--tap-target); height: var(--tap-target);
-  display: flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: var(--text); cursor: pointer;
+.call__nav {
+  flex: 0 0 56px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--row-line);
 }
-.call__act { position: absolute; right: 14px; }
-
-/* 画布 .call-screen */
+.call__back { border: 0; background: none; color: var(--text); cursor: pointer; display: flex; }
+.call__ttl { font-size: 17px; font-weight: 600; color: var(--text); }
+.call__act { width: 32px; }
 .call__screen {
-  flex: 1; min-height: 0; position: relative; overflow: hidden;
-  background: var(--primary-wash);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  color: var(--text);
+  flex: 1 1 auto; position: relative; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--bg);
 }
-
-/* 画布 .call-avatar */
+.call--video .call__screen { background: #10141c; }
+.call__remote {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; background: #10141c;
+}
+.call__self {
+  position: absolute; right: 16px; bottom: 132px;
+  width: 96px; height: 132px; object-fit: cover;
+  border-radius: 12px; background: #202532;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.call__self.is-flip { transform: scaleX(-1); }
+.call__video-top {
+  position: absolute; top: 0; left: 0; right: 0;
+  padding: 20px 24px; text-align: center;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent);
+  color: #fff;
+}
+.call__name { font-size: 19px; font-weight: 600; }
+.call__sub { font-size: 13px; color: rgba(255, 255, 255, 0.82); margin-top: 4px; }
 .call__avatar {
   width: 118px; height: 118px; border-radius: 50%; overflow: hidden;
-  margin: 0 auto 18px; border: 2px solid var(--border);
-  background: var(--primary-soft); display: block;
+  background: var(--primary-soft); display: flex; align-items: center; justify-content: center;
 }
-.call__avatar img, .call__avatar svg { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-.call__name { font-size: 19px; font-weight: 600; }
-.call__sub { font-size: var(--font-xs); color: var(--text-secondary); }
-
-/* 画布 .call-video / .call-head / .call-self */
-.call__remote { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.call__head {
-  position: absolute; left: 0; right: 0; top: calc(18px + var(--safe-top));
-  text-align: center; color: var(--on-brand);
-}
-.call__name--onvideo { color: var(--on-brand); }
-.call__sub--onvideo { color: var(--on-brand-soft); margin-top: 6px; }
-.call__self {
-  position: absolute; right: 14px; bottom: 16px;
-  width: 96px; height: 132px; border-radius: 10px; overflow: hidden;
-  border: 1px solid var(--on-brand-soft);
-  /* 自己的小画面永远是深底（相机预览位），用 toast 那套深色玻璃，不跟随主题变白 */
-  background: var(--toast-bg);
-}
-.call__self img, .call__self svg { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-/* 画布 .call-acts */
+.call__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.call__avatar-ph { font-size: 40px; color: var(--primary); font-weight: 600; }
+.call__who { margin-top: 28px; text-align: center; }
+.call__who .call__name { color: var(--text); }
+.call__who .call__sub { color: var(--muted); margin-top: 8px; }
+.call__stat { margin-top: 10px; font-size: 14px; color: var(--muted); }
+.call__stat.is-connected { color: var(--primary); }
+.call__stat.is-error, .call__stat.is-ended { color: var(--danger); }
 .call__acts {
   flex: 0 0 104px; height: 104px;
   display: flex; align-items: center; justify-content: center; gap: 26px;
@@ -266,7 +244,14 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .call__btn svg { width: 24px; height: 24px; }
 .call__btn--on { background: var(--primary); color: var(--on-primary); }
 .call__btn--hang { background: var(--danger); color: var(--on-danger); }
-
-/* 视频屏整屏是深色画面，操作条压暗一档，避免白条太抢眼（画布同为白条，这里只调边框） */
+.call__btn--switch { background: var(--surface-2, var(--primary-soft)); }
 .call--video .call__acts { border-top-color: var(--border); }
+.call__toast {
+  position: absolute; left: 50%; bottom: 130px; transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.78); color: #fff;
+  padding: 8px 16px; border-radius: 18px; font-size: 13px;
+  pointer-events: none; max-width: 80%; text-align: center;
+}
+.fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>

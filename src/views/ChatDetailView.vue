@@ -85,6 +85,14 @@ function openPeer() {
 }
 function openSearch() { router.push('/search') }
 
+/** 发起通话：真实 WebRTC（语音/视频），路由到 /call/:convId。仅单聊好友可拨。 */
+function startCall(video: boolean) {
+  if (isSelf.value) { flash(t('chatDetail.selfNoCall')); return }
+  if (isGroup.value) { flash(t('chatDetail.groupNoCall')); return }
+  if (!peer.value) { flash(t('chatDetail.notInContacts')); return }
+  router.push(`/call/${convId.value}${video ? '?video=1' : ''}`)
+}
+
 async function clearMessages() {
   if (busy.value) return
   busy.value = true
@@ -150,6 +158,24 @@ onMounted(async () => {
             </svg>
           </span>
           <span class="nc-cell__label">{{ peerName }}</span>
+          <span class="nc-cell__chev">›</span>
+        </button>
+      </div>
+
+      <!-- ①b 通话入口（真实 WebRTC，仅单聊好友可拨） -->
+      <div class="nc-cellgrp">
+        <button class="nc-cell d-call" @click="startCall(false)">
+          <span class="d-call__icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </span>
+          <span class="nc-cell__label">{{ t('chatDetail.voiceCall') }}</span>
+          <span class="nc-cell__chev">›</span>
+        </button>
+        <button class="nc-cell d-call" @click="startCall(true)">
+          <span class="d-call__icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M22 8l-6 4 6 4V8z"/></svg>
+          </span>
+          <span class="nc-cell__label">{{ t('chatDetail.videoCall') }}</span>
           <span class="nc-cell__chev">›</span>
         </button>
       </div>
@@ -241,6 +267,14 @@ button.nc-cell:last-child { border-bottom: 0; }
 .d-peer { width: 100%; text-align: left; border: 0; background: transparent; font-family: inherit; cursor: pointer; }
 .d-peer__av { width: 40px; height: 40px; border-radius: 5px; overflow: hidden; flex: 0 0 40px; }
 .d-peer__av img, .d-peer__av svg { width: 40px; height: 40px; display: block; object-fit: cover; }
+
+/* 通话入口：左侧圆形图标 */
+.d-call { width: 100%; text-align: left; border: 0; background: transparent; font-family: inherit; cursor: pointer; }
+.d-call__icon {
+  width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary-soft); color: var(--primary);
+}
 
 /* 开关：直接用 theme.css 的 .nc-switch（46×28 胶囊 + 圆钮），这里不重复定义 */
 

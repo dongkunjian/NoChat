@@ -39,8 +39,8 @@ describe('i18n · 默认语言与语言包', () => {
     expect(SUPPORTED_LOCALES).toEqual([
       'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'es', 'de', 'ru', 'pt',
     ])
-    expect(zhCN['welcome.tagline']).toBe('一种更安静的聊天方式')
-    expect(en['welcome.tagline']).toBe('A quieter way to chat')
+    expect(zhCN['settings.theme.system']).toBe('跟随系统')
+    expect(en['settings.theme.system']).toBe('Follow system')
   })
 
   it('中英词条 key 完全对齐、占位符一致、术语合规、布局预算达标', () => {

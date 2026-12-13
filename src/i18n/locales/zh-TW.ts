@@ -1164,5 +1164,9 @@ export const zhTW = {
   'phrase.viewButton': "查看我的身份碼",
   'aria.newChat': "發起會話",
   'friend.nc.remarkHint': "備註只存{device}，不會發給對方。",
+  'chatDetail.voiceCall': "語音通話",
+  'chatDetail.videoCall': "視訊通話",
+  'chatDetail.selfNoCall': "這是發給自己的訊息，無法發起通話",
+  'chatDetail.groupNoCall': "群組通話目前不支援",
   'search.messagesSection': "聊天記錄"
 } satisfies Record<MessageKey, string>

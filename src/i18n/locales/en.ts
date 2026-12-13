@@ -1253,5 +1253,9 @@ export const en = {
   'phrase.viewButton': "View my Identity Code",
   'aria.newChat': "New chat",
   'friend.nc.remarkHint': "Notes stay on {device} and are never sent.",
+  'chatDetail.voiceCall': "Voice call",
+  'chatDetail.videoCall': "Video call",
+  'chatDetail.selfNoCall': "This is a self-chat; calls are not available",
+  'chatDetail.groupNoCall': "Group chats do not support calls",
   'search.messagesSection': "Messages"
 } satisfies Record<MessageKey, string>

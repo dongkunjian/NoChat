@@ -12,7 +12,7 @@ const { t } = useI18n()
 const themePref = ref<ThemePref>('system')
 
 const themeOptions: { value: ThemePref; label: string }[] = [
-  { value: 'system', label: t('welcome.theme.system') },
+  { value: 'system', label: t('settings.theme.system') },
   { value: 'light', label: t('settings.theme.light') },
   { value: 'dark', label: t('settings.theme.dark') }
 ]
