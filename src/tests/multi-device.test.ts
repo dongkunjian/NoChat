@@ -220,9 +220,24 @@ describe('多端同步 T1-T14', () => {
     const friend = await deriveIdentity(randomSeed())
     await contacts.addContact(await mkProfile(friend, '老王'))
     for (let i = 0; i < 3; i++) await chat.sendDM(friend.edPubHex, { type: 'text', text: `第${i}条` })
-    await waitFor(() => published.filter(e => e.kind === EVENT_KIND.SELF_SYNC).length >= 3)
+    await waitFor(async () => {
+      let n = 0
+      for (const ev of published) {
+        if (ev.kind !== EVENT_KIND.SELF_SYNC) continue
+        const pkt = await sync.openSelfSync(ev)
+        if (pkt && (pkt.op === 'msg' || pkt.op === 'note')) n += 1
+      }
+      return n >= 3
+    })
     await settle()
-    const copy = published.filter(e => e.kind === EVENT_KIND.SELF_SYNC).pop()!
+    // 只取消息副本（op:'msg'），别把通讯录同步包（op:'contact'）当成副本。
+    const msgCopies = []
+    for (const ev of published) {
+      if (ev.kind !== EVENT_KIND.SELF_SYNC) continue
+      const pkt = await sync.openSelfSync(ev)
+      if (pkt && (pkt.op === 'msg' || pkt.op === 'note')) msgCopies.push(ev)
+    }
+    const copy = msgCopies.pop()!
     expect(await db.getMaxSeq(friend.edPubHex)).toBe(3)
     await settle() // 等后台副本投递结束再切设备
 

@@ -22,6 +22,15 @@ function relayHarness() {
   }
 }
 
+// 等待交接回调拿到结果（慢盘上 50ms 固定等待不够，事件会先于监听就绪丢失）
+async function waitUntil(fn: () => boolean, timeoutMs = 5000): Promise<boolean> {
+  const t0 = Date.now()
+  while (Date.now() - t0 < timeoutMs) {
+    if (fn()) return true
+    await new Promise(r => setTimeout(r, 10))
+  }
+  return false
+}
 describe('新设备发起 + 老设备批准 的身份交接协议', () => {
   beforeEach(() => { vi.restoreAllMocks() })
   afterEach(() => { vi.restoreAllMocks() })
@@ -67,7 +76,7 @@ describe('新设备发起 + 老设备批准 的身份交接协议', () => {
 
     // 5) 送达新设备 → 解密还原
     net.deliver(ev)
-    await new Promise(r => setTimeout(r, 100))
+    await waitUntil(() => gotPhrase !== '')
     cancel()
 
     expect(gotPhrase).toBe(oldPhrase)
@@ -93,7 +102,7 @@ describe('新设备发起 + 老设备批准 的身份交接协议', () => {
     const xB64url = claim.url.split('&x=')[1]
     await approveHandoff('another-session-id', xB64url, oldPhrase, oldId.edSeedHex, oldId.edPubHex)
     net.deliver(net.published[0])
-    await new Promise(r => setTimeout(r, 100))
+    await new Promise(r => setTimeout(r, 300))
     cancel()
     expect(gotPhrase).toBe('')
   })
@@ -113,7 +122,7 @@ describe('新设备发起 + 老设备批准 的身份交接协议', () => {
     const cancel = waitForHandoff(claim.sessionId, other.xSeedHex, p => { gotPhrase = p }, 2000)
     await new Promise(r => setTimeout(r, 50))
     net.deliver(net.published[0])
-    await new Promise(r => setTimeout(r, 100))
+    await new Promise(r => setTimeout(r, 300))
     cancel()
     expect(gotPhrase).toBe('')
   })
