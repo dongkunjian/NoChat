@@ -1,51 +1,60 @@
 // 遇见功能预设区域（只允许下拉选择，不允许手输；不含任何坐标/GPS）。
-export interface MeetRegion {
+// 全球项目：中国走省/市/区；海外走国家/一级行政区/代表城市。
+// 数据源（2026-12-14 生成）：
+// - 中国：Administrative-divisions-of-China pca-code（全量省市区）
+// - 海外：countries-states-cities-database（223 国，一级行政区 + 每州最多 12 个代表城市）
+import { CHINA_REGIONS } from './regions-cn'
+import { WORLD_COUNTRIES } from './regions-world'
+
+export interface ChinaRegion {
   province: string
   cities: Array<{ city: string; districts: string[] }>
 }
-
-export const MEET_REGIONS: MeetRegion[] = [
-  {
-    province: '浙江省', cities: [
-      { city: '杭州市', districts: ['西湖区', '上城区', '滨江区', '余杭区'] },
-      { city: '宁波市', districts: ['海曙区', '鄞州区'] }
-    ]
-  },
-  {
-    province: '北京市', cities: [
-      { city: '北京市', districts: ['朝阳区', '海淀区', '东城区', '西城区'] }
-    ]
-  },
-  {
-    province: '上海市', cities: [
-      { city: '上海市', districts: ['浦东新区', '徐汇区', '静安区', '黄浦区'] }
-    ]
-  },
-  {
-    province: '广东省', cities: [
-      { city: '广州市', districts: ['天河区', '越秀区', '海珠区'] },
-      { city: '深圳市', districts: ['南山区', '福田区', '罗湖区'] }
-    ]
-  },
-  {
-    province: '四川省', cities: [
-      { city: '成都市', districts: ['武侯区', '锦江区', '高新区'] }
-    ]
-  }
-]
-
-/** 区域串统一为「省-市-区」，只到区县，不含街道/坐标。 */
-export function areaOf(province: string, city: string, district: string): string {
-  return [province, city, district].filter(Boolean).join('-')
+export interface WorldCountry {
+  country: string
+  states: Array<{ state: string; cities: string[] }>
 }
 
-export function splitArea(area: string): { province: string; city: string; district: string } {
-  const [province = '', city = '', district = ''] = String(area || '').split('-')
-  return { province, city, district }
+export { CHINA_REGIONS, WORLD_COUNTRIES }
+
+export type RegionScope = 'cn' | 'world'
+
+/** 下拉第一级：中国省份 + 全球国家（去重后按中文排序）。 */
+export const REGION_ROOTS: Array<{ scope: RegionScope; name: string }> = [
+  ...CHINA_REGIONS.map(r => ({ scope: 'cn' as const, name: r.province })),
+  ...WORLD_COUNTRIES.map(c => ({ scope: 'world' as const, name: c.country }))
+].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+
+/** 区域串统一为「一级-二级-三级」；中国是省-市-区，海外是国家-州-城市。 */
+export function areaOf(root: string, second: string, third: string): string {
+  return [root, second, third].filter(Boolean).join('-')
 }
 
-/** 名片页信息行只显示「市 · 区」，不显示省/街道/坐标。 */
+export function splitArea(area: string): { root: string; second: string; third: string } {
+  const [root = '', second = '', third = ''] = String(area || '').split('-')
+  return { root, second, third }
+}
+
+/** 名片页信息行只显示后两级（中国：市 · 区；海外：州 · 城市），不含更精确信息。 */
 export function areaShort(area: string): string {
-  const { city, district } = splitArea(area)
-  return [city, district].filter(Boolean).join(' · ')
+  const { second, third } = splitArea(area)
+  return [second, third].filter(Boolean).join(' · ')
+}
+
+/** 第一级选中后的二级选项。 */
+export function secondOptions(root: string): string[] {
+  const cn = CHINA_REGIONS.find(r => r.province === root)
+  if (cn) return cn.cities.map(c => c.city)
+  const world = WORLD_COUNTRIES.find(c => c.country === root)
+  if (world) return world.states.map(s => s.state)
+  return []
+}
+
+/** 第二级选中后的三级选项。 */
+export function thirdOptions(root: string, second: string): string[] {
+  const cn = CHINA_REGIONS.find(r => r.province === root)
+  if (cn) return cn.cities.find(c => c.city === second)?.districts || []
+  const world = WORLD_COUNTRIES.find(c => c.country === root)
+  if (world) return world.states.find(s => s.state === second)?.cities || []
+  return []
 }
