@@ -414,7 +414,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
   <section class="nc-page nc-page--form">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('device.title') }}</span>
     </header>
@@ -588,7 +588,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
       <template v-else-if="role === 'done'">
         <div class="nc-invite">
           <div class="nc-invite__ok">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            <NcIcon name="check" :size="18" />
           </div>
           <div class="nc-invite__name">{{ msg }}</div>
           <p v-if="detail" class="nc-hint">{{ detail }}</p>
@@ -656,4 +656,26 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
   color: var(--text); font-variant-numeric: tabular-nums;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.nc-dev-scan-frame { border-radius: 12px; }
+.nc-sas { border-radius: 12px; }
+.nc-invite__ok { border-radius: 999px; }
 </style>

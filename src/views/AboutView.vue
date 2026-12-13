@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 关于 NoChat（画布 #about-nc，01 篇 S92）
 //
 // 画布三行：版本 / 端到端加密（密钥只在本机）/ 开源许可（MIT）。
@@ -64,7 +65,7 @@ function openRelease() {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('settings.about') }}</span>
       <span class="nc-header__spacer"></span>
@@ -73,29 +74,37 @@ function openRelease() {
     <div class="nc-page__body nc-page__scroll a-body">
       <div class="nc-cellgrp">
         <div class="nc-cell">
+          <NcIcon class="nc-cell__ico" name="file" :size="20" />
           <span class="nc-cell__label">{{ t('about.version') }}</span>
           <span class="nc-cell__value">v{{ VERSION }}</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell">
+          <NcIcon class="nc-cell__ico" name="shield-check" :size="20" />
           <span class="nc-cell__label">{{ t('about.e2ee') }}</span>
           <span class="nc-cell__value">{{ t('about.e2ee.desc') }}</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell">
+          <NcIcon class="nc-cell__ico" name="file" :size="20" />
           <span class="nc-cell__label">{{ t('about.license') }}</span>
           <span class="nc-cell__value">MIT</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
       </div>
 
       <div class="nc-cellgrp">
         <div class="nc-cell" role="button" tabindex="0" @click="doCheck">
+          <NcIcon class="nc-cell__ico" name="bell" :size="20" />
           <span class="nc-cell__label">{{ t('about.check.action') }}</span>
           <span class="nc-cell__value">{{ checking ? t('about.check.checking') : '' }}</span>
-          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="copyRepo">
+          <NcIcon class="nc-cell__ico" name="copy" :size="20" />
           <span class="nc-cell__label">{{ t('about.repo') }}</span>
           <span class="nc-cell__value">{{ t('about.repo.copyHint') }}</span>
-          <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
       </div>
 
@@ -118,4 +127,25 @@ function openRelease() {
 .a-note { margin: 0 0 var(--space-2); word-break: break-all; }
 
 .a-dl { margin-top: var(--space-3); }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.a-body { padding: 16px; }
+.a-note { color: var(--primary); font-weight: 600; }
 </style>

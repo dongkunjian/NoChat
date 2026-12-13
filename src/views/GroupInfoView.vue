@@ -88,7 +88,7 @@ onMounted(async () => {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('group.info.title') }}</span>
       <button class="nc-icon-btn g-more" aria-label="更多" @click="menuOpen = true">
@@ -114,6 +114,7 @@ onMounted(async () => {
         </div>
       </div>
 
+      <div class="nc-section-label">群成员</div>
       <!-- 画布 .mem-grid：5 列、gap 14 8、padding 16 10、白卡 radius 10、底部 16 -->
       <div class="g-mem-grid">
         <button
@@ -130,7 +131,7 @@ onMounted(async () => {
         </button>
         <button class="g-mem" @click="go('invite')">
           <span class="nc-avatar g-mem__av g-mem__av--add">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <NcIcon name="plus" :size="20" />
           </span>
           <span class="g-mem__name">{{ t('group.info.addMember') }}</span>
         </button>
@@ -215,4 +216,26 @@ onMounted(async () => {
   font-size: 15px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit;
 }
 .g-menu-danger { color: var(--danger); }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.g-mem-grid { border-radius: 12px; border: 1px solid var(--border); }
+.g-mem__av { border-radius: 8px; }
+.g-btn-line { border-radius: 8px; min-height: 46px; }
 </style>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcEmptyState from '../components/NcEmptyState.vue'
+import NcIcon from '../components/NcIcon.vue'
 // 转让群主（画布 #group-transfer，01 篇 S98）
 // 画布口径：navbar「转让群主」；单选列表（头像 32 + 名字 + 右侧「管理员」灰字）；
 // 底部整宽红色「确认转让」。必须二次确认，写明「转让后你变为普通成员，操作不可撤销」。
@@ -86,13 +88,14 @@ onMounted(async () => {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('group.transferOwner') }}</span>
       <span class="nc-header__spacer" />
     </header>
 
     <div class="nc-page__body nc-page__scroll g-body">
+      <div class="nc-section-label">选择新群主</div>
       <div v-if="candidates.length" class="nc-cellgrp">
         <div
           v-for="m in candidates"
@@ -114,11 +117,14 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-else class="nc-empty nc-empty--guide">
-        <div class="nc-empty__title">{{ t('group.transfer.empty') }}</div>
-        <p class="nc-empty__desc">{{ t('group.transfer.emptyDesc') }}</p>
-        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push(`/group/${gid}/invite`)">{{ t('group.invite') }}</button>
-      </div>
+      <NcEmptyState
+        v-else
+        :title="t('group.transfer.empty')"
+        :description="t('group.transfer.emptyDesc')"
+        :action-label="t('group.invite')"
+        icon="user-plus"
+        @action="router.push(`/group/${gid}/invite`)"
+      />
 
       <p v-if="error" class="nc-hint g-error">{{ error }}</p>
       <p v-else class="nc-hint g-hint">{{ t('group.transfer.hint') }}</p>
@@ -187,4 +193,27 @@ onMounted(async () => {
 }
 .g-confirm__btns button + button { border-left: 1px solid var(--row-line); }
 .g-confirm__danger { color: var(--danger); font-weight: 600; }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.g-btn-danger { min-height: 46px; border-radius: 8px; }
+
+.g-body { padding: 16px; }
+.g-btn-danger { background: var(--danger); color: var(--on-primary); border-radius: 8px; }
 </style>

@@ -51,7 +51,7 @@ async function send() {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="router.replace('/messages')">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('invite.title') }}</span>
       <span class="nc-header__spacer"></span>
@@ -76,7 +76,7 @@ async function send() {
 
       <template v-else-if="status === 'done'">
         <div class="nc-invite__ok">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          <NcIcon name="check" :size="18" />
         </div>
         <div class="nc-invite__name">{{ t('invite.done', { name: peerName }) }}</div>
         <p class="nc-hint">{{ t('invite.done.hint') }}</p>
@@ -93,3 +93,30 @@ async function send() {
     </div>
   </section>
 </template>
+
+<style scoped>
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.nc-invite { display: flex; flex-direction: column; align-items: center; padding: 48px 24px; text-align: center; }
+.nc-invite__avatar { width: 72px; height: 72px; border-radius: 8px; }
+.nc-invite__name { margin: 16px 0 8px; font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-invite__form { width: 100%; max-width: 320px; margin-top: 24px; text-align: left; }
+.nc-invite__ok { width: 56px; height: 56px; border-radius: 999px; background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center; }
+.nc-invite__ok.nc-u-danger { background: var(--danger); color: var(--on-primary); }
+</style>

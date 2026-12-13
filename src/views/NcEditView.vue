@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 我的NC号（原"设置NC号"页。老板 2026-12-12 定案：号码由密码学自算，不让用户填，
 // 独一无二不能重号。core/nc-number.ts v2：号码 = 身份公钥指纹，10 位 Crockford base32。）
 //
@@ -61,7 +62,7 @@ onMounted(() => { published.value = false })
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ published ? t('nc.result.title') : t('nc.v2.title') }}</span>
       <span class="nc-header__spacer"></span>
@@ -71,10 +72,7 @@ onMounted(() => { published.value = false })
       <!-- 结果态（画布 #nc-saved） -->
       <template v-if="published">
         <div class="n-result">
-          <svg class="n-result__ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-            <circle cx="12" cy="12" r="10" />
-            <path d="M7 12l3.5 3.5L17 9" />
-          </svg>
+          <span class="n-result__ico"><NcIcon name="check" :size="36" /></span>
           <div class="n-result__title">{{ t('nc.v2.published') }}</div>
           <div class="n-result__sub">
             {{ resultParts[0] }}<br />{{ resultParts[1] }}
@@ -126,4 +124,32 @@ onMounted(() => { published.value = false })
 .n-result__ico { width: 64px; height: 64px; margin: 0 auto 16px; display: block; color: var(--success); }
 .n-result__title { font-size: 18px; font-weight: 600; color: var(--text); }
 .n-result__sub { margin-top: 8px; font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.n-body { padding: 16px; }
+.n-ncshow { text-align: left; padding: 18px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.n-ncshow__num { font-size: 28px; font-weight: 600; letter-spacing: 0; color: var(--primary); }
+.n-ncshow__hint { margin-top: 8px; font-size: 12px; color: var(--text-tertiary); }
+.n-desc { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.n-result { padding: 48px 20px; }
+.n-result__ico { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 999px; background: var(--primary); color: var(--on-primary); }
+.n-result__title { font-size: 20px; font-weight: 600; color: var(--text); }
+.n-result__sub { font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
 </style>
