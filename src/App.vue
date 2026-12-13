@@ -9,6 +9,10 @@ import { applyFontScale } from './core/font-size'
 import { deviceType } from './core/device'
 import { resolveLanding } from './router'
 import { useI18n } from './i18n/composables/useI18n'
+import {
+  onIncoming, onEnded, acceptIncoming, rejectIncoming, endCall, getState,
+  type IncomingCall,
+} from './core/call'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
 import CircleView from './views/CircleView.vue'
@@ -41,10 +45,48 @@ function showGlobalToast(msg: string) {
   setTimeout(() => { if (globalToast.value === msg) globalToast.value = '' }, 3500)
 }
 
+// 通话来电浮层：收到 CALL_SIGNAL offer 时弹出，用户决定接听/拒接
+const incoming = ref<IncomingCall | null>(null)
+const incomingBusy = ref(false)
+const incomingName = computed(() => {
+  if (!incoming.value) return ''
+  const c = store.contactList.find(x => x.pubkey === incoming.value!.fromPub)
+  return c ? (c.remark || c.profile?.displayName || '未知联系人') : '未知联系人'
+})
+const incomingRingingTimer: { id?: number } = {}
+function clearRinging() { if (incomingRingingTimer.id) { clearTimeout(incomingRingingTimer.id); incomingRingingTimer.id = undefined } }
+async function doAcceptCall() {
+  if (incomingBusy.value || !incoming.value) return
+  incomingBusy.value = true
+  clearRinging()
+  const fromPub = incoming.value.fromPub
+  const video = incoming.value.video
+  const ok = await acceptIncoming()
+  incoming.value = null
+  incomingBusy.value = false
+  if (ok) router.replace({ path: `/call/${fromPub}`, query: video ? { video: '1', incoming: '1' } : { incoming: '1' } })
+  else showGlobalToast('无法接听：麦克风权限或转话站不可用')
+}
+function doRejectCall() {
+  clearRinging()
+  rejectIncoming()
+  incoming.value = null
+}
+/** 对方在来电界面挂断/拒接：清浮层并提示 */
+function onCallEnded() {
+  if (incoming.value) {
+    incoming.value = null
+    clearRinging()
+    showGlobalToast('对方已取消通话')
+  }
+}
+
 const phraseWords = computed(() => (phrase.value ? phrase.value.split(/\s+/).filter(Boolean) : []))
 
 let stopBeacon: (() => void) | null = null
 let stopThemeWatch: (() => void) | null = null
+let offIncoming: (() => void) | null = null
+let offCallEnded: (() => void) | null = null
 
 const tutorial = [
   { title: '关于身份码', body: '这 12 个词是你的 NoChat 身份凭证。更换设备或重装应用时，用它恢复身份。' },
@@ -127,6 +169,16 @@ onMounted(async () => {
   applyTheme()
   applyFontScale()
   stopThemeWatch = watchSystemTheme()
+  // 通话来电：注册一次，收到 offer 弹浮层；对方取消则清浮层
+  offIncoming = onIncoming((c) => {
+    if (getState() === 'connecting' || getState() === 'connected') return // 通话中忽略新来电
+    incoming.value = c
+    clearRinging()
+    incomingRingingTimer.id = window.setTimeout(() => {
+      if (incoming.value?.sid === c.sid) { rejectIncoming(); incoming.value = null }
+    }, 30000) // 30 秒未接自动拒接
+  })
+  offCallEnded = onEnded(onCallEnded)
   // 收到直连文件就自动保存一次，注册一次即可
   store.onDirectFile((blob, meta) => {
     const url = URL.createObjectURL(blob)
@@ -172,7 +224,10 @@ onMounted(async () => {
     booting.value = false
   }
 })
-onUnmounted(() => { stopBeacon?.(); stopThemeWatch?.(); document.removeEventListener('keydown', onRoleButtonKey) })
+onUnmounted(() => {
+  stopBeacon?.(); stopThemeWatch?.(); offIncoming?.(); offCallEnded?.(); clearRinging()
+  document.removeEventListener('keydown', onRoleButtonKey)
+})
 
 // 无障碍：role="button" 的自定义元素（如可点击列表项）支持键盘 Enter/空格触发
 function onRoleButtonKey(e: KeyboardEvent) {
@@ -359,6 +414,24 @@ function onRoleButtonKey(e: KeyboardEvent) {
   </div>
 
   <div v-if="globalToast" class="nc-toast">{{ globalToast }}</div>
+
+  <!-- 通话来电浮层：收到对端 offer，用户决定接听/拒接（绝不自动接听） -->
+  <transition name="nc-call-fade">
+    <div v-if="incoming" class="nc-incoming" role="dialog" aria-label="来电">
+      <div class="nc-incoming__card">
+        <div class="nc-incoming__ic" aria-hidden="true">
+          <svg v-if="incoming.video" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M22 8l-6 4 6 4V8z"/></svg>
+          <svg v-else width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </div>
+        <div class="nc-incoming__title">{{ incomingName }}</div>
+        <div class="nc-incoming__sub">{{ incoming.video ? '视频通话' : '语音通话' }} · 端到端加密</div>
+        <div class="nc-incoming__acts">
+          <button class="nc-incoming__reject" :disabled="incomingBusy" @click="doRejectCall">拒接</button>
+          <button class="nc-incoming__accept" :disabled="incomingBusy" @click="doAcceptCall">{{ incomingBusy ? '接听中…' : '接听' }}</button>
+        </div>
+      </div>
+    </div>
+  </transition>
 </template>
 
 <style scoped>
@@ -372,4 +445,39 @@ function onRoleButtonKey(e: KeyboardEvent) {
 .nc-onboard__login { width: 100%; }
 .nc-onboard__login-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
 .nc-onboard__login-tip { font-size: 13px; opacity: .72; margin: 0 0 8px; }
+
+/* 通话来电浮层 */
+.nc-incoming {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding-top: 96px;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(3px);
+}
+.nc-incoming__card {
+  width: min(340px, calc(100% - 40px));
+  background: var(--surface);
+  border-radius: 20px;
+  padding: 32px 24px 24px;
+  text-align: center;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.3);
+}
+.nc-incoming__ic {
+  width: 64px; height: 64px; margin: 0 auto 16px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary-soft); color: var(--primary);
+}
+.nc-incoming__title { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-incoming__sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.nc-incoming__acts { display: flex; gap: 16px; margin-top: 28px; }
+.nc-incoming__acts button {
+  flex: 1; height: 48px; border: 0; border-radius: 24px;
+  font-family: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+}
+.nc-incoming__acts button:disabled { opacity: .5; cursor: default; }
+.nc-incoming__reject { background: var(--danger); color: var(--on-danger); }
+.nc-incoming__accept { background: var(--primary); color: var(--on-primary); }
+.nc-call-fade-enter-active, .nc-call-fade-leave-active { transition: opacity 0.2s; }
+.nc-call-fade-enter-from, .nc-call-fade-leave-to { opacity: 0; }
 </style>
