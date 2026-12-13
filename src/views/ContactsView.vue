@@ -25,6 +25,7 @@ function nameOf(c: Contact): string {
 const selectedPub = computed(() => String(route.query.c || ''))
 const selected = computed(() => store.contactList.find(c => c.pubkey === selectedPub.value) || null)
 const detailMutuals = ref<Contact[]>([])
+const newFriendsBadge = computed(() => (store.unreadRequests || 0) + (store.unreadIntros || 0))
 
 watch(selected, async c => {
   remarkEdit.value = c?.remark || ''
@@ -162,7 +163,7 @@ onMounted(() => store.refresh())
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
             </span>
             <span class="nc-cell__label">{{ t('contacts.newFriends') }}</span>
-            <span v-if="store.requests.length" class="nc-badge nc-badge--alert">{{ store.requests.length }}</span>
+            <span v-if="newFriendsBadge" class="nc-badge">{{ newFriendsBadge > 99 ? '99+' : newFriendsBadge }}</span>
           </div>
           <div class="nc-cell" @click="router.push('/contacts/groups')" role="button" tabindex="0">
             <span class="nc-avatar nc-avatar--cell nc-avatar--tint">

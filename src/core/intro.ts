@@ -13,6 +13,7 @@ import { relay } from './relay'
 export const INTROS_KEY = 'intros'
 export const INTRO_MAX_NOTE = 60
 export const INTRO_INBOX_MAX = 50
+const INTRO_HELLO_SENT_KEY = 'intro-hello-sent'
 
 /** 收到的一张介绍卡（已验签）。by/target 都是签名名片，pub 是介绍人身份。 */
 export interface Intro {
@@ -111,4 +112,15 @@ export async function clearIntros(): Promise<void> {
 /** 给 UI 生成招呼预填文案用的介绍人名字。 */
 export function introByLine(intro: Intro): string {
   return intro.by.displayName || intro.by.pubkey
+}
+
+/** 介绍招呼已发出：只记本地，防止重复点「打个招呼」。 */
+export async function markIntroHelloSent(pub: string): Promise<void> {
+  if (!pub) return
+  const list = (await getKV<string[]>(INTRO_HELLO_SENT_KEY)) || []
+  if (!list.includes(pub)) await setKV(INTRO_HELLO_SENT_KEY, [...list, pub])
+}
+export async function hasIntroHelloSent(pub: string): Promise<boolean> {
+  const list = (await getKV<string[]>(INTRO_HELLO_SENT_KEY)) || []
+  return list.includes(pub)
 }

@@ -98,8 +98,13 @@ export const ROUTE_SPECS: RouteSpec[] = [
   { name: 'friend-profile', path: '/contacts/:pub', shell: 'M', component: () => import('./views/FriendProfileView.vue') },
   { name: 'mutual', path: '/mutual/:pubkey', shell: 'M', component: () => import('./views/MutualView.vue') },
   { name: 'introduce', path: '/introduce/:pubkey', shell: 'M', component: () => import('./views/IntroduceView.vue') },
-  { name: 'intro', path: '/intro', shell: 'M', component: () => import('./views/IntroView.vue') },
+  { name: 'intro', path: '/intro/:id', shell: 'M', component: () => import('./views/IntroView.vue') },
   { name: 'hello', path: '/hello/:pubkey', shell: 'M', component: () => import('./views/HelloView.vue') },
+  { name: 'meet-setup', path: '/meet/setup', shell: 'M', component: () => import('./views/MeetSetupView.vue') },
+  { name: 'meet', path: '/meet', shell: 'M', component: () => import('./views/MeetSquareView.vue') },
+  { name: 'meet-hellos', path: '/meet/hellos', shell: 'M', component: () => import('./views/MeetHelloView.vue') },
+  { name: 'meet-chat', path: '/meet/chat/:id', shell: 'M', component: () => import('./views/MeetChatView.vue') },
+  { name: 'meet-profile', path: '/meet/u/:tempPub', shell: 'M', component: () => import('./views/MeetProfileView.vue') },
 
   // ---- 26–32 加好友 / 新的朋友 ----
   // 老板 2026-12-12：12-加好友汇聚页废除（第三方必屏蔽邀请链接，加好友只剩
@@ -196,6 +201,11 @@ export const ROUTE_TITLES: Record<string, string> = {
   introduce: '介绍给谁',
   intro: '朋友介绍',
   hello: '打个招呼',
+  'meet-profile': '名片',
+  'meet-setup': '遇见',
+  meet: '遇见',
+  'meet-hellos': '想认识你的人',
+  'meet-chat': '临时对话',
 
   'add-friend': '加好友',
   'add-friend-no': '加好友',
@@ -290,6 +300,22 @@ export const routes: RouteRecordRaw[] = [...ROUTE_SPECS.map(toRecord), ...deskto
 const router = createRouter({
   history: createWebHashHistory(),
   routes
+})
+
+// v1.1 遇见路由守卫：从未设置 → 设置/隐私；已设置但下线/到期 → 设置；已上线 → 广场。
+// 名片、收件箱、临时对话、设置页本身允许直达，由页面自己展示缓存/过期态。
+router.beforeEach(async to => {
+  if (!to.path.startsWith('/meet')) return true
+  if (!['/meet'].includes(to.path)) return true
+  try {
+    const store = useAppStore()
+    if (!store.meetStatus) await store.meetRefresh()
+    const status = store.meetStatus?.status
+    if (status === 'online') return true
+    if (status === 'never') return '/meet/setup'
+    if (status === 'offline' || status === 'expired' || status === 'revoked') return '/meet/setup'
+    return true
+  } catch { return true }
 })
 
 // 标题跟随路由（02 篇 §3.1 titleKey）。i18n 接管后这里改成按 titleKey 取词条即可。

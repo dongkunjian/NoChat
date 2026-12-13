@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// 好友介绍 · 落地页（I-C）：/intro?id=<介绍事件id>
-// 顶部横幅 + 介绍人/被介绍人两张名片 + 介绍语 + 「打个招呼 / 先不理」。
+// 好友介绍 · 落地页（I-C / v1.1）：/intro/:id
+// 顶部横幅 + 介绍人/被介绍人两张名片 + 介绍语 + 三种主按钮（打招呼/已打招呼/去聊天）。
 import NcIcon from '../components/NcIcon.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,11 +15,16 @@ const { t } = useI18n()
 
 const intro = ref<Intro | null>(null)
 const loading = ref(true)
+const alreadyHello = ref(false)
 
 onMounted(async () => {
   await store.refresh()
-  const id = String(route.query.id || '')
+  const id = String(route.params.id || route.query.id || '')
   intro.value = store.intros.find(x => x.id === id) || null
+  if (intro.value) {
+    await store.markIntroRead(intro.value.id)
+    alreadyHello.value = await store.introHelloSent(intro.value.target.pubkey)
+  }
   loading.value = false
 })
 
@@ -27,28 +32,32 @@ function nameOf(p: { displayName?: string; pubkey: string }): string {
   return p.displayName || t('common.unnamedFriend')
 }
 
+const isFriend = computed(() => !!intro.value && store.contactList.some(c => c.pubkey === intro.value!.target.pubkey))
 const banner = computed(() => intro.value
   ? t('intro.banner', { by: nameOf(intro.value.by), target: nameOf(intro.value.target) })
   : '')
 
+function goChat() {
+  if (intro.value) router.push('/chat/' + intro.value.target.pubkey)
+}
 function hello() {
   if (!intro.value) return
   router.push({
     path: `/hello/${intro.value.target.pubkey}`,
-    query: { name: nameOf(intro.value.target), by: nameOf(intro.value.by), from: 'intro' }
+    query: { name: nameOf(intro.value.target), by: nameOf(intro.value.by), from: 'intro', intro: intro.value.id }
   })
 }
 
 async function dismiss() {
   if (intro.value) await store.removeIntro(intro.value.id)
-  router.replace('/requests')
+  router.replace('/requests?tab=intros')
 }
 </script>
 
 <template>
   <section class="nc-page nc-page--form">
     <header class="nc-header">
-      <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.push('/requests')">
+      <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.push('/requests?tab=intros')">
         <NcIcon name="arrow-left" :size="24" />
       </button>
       <span class="nc-header__title">{{ t('intro.landingTitle') }}</span>
@@ -91,7 +100,9 @@ async function dismiss() {
         <div v-if="intro.note" class="nc-intro-note">{{ intro.note }}</div>
 
         <div class="nc-intro-actions">
-          <button class="nc-btn nc-btn--primary nc-btn--block" @click="hello">{{ t('intro.sayHello') }}</button>
+          <button v-if="isFriend" class="nc-btn nc-btn--primary nc-btn--block" @click="goChat">{{ t('intro.chat') }}</button>
+          <button v-else-if="alreadyHello" class="nc-btn nc-btn--primary nc-btn--block" disabled>{{ t('intro.sentAlready') }}</button>
+          <button v-else class="nc-btn nc-btn--primary nc-btn--block" @click="hello">{{ t('intro.sayHello') }}</button>
           <button class="nc-btn nc-btn--ghost nc-btn--block" @click="dismiss">{{ t('intro.ignore') }}</button>
         </div>
       </template>

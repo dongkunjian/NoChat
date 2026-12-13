@@ -58,6 +58,10 @@ describe('EVENT_KIND 号段（03 §2.5）', () => {
 
   it('1060–1064 社交段锁值（Lead 裁决：1018–1022 已被圈子占用，改空闲号段）', () => {
     expect(EVENT_KIND.INTRO).toBe(1060)
+    expect(EVENT_KIND.AREA_CARD).toBe(1061)
+    expect(EVENT_KIND.AREA_REVOKE).toBe(1062)
+    expect(EVENT_KIND.HELLO).toBe(1063)
+    expect(EVENT_KIND.HELLO_REPLY).toBe(1064)
   })
 
   it('1040–1044 群段锁值', () => {

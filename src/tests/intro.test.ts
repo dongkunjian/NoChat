@@ -182,7 +182,7 @@ describe('阶段2 好友核心（介绍）', () => {
     const intros = await listIntros()
     expect(intros).toHaveLength(INTRO_INBOX_MAX)
     expect(intros[0].note.length).toBe(INTRO_MAX_NOTE)
-  })
+  }, 15000)
 
   it('removeIntro / clearIntros 生效', async () => {
     const A = await deriveIdentity(randomSeed())

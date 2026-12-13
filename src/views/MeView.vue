@@ -8,6 +8,7 @@ import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
 import { probeNetworkVersion } from '../core/version-beacon'
 import { relay } from '../core/relay'
 import { useI18n } from '../i18n/composables/useI18n'
+import { areaShort } from '../core/meet-regions'
 
 const store = useAppStore()
 const router = useRouter()
@@ -21,6 +22,23 @@ const myBio = ref('')
 const myAvatar = ref('')
 const notifyState = ref('')
 const displayNC = computed(() => store.myNC)
+const meetBadge = computed(() => store.meetBadge?.total || 0)
+const meetSub = computed(() => {
+  const st = store.meetStatus
+  if (!st || st.status === 'never') return t('meet.sub.never')
+  if (st.status === 'offline') return t('meet.sub.offline')
+  if (st.status === 'revoked') return t('meet.sub.revoked')
+  if (st.status === 'expired') return t('meet.sub.expired')
+  const area = areaShort(st.area)
+  return st.hours <= 1
+    ? t('meet.sub.onlineLess', { area })
+    : t('meet.sub.online', { area, n: st.hours })
+})
+function openMeet() {
+  const status = store.meetStatus?.status
+  if (status === 'online') router.push('/meet')
+  else router.push('/meet/setup')
+}
 const relayStatus = ref(relay.getStatus())
 const relayCounts = ref(relay.getStatusCounts())
 let relayTimer: ReturnType<typeof setInterval> | null = null
@@ -100,7 +118,7 @@ onMounted(() => {
   relayTimer = setInterval(() => { relayStatus.value = relay.getStatus(); relayCounts.value = relay.getStatusCounts() }, 2000)
 })
 onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
-onActivated(() => { loadMyProfile() })
+onActivated(() => { loadMyProfile(); void store.meetRefresh() })
 </script>
 
 <template>
@@ -143,6 +161,16 @@ onActivated(() => { loadMyProfile() })
 
       <!-- 分组二：设置与工具 -->
       <div class="nc-cellgrp">
+        <!-- v1.1：遇见主入口；一行三态 + 未读蓝角标，收件箱不在这一行 -->
+        <div class="nc-cell nc-meet-entry" role="button" tabindex="0" @click="openMeet">
+          <svg class="nc-cell__ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5.5-5.5 2 2-5.5 5.5-2Z"/></svg>
+          <span class="nc-meet-entry__label">
+            <span class="nc-cell__label">{{ t('meet.entry') }}</span>
+            <span class="nc-meet-entry__sub">{{ meetSub }}</span>
+          </span>
+          <span v-if="meetBadge" class="nc-meet-entry__badge">{{ meetBadge > 99 ? '99+' : meetBadge }}</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
+        </div>
         <div class="nc-cell" role="button" tabindex="0" @click="enableNotify">
           <span class="nc-cell__label">{{ t('me.notify.title') }}</span>
           <span class="nc-cell__value">{{ notifyState }}</span>
@@ -215,4 +243,7 @@ onActivated(() => { loadMyProfile() })
 .nc-profile-hero { border: 1px solid var(--border); border-radius: 12px; }
 .nc-cellgrp .nc-cell { min-height: 52px; }
 
+.nc-meet-entry__label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nc-meet-entry__sub { color: var(--text-tertiary); font-size: 11px; }
+.nc-meet-entry__badge { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--primary); color: var(--on-primary); font-size: 10px; line-height: 16px; text-align: center; }
 </style>

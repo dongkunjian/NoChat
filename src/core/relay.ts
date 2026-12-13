@@ -144,6 +144,11 @@ export class RelayClient {
   private handlers = new Set<Handler>()
   private myPub = ''
   private authors: string[] = []
+  /** 遇见：订阅的区域列表（kind 1061 的 a 标签） */
+  private areas: string[] = []
+  /** 遇见：本人的临时身份 pubkey（临时对话事件 #p 指向它） */
+  private tempPub = ''
+  private extraRecipients: string[] = []
   private relays: RelayConfig[] = []
   private since = 0
   private health = new Map<string, RelayHealth>()
@@ -331,9 +336,11 @@ export class RelayClient {
     return pool.map(({ url, ws }) => ({ url, ws }))
   }
 
-  configure(myPub: string, relays: RelayConfig[], authors: string[] = []) {
+  configure(myPub: string, relays: RelayConfig[], authors: string[] = [], areas: string[] = [], extraRecipients: string[] = []) {
     this.myPub = myPub
     this.authors = authors
+    this.areas = areas.filter(Boolean)
+    this.extraRecipients = extraRecipients.filter(x => x && x !== myPub)
     const next = relays.filter(r => r.enabled)
     const nextUrls = new Set(next.map(r => r.url))
     // 配置变更后清理被移除/禁用的地址，防止「换一个/重试」后还挂着旧 socket 和旧定时器
@@ -425,11 +432,17 @@ export class RelayClient {
         opened = true
         this.recordSuccess(r.url) // 连接成功即清零失败、闭合发布熔断
         this.notifyOpen(r.url)
+        const recipients = [this.myPub, ...this.extraRecipients]
         const filters: any[] = [
-          { [tagFilter(TAGS.recipient)]: [this.myPub], since: this.since },
+          { [tagFilter(TAGS.recipient)]: recipients, since: this.since },
           { kinds: [EVENT_KIND.GROUP], since: this.since }
         ]
         if (this.authors.length) filters.push({ authors: this.authors, kinds: [EVENT_KIND.PROFILE], since: this.since })
+        // 遇见：只订阅用户手选的区县；中继看不到更精确的位置。
+        if (this.areas.length) filters.push({
+          kinds: [EVENT_KIND.AREA_CARD, EVENT_KIND.AREA_REVOKE],
+          [tagFilter(TAGS.audience)]: this.areas, since: this.since
+        })
         ws.send(JSON.stringify(['REQ', 'nochat-sub', ...filters]))
       }
       ws.onmessage = (m) => {

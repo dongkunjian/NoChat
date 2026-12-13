@@ -217,6 +217,7 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
       >
         <template #actions>
           <button class="nc-btn nc-btn--ghost nc-btn--block" :aria-label="t('msg.createGroup')" @click="createGroup">{{ t('msg.createGroup') }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block" @click="router.push('/meet/setup')">{{ t('meet.coldStart') }}</button>
           <button class="nc-btn nc-btn--ghost nc-btn--block" :aria-label="t('me.devices.title')" @click="router.push('/devices')">{{ t('me.devices.title') }}</button>
         </template>
       </NcEmptyState>

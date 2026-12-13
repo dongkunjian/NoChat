@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import NcIcon from '../components/NcIcon.vue'
 import NcEmptyState from '../components/NcEmptyState.vue'
-import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import type { Contact, FriendRequest } from '../core/types'
 import type { Intro } from '../core/intro'
@@ -10,11 +10,15 @@ import { useI18n } from '../i18n/composables/useI18n'
 
 const store = useAppStore()
 const router = useRouter()
+const route = useRoute()
 const { t } = useI18n()
 const toast = ref('')
 const busyPub = ref('')
 const mutuals = ref<Record<string, Contact[]>>({})
-const tab = ref<'requests' | 'intros'>('requests')
+const tab = ref<'requests' | 'intros'>(String(route.query.tab || '') === 'intros' ? 'intros' : 'requests')
+const unreadReq = computed(() => store.unreadRequests || 0)
+const unreadIntro = computed(() => store.unreadIntros || 0)
+const readIntroIds = computed(() => store.introsRead || [])
 const confirmClear = ref(false)
 
 const list = computed(() => [...store.requests].sort((a, b) => b.ts - a.ts))
@@ -44,6 +48,8 @@ function openMutual(pub: string) {
   router.push({ path: `/mutual/${pub}`, query: { from: 'requests' } })
 }
 
+onMounted(() => { void selectTab(tab.value) })
+
 function flash(msg: string) {
   toast.value = msg
   setTimeout(() => { if (toast.value === msg) toast.value = '' }, 3000)
@@ -58,7 +64,17 @@ function timeOf(ts: number): string {
   return `${d.getMonth() + 1}/${d.getDate()}`
 }
 
-function openIntro(i: Intro) { router.push({ path: '/intro', query: { id: i.id } }) }
+function isFriend(i: Intro): boolean { return store.contactList.some(c => c.pubkey === i.target.pubkey) }
+async function openIntro(i: Intro) {
+  if (isFriend(i)) { router.push('/chat/' + i.target.pubkey); return }
+  await store.markIntroRead(i.id)
+  router.push('/intro/' + i.id)
+}
+async function selectTab(next: 'requests' | 'intros') {
+  tab.value = next
+  if (next === 'requests') await store.markRequestsSeen?.()
+  else await store.markIntrosSeen?.()
+}
 
 async function clearAllIntros() {
   confirmClear.value = false
@@ -109,14 +125,14 @@ async function ignore(r: FriendRequest) {
         type="button"
         class="nc-tabs__item"
         :class="{ 'is-on': tab === 'requests' }"
-        @click="tab = 'requests'"
-      >{{ t('requests.tab.requests') }}<span v-if="list.length" class="nc-tabs__n">{{ list.length }}</span></button>
+        @click="selectTab('requests')"
+      >{{ t('requests.tab.requests') }}<span v-if="unreadReq" class="nc-tabs__n">{{ unreadReq }}</span></button>
       <button
         type="button"
         class="nc-tabs__item"
         :class="{ 'is-on': tab === 'intros' }"
-        @click="tab = 'intros'"
-      >{{ t('intro.tab') }}<span v-if="introList.length" class="nc-tabs__n">{{ introList.length }}</span></button>
+        @click="selectTab('intros')"
+      >{{ t('intro.tab') }}<span v-if="unreadIntro" class="nc-tabs__n">{{ unreadIntro }}</span></button>
     </div>
 
     <div class="nc-page__body nc-page__scroll">
@@ -174,9 +190,11 @@ async function ignore(r: FriendRequest) {
               <img v-if="i.by.avatar" :src="i.by.avatar" :alt="introName(i)" />
               <template v-else>{{ introName(i).slice(0, 1) }}</template>
             </span>
+            <span v-if="!readIntroIds.includes(i.id)" class="nc-intro-item__dot"></span>
             <span class="nc-intro-item__body">
               <span class="nc-intro-item__line">{{ introLine(i) }}</span>
-              <span v-if="i.note" class="nc-intro-item__note">{{ i.note }}</span>
+              <span v-if="isFriend(i)" class="nc-intro-item__note">{{ t('intro.alreadyFriends') }}</span>
+              <span v-else-if="i.note" class="nc-intro-item__note">{{ i.note }}</span>
             </span>
             <span class="nc-intro-item__time">{{ timeOf(i.ts) }}</span>
           </button>
@@ -222,6 +240,7 @@ async function ignore(r: FriendRequest) {
 .nc-intro-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 64px; padding: var(--space-3); border: 0; border-bottom: 1px solid var(--row-line); background: var(--surface); text-align: left; cursor: pointer; }
 .nc-intro-item:last-child { border-bottom: 0; }
 .nc-intro-item__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nc-intro-item__dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--primary); }
 .nc-intro-item__line { color: var(--text); font-size: var(--font-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nc-intro-item__note { color: var(--text-tertiary); font-size: var(--font-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nc-intro-item__time { flex: none; color: var(--text-tertiary); font-size: var(--font-xs); }
