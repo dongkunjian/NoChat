@@ -284,12 +284,16 @@ const router = createRouter({
   routes
 })
 
-// 浏览器标题跟随路由（02 篇 §3.1 titleKey）。i18n 接管后这里改成按 titleKey 取词条即可。
+// 标题跟随路由（02 篇 §3.1 titleKey）。i18n 接管后这里改成按 titleKey 取词条即可。
 router.afterEach((to) => {
   if (typeof document === 'undefined') return
   const title = (to.meta as Record<string, unknown>).title
-  // 标题等于 DEFAULT_TITLE（如欢迎页）时不再拼接，避免「NoChat · NoChat」双标题
-  document.title = typeof title === 'string' && title && title !== DEFAULT_TITLE ? `${title} · NoChat` : DEFAULT_TITLE
+  // BUG-1 修复：PC/平板 5 条路由的 title 已自带「· NoChat」，不再重复拼成「消息 · NoChat · NoChat」。
+  if (typeof title !== 'string' || !title || title === DEFAULT_TITLE) {
+    document.title = DEFAULT_TITLE
+    return
+  }
+  document.title = /[·•]\s*NoChat$/.test(title) ? title : `${title} · NoChat`
 })
 
 export default router
