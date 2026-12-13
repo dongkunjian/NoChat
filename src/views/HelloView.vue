@@ -43,7 +43,7 @@ async function send() {
   busy.value = true
   failed.value = false
   try {
-    await store.sendFriendRequest(contact.value.profile, text.value.trim())
+    await store.sendFriendRequest(JSON.stringify({ p: contact.value.profile, ts: Date.now() }), text.value.trim())
     flash(t('hello.sent'))
     setTimeout(back, 350)
   } catch {

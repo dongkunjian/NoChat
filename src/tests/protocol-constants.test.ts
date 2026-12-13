@@ -56,6 +56,10 @@ describe('EVENT_KIND 号段（03 §2.5）', () => {
     expect(EVENT_KIND.WAKE_GRANT).toBe(1037)
   })
 
+  it('1060–1064 社交段锁值（Lead 裁决：1018–1022 已被圈子占用，改空闲号段）', () => {
+    expect(EVENT_KIND.INTRO).toBe(1060)
+  })
+
   it('1040–1044 群段锁值', () => {
     expect(EVENT_KIND.GROUP_JOIN_REQUEST).toBe(1040)
     expect(EVENT_KIND.GROUP_JOIN_DECIDE).toBe(1041)
@@ -69,10 +73,11 @@ describe('EVENT_KIND 号段（03 §2.5）', () => {
     expect(new Set(values).size).toBe(values.length)
   })
 
-  it('没有落在别人的段里：圈子段 1018–1023、控制段 1030–1037、群段 1040–1044、通话段 1050', () => {
+  it('没有落在别人的段里：圈子段 1018–1023、控制段 1030–1037、群段 1040–1044、通话段 1050、社交段 1060–1064', () => {
     const inRange = (v: number, lo: number, hi: number) => v >= lo && v <= hi
     const allowed = (v: number) =>
-      inRange(v, 1001, 1023) || inRange(v, 1030, 1037) || inRange(v, 1040, 1044) || inRange(v, 1050, 1050)
+      inRange(v, 1001, 1023) || inRange(v, 1030, 1037) || inRange(v, 1040, 1044)
+      || inRange(v, 1050, 1050) || inRange(v, 1060, 1064)
     for (const [name, value] of Object.entries(EVENT_KIND)) {
       expect(allowed(value), `${name}=${value} 不在已登记号段内`).toBe(true)
     }

@@ -50,7 +50,7 @@ async function send() {
   failed.value = false
   try {
     const results = await Promise.all(picked.value.map(pub =>
-      store.introduce(target.value!.profile || target.value!, pub, note.value.trim())
+      store.introduce(target.value!.profile!, pub, note.value.trim())
     ))
     if (results.some(ok => !ok)) throw new Error('partial')
     flash(t('intro.sent', { name: targetName.value, n: picked.value.length }))
