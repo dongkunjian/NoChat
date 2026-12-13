@@ -4,69 +4,213 @@
 import { getIdentity, getContact, putContact, listContacts, getGroup, putGroup, putMessage, listMessages, getProfile, putProfile, nextSeq, markSeen, bumpSeqFloor } from './db'
 import { encryptFor, decryptFrom, encryptSym, decryptSym, makeGroupKey, sign, verify } from './crypto'
 import { buildSignedEvent, bodyToJson, jsonToBody, profileCanonical, type MessageBody } from './events'
-import { EVENT_KIND, type Message, type WireEvent, type Member, type Group } from './types'
-import { relay, ackToMessageStatus, type AckResult } from './relay'
+import { EVENT_KIND, type Message, type MessageStatus, type WireEvent, type Member, type Group } from './types'
+import { relay, type AckResult } from './relay'
 import { randomUuid } from './capabilities'
 import { publishSelfSync, receiveSelfSync, syncGroupPut, syncGroupDel } from './sync'
 
-// 发送失败自动重试：1s/2s/4s 退避，最多 3 次；期间状态 retrying / sending。
-// 关键：不阻塞发送方 UI——消息先落本地（status=sending），立即返回；
-// 后台等中继 OK 回执：delivered→sent、failed→重发/失败、unconfirmed→保持 sending，
-// 绝不把「写进 socket」当成「已发送」（03 §2.6.1 C-10）。
+// 消息快路径：本地先落库秒显；网络侧只做「尽力投递 + 有界重试」。
+// 只用 relay 现有公共 API：publish / publishWithAck / hasConnection / onOpen；不改 wire。
+// 状态写入合并：同一条消息在同一轮微任务里多次改状态，只写最终一次（putMessage 一次）。
 const RETRY_DELAYS = [1000, 2000, 4000]
-/** OK 回执等待窗口与首轮重试间隔对齐：宁可多问一次，也不谎报成功。 */
+/** OK 等待窗口与首轮重试间隔对齐：宁可多确认一次，也不把 socket 写入当已送达。 */
 const ACK_WAIT_MS = RETRY_DELAYS[0]
+/** 初始投递 + 3 次退避重试；之后收敛：明确失败才 failed，未确认保持 sending。 */
+const MAX_SEND_ATTEMPTS = RETRY_DELAYS.length + 1
 
-async function publishForAck(ev: WireEvent): Promise<AckResult> {
-  const ack = await relay.publishWithAck(ev, ACK_WAIT_MS)
-  // 兼容只实现 publish 的适配层/测试桩（无 sockets → publishWithAck 立即 no relay online）：
-  // 若传统 publish 确实收下事件，也只按「未确认」处理，绝不写 sent。
-  if (ack.status === 'failed' && ack.message === 'no relay online' && relay.publish(ev)) {
-    return { id: ev.id, status: 'unconfirmed', message: 'published without OK' }
+type SendOutcome = 'delivered' | 'unconfirmed' | 'offline' | 'rejected'
+
+interface SendTaskBase {
+  key: string
+  attempts: number
+  nextAttemptAt: number
+  token: string
+}
+interface EventTask extends SendTaskBase {
+  kind: 'event'
+  ev: WireEvent
+  msg?: Message
+}
+interface SelfSyncTask extends SendTaskBase {
+  kind: 'self-sync'
+  packet: Parameters<typeof publishSelfSync>[0]
+}
+type SendTask = EventTask | SelfSyncTask
+
+let sendQueue: SendTask[] = []
+let pumpTimer: ReturnType<typeof setTimeout> | null = null
+let pumping = false
+let pumpAgain = false
+let openHookRegisteredOn: ((cb: (url: string) => void) => () => void) | null = null
+const activeTaskByMsgId = new Map<string, string>()
+
+const statusWrites = new Map<string, Message>()
+let statusFlushScheduled = false
+
+/** 合并状态写入：同一条消息本轮只保留最终状态，避免 sending→retrying→sent 连写三次库。 */
+export function queueMessageStatus(msg: Message, status: MessageStatus): void {
+  if (msg.status === status) return
+  msg.status = status
+  statusWrites.set(msg.id, msg)
+  if (!statusFlushScheduled) {
+    statusFlushScheduled = true
+    Promise.resolve().then(() => { void flushStatusWrites() })
   }
-  return ack
 }
 
-async function publishWithRetry(ev: WireEvent, msg: Message): Promise<void> {
-  let ack = await publishForAck(ev)
-  if (ack.status === 'delivered') {
-    msg.status = ackToMessageStatus(ack) // sent：中继明确回了 OK true
-    await putMessage(msg)
-    return
-  }
-  // 未确认保持 sending（UI 显示「发送中…」）；明确拒收进入 retrying。
-  msg.status = ack.status === 'unconfirmed' ? ackToMessageStatus(ack) : 'retrying'
-  await putMessage(msg)
-  // 后台重试，不 await 完整个序列
-  void (async () => {
-    for (const delay of RETRY_DELAYS) {
-      await new Promise(r => setTimeout(r, delay))
-      ack = await publishForAck(ev)
-      if (ack.status === 'delivered') {
-        msg.status = ackToMessageStatus(ack)
-        await putMessage(msg)
-        return
-      }
-      msg.status = ack.status === 'unconfirmed' ? ackToMessageStatus(ack) : 'retrying'
-      await putMessage(msg)
-    }
-    // 三轮都没有 OK：只有明确被拒才标 failed；未确认保守留 sending，绝不谎报。
-    if (msg.status === 'retrying') {
-      msg.status = 'failed'
-      await putMessage(msg)
-    }
-  })()
+/** 排空合并中的状态写入（测试/启动排空用）。 */
+export async function flushStatusWrites(): Promise<void> {
+  statusFlushScheduled = false
+  if (!statusWrites.size) return
+  const batch = Array.from(statusWrites.values())
+  statusWrites.clear()
+  await Promise.all(batch.map(m => putMessage(m).catch(() => {})))
 }
 
-// 副本投递：失败（离线）不阻塞发送，静默重试一次（方案 §3.1.4）。
-// 副本去重靠 L2（clientId），重复投递无副作用。
-async function publishSelfSyncWithRetry(packet: Parameters<typeof publishSelfSync>[0]): Promise<void> {
+function relayOnline(): boolean {
+  try { return typeof relay.hasConnection === 'function' && relay.hasConnection() } catch { return false }
+}
+
+/** relay.onOpen 是现有公共钩子；测试桩换方法引用时，下一次入队会自动重新绑定。 */
+function ensureOpenHook(): void {
+  const hook = relay.onOpen
+  if (typeof hook !== 'function' || openHookRegisteredOn === hook) return
+  openHookRegisteredOn = hook
+  try {
+    hook.call(relay, () => { if (sendQueue.length) void pumpSendQueue() })
+  } catch { /* 老桩无 onOpen：仍按 hasConnection + 有界重试工作 */ }
+}
+
+function eventTaskKey(ev: WireEvent): string {
+  // 重发会重建事件、换 id，但内容（含 clientId/seq）不变；用 pub+kind+content 合并队列项。
+  return `event:${ev.pub}:${ev.kind}:${ev.content}`
+}
+function selfSyncTaskKey(packet: Parameters<typeof publishSelfSync>[0]): string {
+  return `sync:${packet.op}:${packet.sid}:${packet.conv}:${packet.kind}:${packet.from}`
+}
+
+function schedulePump(): void {
+  if (pumpTimer) { clearTimeout(pumpTimer); pumpTimer = null }
+  if (!sendQueue.length) return
+  const earliest = sendQueue.reduce((min, t) => Math.min(min, t.nextAttemptAt), Infinity)
+  const wait = Number.isFinite(earliest) ? Math.max(0, earliest - Date.now()) : 0
+  pumpTimer = setTimeout(() => { pumpTimer = null; void pumpSendQueue() }, wait)
+}
+
+function removeTask(task: SendTask): void {
+  sendQueue = sendQueue.filter(t => t !== task)
+  if (task.kind === 'event' && task.msg && activeTaskByMsgId.get(task.msg.id) === task.token) {
+    activeTaskByMsgId.delete(task.msg.id)
+  }
+}
+
+function upsertTask(task: SendTask, force = false): void {
+  const idx = sendQueue.findIndex(t => t.key === task.key)
+  if (idx >= 0) {
+    if (!force) return
+    const prev = sendQueue[idx]
+    if (prev.kind === 'event' && prev.msg && activeTaskByMsgId.get(prev.msg.id) === prev.token) {
+      activeTaskByMsgId.delete(prev.msg.id)
+    }
+    sendQueue[idx] = task
+  } else {
+    sendQueue.push(task)
+  }
+  if (task.kind === 'event' && task.msg) activeTaskByMsgId.set(task.msg.id, task.token)
+  if (pumping) pumpAgain = true
+  else if (relayOnline()) schedulePump()
+}
+
+function enqueueEventTask(ev: WireEvent, msg?: Message, force = false): void {
+  ensureOpenHook()
+  upsertTask({ kind: 'event', key: eventTaskKey(ev), ev, msg, attempts: 0, nextAttemptAt: 0, token: randomUuid() }, force)
+}
+
+function enqueueSelfSyncTask(packet: Parameters<typeof publishSelfSync>[0]): void {
+  ensureOpenHook()
+  upsertTask({ kind: 'self-sync', key: selfSyncTaskKey(packet), packet, attempts: 0, nextAttemptAt: 0, token: randomUuid() })
+}
+
+async function publishEventOnce(ev: WireEvent): Promise<{ outcome: SendOutcome; ack?: AckResult }> {
+  try {
+    const ack = await relay.publishWithAck(ev, ACK_WAIT_MS)
+    if (ack.status === 'delivered') return { outcome: 'delivered', ack }
+    if (ack.status === 'unconfirmed') return { outcome: 'unconfirmed', ack }
+    // 「no relay online」是链路问题，不是中继拒收：入队等 onOpen，不判 failed。
+    if (ack.message === 'no relay online' || !relayOnline()) {
+      // 兼容只有 publish 的测试桩：socket 真收下也只按「未确认」，绝不写 sent。
+      if (relay.publish(ev)) return { outcome: 'unconfirmed', ack: { id: ev.id, status: 'unconfirmed', message: 'published without OK' } }
+      return { outcome: 'offline', ack }
+    }
+    return { outcome: 'rejected', ack }
+  } catch (e) {
+    return { outcome: 'rejected', ack: { id: ev.id, status: 'failed', message: String((e as { message?: string })?.message || e) } }
+  }
+}
+
+async function publishSelfSyncOnce(packet: Parameters<typeof publishSelfSync>[0]): Promise<SendOutcome> {
   try {
     const ev = await publishSelfSync(packet)
-    if (ev) return
-    await new Promise(r => setTimeout(r, RETRY_DELAYS[0]))
-    await publishSelfSync(packet)
-  } catch { /* 副本失败不影响发送主流程 */ }
+    if (ev) return 'delivered' // 仅表示副本交给中继；副本没有 OK API，不改主消息状态
+    return relayOnline() ? 'unconfirmed' : 'offline'
+  } catch { return 'rejected' }
+}
+
+function applyOutcome(task: SendTask, outcome: SendOutcome, ack?: AckResult): void {
+  if (outcome === 'delivered') { removeTask(task); return }
+  if (outcome === 'offline') { task.nextAttemptAt = 0; return } // 只等 onOpen，不计时、不判失败
+
+  task.attempts += 1
+  const exhausted = task.attempts >= MAX_SEND_ATTEMPTS
+  const delay = RETRY_DELAYS[Math.min(task.attempts - 1, RETRY_DELAYS.length - 1)]
+
+  if (task.kind === 'event' && task.msg) {
+    const stillActive = activeTaskByMsgId.get(task.msg.id) === task.token
+    if (stillActive) {
+      if (outcome === 'rejected') queueMessageStatus(task.msg, exhausted ? 'failed' : 'retrying')
+      else queueMessageStatus(task.msg, 'sending') // unconfirmed：继续显示发送中，绝不谎报 sent/failed
+    }
+  }
+
+  if (exhausted) {
+    // 收敛：到达上限就退出队列；未确认留 sending（等用户手动重试），明确失败才 failed。
+    removeTask(task)
+    return
+  }
+  task.nextAttemptAt = Date.now() + delay
+  void ack // 回执详情只用于判定，状态文案不扩大语义
+}
+
+async function deliverTask(task: SendTask): Promise<void> {
+  if (task.kind === 'event') {
+    const { outcome, ack } = await publishEventOnce(task.ev)
+    applyOutcome(task, outcome, ack)
+  } else {
+    applyOutcome(task, await publishSelfSyncOnce(task.packet))
+  }
+}
+
+async function pumpSendQueue(): Promise<void> {
+  if (pumpTimer) { clearTimeout(pumpTimer); pumpTimer = null }
+  if (pumping) { pumpAgain = true; return }
+  pumping = true
+  try {
+    do {
+      pumpAgain = false
+      if (!sendQueue.length || !relayOnline()) break
+      const due = sendQueue.filter(t => t.nextAttemptAt <= Date.now())
+      if (!due.length) break
+      for (const task of due) {
+        if (!sendQueue.includes(task)) continue
+        if (!relayOnline()) { task.nextAttemptAt = 0; break }
+        await deliverTask(task)
+      }
+    } while (pumpAgain && sendQueue.length)
+  } finally {
+    pumping = false
+    // 离线时不挂定时器空转，等 relay.onOpen 再 flush。
+    if (sendQueue.length && relayOnline()) schedulePump()
+  }
 }
 
 // 构造「给自己的副本」包体（方案 §3.1.2 的 payload 格式）
@@ -124,10 +268,7 @@ export async function sendSelfNote(body: Omit<MessageBody, 'v' | 'clientId'>): P
     ev: { id: msg.id, pub: id.edPubHex, created_at: Math.floor(msg.ts / 1000), kind: EVENT_KIND.SELF_SYNC, tags: [['p', id.edPubHex], ['v', '1']], content, sig: '' },
     ts: msg.ts
   })
-  const ok = await publishSelfSync(packet)
-  msg.status = ok ? 'sent' : 'sending'
-  await putMessage(msg)
-  if (!ok) void publishSelfSyncWithRetry(packet)
+  enqueueSelfSyncTask(packet)
   return msg
 }
 
@@ -148,12 +289,12 @@ export async function sendDM(toPub: string, body: Omit<MessageBody, 'v' | 'clien
     ciphertext: content, ts: ev.created_at * 1000, status: 'sending', seq, clientId: full.clientId
   }
   await putMessage(msg)
-  // 三步互不阻塞：本地落库 → 投递对外 → 投递副本（方案 §3.1.4）
-  void publishSelfSyncWithRetry(selfSyncPacket({
+  // 三步互不阻塞：本地落库 → 入队投递对外 → 入队投递副本（方案 §3.1.4）
+  enqueueEventTask(ev, msg)
+  enqueueSelfSyncTask(selfSyncPacket({
     op: 'msg', sid: full.clientId, conv: toPub, kind: 'dm',
     from: id.edPubHex, body: full, ev, ts: msg.ts
   }))
-  await publishWithRetry(ev, msg)
   return msg
 }
 
@@ -175,11 +316,11 @@ export async function sendGroup(groupId: string, body: Omit<MessageBody, 'v' | '
   }
   await putMessage(msg)
   // 群消息副本同理：conv = groupId，其他端解开来直接进该群的会话
-  void publishSelfSyncWithRetry(selfSyncPacket({
+  enqueueEventTask(ev, msg)
+  enqueueSelfSyncTask(selfSyncPacket({
     op: 'msg', sid: full.clientId, conv: groupId, kind: 'group',
     from: id.edPubHex, body: full, ev, ts: msg.ts
   }))
-  await publishWithRetry(ev, msg)
   return msg
 }
 
@@ -198,17 +339,16 @@ export async function retryMessage(msgId: string): Promise<boolean> {
     if (found) { target = found; break }
   }
   if (!target) return false
-  target.status = 'retrying'; await putMessage(target)
-  // 重建事件：content/原签名都在消息里没存 sig，改用原 ciphertext 重新签一个等价事件
-  // 但事件 id 由 content+时间决定，重发会得到新 id；为避免重复，这里只重发、去重靠 clientId。
+  // 状态写入走合并器；重发事件走同一个出站队列（force 覆盖同内容旧任务，避免重复堆积）。
+  queueMessageStatus(target, 'retrying')
+  // 重建事件：不存原 sig，用原 ciphertext 重新签一个等价事件；新 id 与老 id 都会被对端按 clientId/密文去重。
   const kind = target.to === id.edPubHex ? EVENT_KIND.SELF_NOTE : (target.kind === 'group' ? EVENT_KIND.GROUP : EVENT_KIND.DM)
   const tags = target.kind === 'group'
     ? [['g', target.groupId || target.convId], ['v', '1']]
     : [['p', target.to || id.edPubHex], ['v', '1']]
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, kind, tags, target.ciphertext)
-  const sent = relay.publish(ev)
-  target.status = sent ? 'sent' : 'failed'; await putMessage(target)
-  return sent
+  enqueueEventTask(ev, target, true)
+  return true // true = 重试已受理（离线也会入队等 onOpen），不代表已送达
 }
 
 // 兼容：列出本地所有群 id（chat.ts 里 groupList 来自 store，这里从 db 取）
@@ -269,10 +409,13 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
     await applyGroupKey(body, ev.pub, id.edPubHex)
     return null
   }
-  // 去重：事件 id + clientId 双保险，重放/回环事件直接丢弃。
+  // 去重：事件 id + clientId + 密文三重保险，重放/回环/重建事件的重复投递只落一条。
   // 注意：seq 由各设备独立生成，不能跨设备比较大小（会误杀），仅作记录与本地排序参考。
   const existing = await listMessages(convId)
-  if (existing.some(m => m.id === ev.id || (!!body.clientId && m.clientId === body.clientId))) return null
+  if (existing.some(m => m.id === ev.id || (!!body.clientId && m.clientId === body.clientId) || m.ciphertext === ev.content)) return null
+  if (!(await markSeen(convId, 'ev:' + ev.id))) return null
+  if (body.clientId && !(await markSeen(convId, 'client:' + body.clientId))) return null
+  if (!(await markSeen(convId, 'cipher:' + ev.content))) return null
 
   const msg: Message = {
     id: ev.id, convId, kind, from: ev.pub,

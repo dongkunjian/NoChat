@@ -107,38 +107,37 @@ describe('OK 回执四级规则（03 §2.6.1）', () => {
     expect(ack.message).toBe('no relay online')
   })
 
-  it('多中继：全部 OK true 才 delivered', async () => {
+  it('多中继：首个 OK true 即 delivered（最快有效回执胜出）', async () => {
     const r = connected(2)
     const ev = makeEvent()
     const p = r.publishWithAck(ev)
     FakeWS.instances[0].push(['OK', ev.id, true, ''])
-    // 只回了一条：还不能裁决（另一条中继可能拒收）
-    expect(r.pendingAckCount()).toBe(1)
+    const ack = await p
+    expect(ack.status).toBe('delivered')
+    expect(r.pendingAckCount()).toBe(0)
     FakeWS.instances[1].push(['OK', ev.id, true, ''])
-    expect((await p).status).toBe('delivered')
+    expect(r.pendingAckCount()).toBe(0)
   })
-
-  it('多中继：任一 OK false → 立刻 failed，不被后续 true 盖掉', async () => {
+  it('多中继：全部 OK false 才 failed（拒收原因带出）', async () => {
     const r = connected(2)
     const ev = makeEvent()
     const p = r.publishWithAck(ev)
-    FakeWS.instances[0].push(['OK', ev.id, true, ''])
-    FakeWS.instances[1].push(['OK', ev.id, false, 'rejected'])
+    FakeWS.instances[0].push(['OK', ev.id, false, 'rejected'])
+    expect(r.pendingAckCount()).toBe(1)
+    FakeWS.instances[1].push(['OK', ev.id, false, 'blocked'])
     const ack = await p
     expect(ack.status).toBe('failed')
-    expect(ack.relayUrl).toBe('wss://r1')
-    expect(ack.message).toBe('rejected')
+    expect(ack.message).toBe('blocked')
   })
-
-  it('多中继部分回执 + 超时 → unconfirmed（不因一条 true 就报成功）', async () => {
+  it('多中继部分回执 + 超时：首个 OK true 直接 delivered', async () => {
     const r = connected(2)
     const ev = makeEvent()
     const p = r.publishWithAck(ev)
     FakeWS.instances[0].push(['OK', ev.id, true, ''])
+    expect((await p).status).toBe('delivered')
     vi.advanceTimersByTime(ACK_TIMEOUT_MS)
-    expect((await p).status).toBe('unconfirmed')
+    expect(r.pendingAckCount()).toBe(0)
   })
-
   it('回执是别的 eventId → 忽略，不影响本次等待', async () => {
     const r = connected()
     const ev = makeEvent('mine')

@@ -25,6 +25,7 @@ let published: WireEvent[] = []
 function fakeRelay() {
   published = []
   ;(relay as any).publish = (ev: WireEvent) => { published.push(ev); return true }
+  ;(relay as any).publishWithAck = async (ev: WireEvent) => { published.push(ev); return { id: ev.id, status: 'delivered' as const } }
   ;(relay as any).hasConnection = () => true
   ;(relay as any).configure = () => {}
   ;(relay as any).connect = () => {}

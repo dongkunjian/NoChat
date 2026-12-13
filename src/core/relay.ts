@@ -2,8 +2,8 @@
 // 中继只看到密文与路由标签；本客户端负责验签、解密。中继可替换、可多开、断线重连。
 //
 // 抗封铁律（老板原始要求）：中继是「可替换的搬运工」，不是中心。
-// - 并发连接全部启用的中继，任一活着就能收发；publish 向所有在线中继广播。
-// - 每条连接独立记录健康度与退避，单条抖动不拖垮其他。
+// - 并发连接全部启用的中继，任一活着就能收发；publish 向所有健康在线中继并发广播。
+// - 每条连接独立记录健康度、RTT 与退避，单条抖动/拒收不拖垮其他。
 // - 没有「主中继」概念：任何一条断了，其余照常工作，这就是「人人都是服务器」。
 import type { WireEvent, RelayConfig, MessageStatus } from './types'
 import { EVENT_KIND, TAGS, tagFilter } from './types'
@@ -43,6 +43,21 @@ export const CONNECT_TIMEOUT_MS = 12000
 /** 全断超时降级时补入的「实测可达」公共种子上限（不设官方节点） */
 const FALLBACK_RELAY_COUNT = 3
 
+/** 主动延迟探测间隔：每 30 s 用轻量 REQ/CLOSE 量一次 RTT，不碰事件格式与签名。 */
+export const PROBE_INTERVAL_MS = 30000
+/** 单次探测等 EOSE 的上限：3 s 内没回应即视为半通/黑洞，计入失败。 */
+export const PROBE_TIMEOUT_MS = 3000
+/** 连续失败达到该次数即熔断，暂停向该中继发布/探测一个退避周期。 */
+export const CIRCUIT_FAIL_THRESHOLD = 3
+/** 发布熔断退避：10 s → 30 s → 60 s 封顶，与连接层 5/10/20 s 退避独立。 */
+export const CIRCUIT_BACKOFF_MS = [10000, 30000, 60000]
+/** 尚无实测 RTT 时的保守估值（ms）：已测得更快的中继自然排到前面。 */
+const UNKNOWN_LATENCY_MS = 120
+/** RTT 滑动窗口大小，避免一次抖动永久改变排序。 */
+const MAX_LATENCY_SAMPLES = 8
+/** 探测订阅前缀，避免与业务 subId 冲突。 */
+const PROBE_SUB_PREFIX = 'nochat-probe-'
+
 /** 回执 → 消息状态。未确认保持 sending（UI 显示「发送中…」），绝不写 sent。 */
 export function ackToMessageStatus(ack: AckResult): MessageStatus {
   if (ack.status === 'delivered') return 'sent'
@@ -50,16 +65,22 @@ export function ackToMessageStatus(ack: AckResult): MessageStatus {
   return 'sending'
 }
 
-/** 一条待确认的发布：记录「发给了几条中继 / 已回执几条 / 最后一个拒收原因」。 */
+/** 一条待确认的发布：首个 OK true 即裁决，拒收只记录不阻塞其它中继。 */
 interface PendingAck {
   resolve: (r: AckResult) => void
   timer: ReturnType<typeof setTimeout>
-  /** 实际写入的中继连接数（0 = 根本没发出去） */
+  /** 实际写入的中继连接数（send 抛错会减少；0 = 根本没发出去） */
   sentTo: number
-  /** 已收到 OK 的中继数 */
+  /** 已收到 OK true 的中继数（首个有效 OK 就裁决，通常最多 1） */
   replied: number
+  /** 已拒收的中继去重集合，防止同一条连接重复 OK false 把计数刷满 */
+  rejectedUrls: Set<string>
   /** 最近一次拒收（OK false）的原因 */
   lastError?: { url: string; message: string }
+  /** 发布时刻，用于把真实 ACK RTT 喂给健康评分 */
+  sentAt: number
+  /** 本次实际并发发布到的中继地址，超时时统一记失败 */
+  targets: string[]
 }
 
 /** 中继帧：NOTICE 日志（内容不可信，只用于健康度/提示，不改状态） */
@@ -77,7 +98,10 @@ export interface RelayClosed {
   ts: number
 }
 
-/** 单条中继连接的健康度（给 UI 展示「部分在线」用） */
+/** 发布熔断状态：closed 正常 / open 暂停发布 / half-open 试探恢复。 */
+export type RelayCircuitState = 'closed' | 'open' | 'half-open'
+
+/** 单条中继连接的健康度（给 UI 展示「部分在线」用；新增字段均为只读快照）。 */
 export interface RelayHealth {
   url: string
   state: 'connected' | 'connecting' | 'offline'
@@ -85,6 +109,28 @@ export interface RelayHealth {
   reconnectCount: number
   /** 最近一次失败原因（UI 如实显示「连接超时 / 连接失败」，不糊成「连接中」） */
   reason?: string
+  /** 健康评分 0–100，越高越优先；基于 RTT、成功/失败与熔断状态滚动更新。 */
+  score?: number
+  /** 最近 RTT 均值（ms），来自主动 EOSE 探测或真实 ACK；未测到为 undefined。 */
+  latencyMs?: number
+  /** 发布熔断状态快照。 */
+  circuit?: RelayCircuitState
+  /** open 状态预计结束时间（Date.now() 毫秒）；其它状态为 0。 */
+  circuitOpenUntil?: number
+}
+
+/** 中继运行时统计：不对外暴露引用，只通过 getHealth() 输出快照。 */
+interface RelayStats {
+  score: number
+  latencies: number[]
+  failures: number
+  successes: number
+  circuit: RelayCircuitState
+  circuitStep: number
+  openUntil: number
+  probeSubId?: string
+  probeAt: number
+  probeTimer?: ReturnType<typeof setTimeout>
 }
 
 /** 连接状态汇总：全在线 / 部分在线 / 连接中 / 全断 */
@@ -110,6 +156,12 @@ export class RelayClient {
   private disposed = false
   /** 等待 OK 回执的发布：eventId → 待裁决 */
   private pendingAcks = new Map<string, PendingAck>()
+  /** 每条中继的评分/RTT/熔断运行时数据，与连接层退避彼此独立。 */
+  private stats = new Map<string, RelayStats>()
+  /** 全局探测定时器：只在有配置时启动，disconnect 时清理。 */
+  private probeLoopTimer: ReturnType<typeof setInterval> | null = null
+  /** 探测订阅序号，保证 subId 唯一。 */
+  private probeSeq = 0
   /** 最近一条 NOTICE（中继限流/收费等提示，不改状态） */
   lastNotice: RelayNotice | null = null
   /** 最近一条 CLOSED（订阅被关，不静默吞） */
@@ -129,6 +181,154 @@ export class RelayClient {
 
   private notifyOpen(url: string) {
     for (const cb of this.openHandlers) { try { cb(url) } catch { /* 回调异常不影响连接层 */ } }
+  }
+
+  /** 取（或初始化）一条中继的运行时统计；内部方法专用。 */
+  private ensureStats(url: string): RelayStats {
+    let st = this.stats.get(url)
+    if (!st) {
+      st = {
+        score: 100, latencies: [], failures: 0, successes: 0,
+        circuit: 'closed', circuitStep: 0, openUntil: 0, probeAt: 0
+      }
+      this.stats.set(url, st)
+    }
+    return st
+  }
+
+  /** RTT 滑动均值；没测到时给保守估值，让实测更快的中继优先。 */
+  private latencyOf(st: RelayStats): number {
+    if (!st.latencies.length) return UNKNOWN_LATENCY_MS
+    let sum = 0
+    for (const ms of st.latencies) sum += ms
+    return sum / st.latencies.length
+  }
+
+  /** 成功一次：清失败计数、闭合熔断、提升评分，并把 RTT 纳入滑动窗口。 */
+  private recordSuccess(url: string, rttMs?: number) {
+    const st = this.ensureStats(url)
+    st.failures = 0
+    st.circuit = 'closed'
+    st.circuitStep = 0
+    st.openUntil = 0
+    st.successes++
+    st.score = Math.min(100, st.score + 5)
+    if (typeof rttMs === 'number' && Number.isFinite(rttMs)) {
+      st.latencies.push(Math.max(0, rttMs))
+      if (st.latencies.length > MAX_LATENCY_SAMPLES) st.latencies.shift()
+    }
+  }
+
+  /** 失败一次：扣分；连续失败到阈值即熔断退避，避免坏中继反复拖慢发布。 */
+  private recordFailure(url: string) {
+    const st = this.ensureStats(url)
+    st.failures++
+    st.score = Math.max(0, st.score - 25)
+    if (st.failures >= CIRCUIT_FAIL_THRESHOLD) {
+      st.circuit = 'open'
+      const delay = CIRCUIT_BACKOFF_MS[Math.min(st.circuitStep, CIRCUIT_BACKOFF_MS.length - 1)]
+      st.circuitStep = Math.min(st.circuitStep + 1, CIRCUIT_BACKOFF_MS.length - 1)
+      st.openUntil = Date.now() + delay
+      st.failures = 0 // 交给半开探测重新判定，避免一直累加到永久熔断
+    }
+  }
+
+  /** open 到期自动转 half-open，允许一次探测/发布来试探恢复。 */
+  private refreshCircuit(url: string): RelayStats {
+    const st = this.ensureStats(url)
+    if (st.circuit === 'open' && Date.now() >= st.openUntil) {
+      st.circuit = 'half-open'
+      st.openUntil = 0
+    }
+    return st
+  }
+
+  /** 清掉一条中继的探测帧与超时计时器。 */
+  private clearProbe(url: string, st?: RelayStats) {
+    const stat = st || this.stats.get(url)
+    if (!stat) return
+    if (stat.probeTimer) { clearTimeout(stat.probeTimer); stat.probeTimer = undefined }
+    stat.probeSubId = undefined
+    stat.probeAt = 0
+  }
+
+  /** 启动/停止轻量探测循环；不建新连接，只在已 OPEN 的 socket 上发 REQ。 */
+  private startProbeLoop() {
+    if (this.disposed || this.probeLoopTimer) return
+    this.probeLoopTimer = setInterval(() => this.probeAll(), PROBE_INTERVAL_MS)
+  }
+
+  private stopProbeLoop() {
+    if (!this.probeLoopTimer) return
+    clearInterval(this.probeLoopTimer as any)
+    this.probeLoopTimer = null
+  }
+
+  /** 对所有健康在线中继并发发一次探测；熔断中的到点会先转 half-open。 */
+  private probeAll() {
+    if (this.disposed) return
+    for (const [url, ws] of this.sockets) {
+      if (ws.readyState !== WebSocket.OPEN) continue
+      const st = this.refreshCircuit(url)
+      if (st.circuit === 'open') continue
+      if (st.probeSubId) continue // 上一条探测还没回，不叠加
+      const subId = `${PROBE_SUB_PREFIX}${++this.probeSeq}`
+      st.probeSubId = subId
+      st.probeAt = Date.now()
+      try {
+        // 只请求 0 条事件，等 EOSE 作为 RTT 信号；不改 Nostr 事件格式/签名/加密。
+        ws.send(JSON.stringify(['REQ', subId, { limit: 0, since: Math.floor(Date.now() / 1000) }]))
+      } catch {
+        this.clearProbe(url, st)
+        this.recordFailure(url)
+        continue
+      }
+      st.probeTimer = setTimeout(() => {
+        if (st.probeSubId !== subId) return
+        // 即使 socket 已被替换，也要释放 subId，否则新连接永远探测不了。
+        if (this.sockets.get(url) !== ws) { this.clearProbe(url, st); return }
+        this.clearProbe(url, st)
+        this.recordFailure(url)
+      }, PROBE_TIMEOUT_MS)
+    }
+  }
+
+  /** EOSE 对应探测订阅：算 RTT、成功恢复、闭合探测 REQ。 */
+  private handleProbeEose(url: string, subId: unknown) {
+    if (typeof subId !== 'string') return
+    const st = this.stats.get(url)
+    if (!st || st.probeSubId !== subId) return
+    const rtt = Math.max(0, Date.now() - st.probeAt)
+    this.clearProbe(url, st)
+    this.recordSuccess(url, rtt)
+    const ws = this.sockets.get(url)
+    if (ws?.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify(['CLOSE', subId])) } catch { /* ignore */ }
+    }
+  }
+
+  /**
+   * 发布目标：在线且未熔断者按「RTT + 健康罚分」升序；并发发送，先到先裁决。
+   * 全部在线中继都被熔断时降级取在线集合，保证「任一中继在线即可收发」不被熔断饿死。
+   */
+  private selectTargets(): { url: string; ws: WebSocket }[] {
+    const open = Array.from(this.sockets)
+      .filter(([, ws]) => ws.readyState === WebSocket.OPEN)
+      .map(([url, ws]) => ({ url, ws, st: this.refreshCircuit(url) }))
+    if (!open.length) return []
+    const healthy = open.filter(x => x.st.circuit !== 'open')
+    const pool = healthy.length ? healthy : open
+    pool.sort((a, b) => {
+      if (a.st.circuit !== b.st.circuit) {
+        if (a.st.circuit === 'half-open') return 1
+        if (b.st.circuit === 'half-open') return -1
+      }
+      const costA = this.latencyOf(a.st) + (100 - a.st.score) * 0.5
+      const costB = this.latencyOf(b.st) + (100 - b.st.score) * 0.5
+      if (costA !== costB) return costA - costB
+      return b.st.score - a.st.score
+    })
+    return pool.map(({ url, ws }) => ({ url, ws }))
   }
 
   configure(myPub: string, relays: RelayConfig[], authors: string[] = []) {
@@ -152,6 +352,8 @@ export class RelayClient {
       this.sockets.delete(url)
       this.health.delete(url)
       this.backoff.delete(url)
+      this.clearProbe(url)
+      this.stats.delete(url)
       try { ws.close() } catch { /* ignore */ }
     }
     this.relays = next
@@ -160,6 +362,7 @@ export class RelayClient {
     // 旧实现 configure 只改名单不建连，按钮点了等于没点。配置完成即补建连。
     this.disposed = false
     for (const r of next) this.connectOne(r)
+    this.startProbeLoop()
   }
 
   onEvent(h: Handler) { this.handlers.add(h); return () => this.handlers.delete(h) }
@@ -167,6 +370,7 @@ export class RelayClient {
   connect() {
     this.disposed = false
     for (const r of this.relays) this.connectOne(r)
+    this.startProbeLoop()
   }
 
   /** 立即重连（UI「重新连接」用）：清掉退避与等待中的定时器，立刻重建连接。 */
@@ -202,6 +406,8 @@ export class RelayClient {
     try {
       const ws = new WebSocket(r.url)
       let handshakeDone = false
+      let opened = false
+      let socketFailureRecorded = false
       /** 只处理一次握手结果；open 后的 close 仍走 onclose，不再被当作握手超时。 */
       const finishHandshake = () => {
         if (handshakeDone) return false
@@ -216,6 +422,8 @@ export class RelayClient {
         healthRef.lastErrorTs = 0
         healthRef.reason = ''
         this.backoff.set(r.url, 0) // 连上后重置退避
+        opened = true
+        this.recordSuccess(r.url) // 连接成功即清零失败、闭合发布熔断
         this.notifyOpen(r.url)
         const filters: any[] = [
           { [tagFilter(TAGS.recipient)]: [this.myPub], since: this.since },
@@ -245,8 +453,11 @@ export class RelayClient {
               this.lastClosed = { url: r.url, subId: String(arr[1] ?? ''), message: String(arr[2] ?? ''), ts: Date.now() }
               break
             case 'EOSE':
+              // 历史事件发完 / 探测订阅就绪：只认本客户端发出的 probe subId。
+              this.handleProbeEose(r.url, arr[1])
+              break
             default:
-              // EOSE＝历史事件发完了；握手类其余帧一律忽略
+              // 握手类其余帧一律忽略
               break
           }
         } catch { /* ignore malformed */ }
@@ -255,6 +466,8 @@ export class RelayClient {
         finishHandshake()
         if (this.sockets.get(r.url) !== ws) return // 已被超时/切换/reconnect 接替，忽略旧 socket
         this.sockets.delete(r.url)
+        this.clearProbe(r.url)
+        if (!opened && !socketFailureRecorded) { socketFailureRecorded = true; this.recordFailure(r.url) }
         healthRef.state = 'offline'
         healthRef.lastErrorTs = Date.now()
         healthRef.reason = healthRef.reason || '连接失败'
@@ -263,6 +476,7 @@ export class RelayClient {
       ws.onerror = () => {
         healthRef.lastErrorTs = Date.now()
         healthRef.reason = '连接失败'
+        if (!socketFailureRecorded) { socketFailureRecorded = true; this.recordFailure(r.url) }
         // 单中继失败不影响其他；onclose 或握手超时会负责重连
       }
       this.sockets.set(r.url, ws)
@@ -274,6 +488,8 @@ export class RelayClient {
         healthRef.lastErrorTs = Date.now()
         healthRef.reason = '连接超时'
         this.sockets.delete(r.url)
+        this.clearProbe(r.url)
+        if (!socketFailureRecorded) { socketFailureRecorded = true; this.recordFailure(r.url) }
         try { ws.close() } catch { /* ignore */ }
         this.scheduleReconnect(r)
         this.fallbackToPublicRelays()
@@ -324,6 +540,8 @@ export class RelayClient {
     this.health.delete(oldUrl)
     this.backoff.delete(oldUrl)
     this.fallbackUrls.delete(oldUrl)
+    this.clearProbe(oldUrl)
+    this.stats.delete(oldUrl)
     const rt = this.reconnectTimers.get(oldUrl)
     if (rt) { clearTimeout(rt); this.reconnectTimers.delete(oldUrl) }
     const ct = this.connectTimers.get(oldUrl)
@@ -336,10 +554,17 @@ export class RelayClient {
 
   /** 每条中继的健康度快照（复制，避免外部改内部状态）。 */
   getHealth(): RelayHealth[] {
-    return Array.from(this.health.values()).map(h => ({
-      url: h.url, state: this.wsState(h.url, h.state), lastErrorTs: h.lastErrorTs,
-      reconnectCount: h.reconnectCount, reason: h.reason
-    }))
+    return Array.from(this.health.values()).map(h => {
+      const st = this.refreshCircuit(h.url)
+      return {
+        url: h.url, state: this.wsState(h.url, h.state), lastErrorTs: h.lastErrorTs,
+        reconnectCount: h.reconnectCount, reason: h.reason,
+        score: st.score,
+        latencyMs: st.latencies.length ? this.latencyOf(st) : undefined,
+        circuit: st.circuit,
+        circuitOpenUntil: st.openUntil
+      }
+    })
   }
 
   private wsState(url: string, fallback: RelayHealth['state']): RelayHealth['state'] {
@@ -432,26 +657,29 @@ export class RelayClient {
 
   /**
    * 解析 `["OK", <eventId>, <bool>, <msg>]`（03 §2.6.1）。
-   * 只有「所有发出去的中继都回执了」才裁决，避免第一条 OK 就把其它中继的拒收盖掉：
-   * - 全部 true  → delivered
-   * - 任一 false → failed（拒收原因带出去，不静默）
-   * - 部分回执   → 继续等（超时兜底到 unconfirmed）
+   * P0 规则：发布并发、首个 OK true 即 delivered；OK false 只记录并扣分，
+   * 不阻塞其它中继；只有所有发布目标都拒收才立即 failed，否则超时兜底 unconfirmed。
    */
   private handleOk(relayUrl: string, id: unknown, ok: unknown, message: unknown) {
     if (typeof id !== 'string') return
     const pending = this.pendingAcks.get(id)
-    if (!pending) return // 不是我发的（或已超时裁决过）：忽略，不报错
-    const accepted = ok === true
-    pending.replied++
-    if (!accepted) {
-      pending.lastError = { url: relayUrl, message: String(message ?? '') }
-      this.settleAck(id, pending, {
-        id, status: 'failed', relayUrl, message: pending.lastError.message
-      })
+    if (!pending) return // 不是我发的（或已裁决过）：忽略，不报错
+    if (ok === true) {
+      pending.replied++
+      const rtt = Math.max(0, Date.now() - pending.sentAt)
+      this.recordSuccess(relayUrl, rtt) // 真实 ACK RTT 也喂给健康评分
+      this.settleAck(id, pending, { id, status: 'delivered', relayUrl, message: String(message ?? '') })
       return
     }
-    if (pending.replied >= pending.sentTo) {
-      this.settleAck(id, pending, { id, status: 'delivered', relayUrl, message: String(message ?? '') })
+    if (!pending.rejectedUrls.has(relayUrl)) {
+      pending.rejectedUrls.add(relayUrl)
+      pending.lastError = { url: relayUrl, message: String(message ?? '') }
+      this.recordFailure(relayUrl) // 拒收算一次坏中继，连续多次触发熔断
+    }
+    if (pending.rejectedUrls.size >= pending.sentTo) {
+      this.settleAck(id, pending, {
+        id, status: 'failed', relayUrl, message: pending.lastError?.message ?? 'rejected by all relays'
+      })
     }
   }
 
@@ -465,31 +693,45 @@ export class RelayClient {
   /**
    * 发布并等待中继回执（03 §2.6.1）。**已发送 ≠ 已送达**：
    * - 没有任何在线中继 → 立即 failed（根本发不出去，别让 UI 干等 10 s）
-   * - 中继回 OK false    → failed
-   * - 中继回 OK true     → delivered（只代表某个中继收下了）
-   * - 超时没有 OK        → unconfirmed（老中继/半通链路，状态留 sending）
+   * - 首个 OK true     → delivered（只代表某个中继收下了，就近最快者胜出）
+   * - 全部 OK false    → failed（拒收原因带出去）
+   * - 超时没有有效 OK  → unconfirmed（老中继/半通链路，状态留 sending）
    *
+   * 目标按 RTT/健康分排序后并发写入；单个 send 抛错或拒收不阻塞其它中继。
    * 永不 reject：调用方拿 AckResult 自行决定重试，避免未捕获的 rejection。
    */
   publishWithAck(ev: WireEvent, timeoutMs = ACK_TIMEOUT_MS): Promise<AckResult> {
-    const msg = JSON.stringify(['EVENT', ev])
-    let sentTo = 0
-    for (const ws of this.sockets.values()) {
-      if (ws.readyState === WebSocket.OPEN) { ws.send(msg); sentTo++ }
-    }
-    if (sentTo === 0) {
+    const targets = this.selectTargets()
+    if (!targets.length) {
       return Promise.resolve({ id: ev.id, status: 'failed', message: 'no relay online' })
     }
+    const msg = JSON.stringify(['EVENT', ev])
+    const sentToTargets = targets.map(x => x.url)
     return new Promise<AckResult>(resolve => {
       const timer = setTimeout(() => {
         const pending = this.pendingAcks.get(ev.id)
         if (!pending) return
+        for (const url of pending.targets) this.recordFailure(url) // 超时＝所有目标都没给出有效 OK
         this.settleAck(ev.id, pending, {
           id: ev.id, status: 'unconfirmed',
-          message: `no OK within ${timeoutMs}ms (${pending.replied}/${pending.sentTo} relays replied)`
+          message: `no OK within ${timeoutMs}ms (${pending.rejectedUrls.size} rejected/${pending.sentTo} sent)`
         })
       }, timeoutMs)
-      this.pendingAcks.set(ev.id, { resolve, timer, sentTo, replied: 0 })
+      // 先登记再发送，连同步回调 OK 的 mock 中继也不会丢回执。
+      const pending: PendingAck = {
+        resolve, timer, sentTo: sentToTargets.length, replied: 0,
+        rejectedUrls: new Set<string>(), sentAt: Date.now(), targets: sentToTargets
+      }
+      this.pendingAcks.set(ev.id, pending)
+      for (const { url, ws } of targets) {
+        try { ws.send(msg) } catch {
+          pending.sentTo--
+          this.recordFailure(url)
+        }
+      }
+      if (pending.sentTo <= 0) {
+        this.settleAck(ev.id, pending, { id: ev.id, status: 'failed', message: 'send failed on all relays' })
+      }
     })
   }
 
@@ -501,18 +743,20 @@ export class RelayClient {
   publish(ev: WireEvent): boolean {
     const msg = JSON.stringify(['EVENT', ev])
     let sent = false
-    for (const ws of this.sockets.values()) {
-      if (ws.readyState === WebSocket.OPEN) { ws.send(msg); sent = true }
+    for (const { url, ws } of this.selectTargets()) {
+      try { ws.send(msg); sent = true } catch { this.recordFailure(url) }
     }
     return sent
   }
 
   disconnect() {
     this.disposed = true
+    this.stopProbeLoop()
     for (const timer of this.reconnectTimers.values()) clearTimeout(timer)
     this.reconnectTimers.clear()
     for (const timer of this.connectTimers.values()) clearTimeout(timer)
     this.connectTimers.clear()
+    for (const url of this.stats.keys()) this.clearProbe(url)
     // 未决回执一律裁决为 unconfirmed：退出时不能留悬挂的 Promise
     for (const [id, pending] of this.pendingAcks) {
       this.settleAck(id, pending, { id, status: 'unconfirmed', message: 'disconnected' })
