@@ -10,6 +10,7 @@
 //   评论与点赞存在 `nochat-circle-comments` / `nochat-circle-likes`（按 postId 分桶）。
 // 绝不伪造：点赞人只显示本机真实记录 + 画布示例自带的两个人名（那是画布内容，不是编的计数）。
 import { computed, onMounted, ref } from 'vue'
+import NcIcon from '../components/NcIcon.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
@@ -43,7 +44,7 @@ const DEMO: CirclePost = {
   text: '周末爬了趟山，天气好到不像话。',
   imgs: [{ art: 'm1' }],
   time: '今天 09:18',
-  likes: ['❤️ 王悦、张三'],
+  likes: ['王悦、张三'],
   comments: [
     { name: '王悦', text: '景色真好 👍' },
     { name: '张三', text: '下次带我' }
@@ -87,13 +88,13 @@ const authorAvatar = computed(() => {
 })
 
 const comments = computed<CircleComment[]>(() => [...post.value.comments, ...extraComments.value])
-/** 点赞人一行：画布原文是「❤️ 王悦、张三」，我点了就接一个「我」在后面，不另造人数。 */
+/** 点赞人一行：线性心形图标 + 人名，我点了就接一个「我」在后面，不另造人数。 */
 const likeLine = computed(() => {
   const names = post.value.likes
-    .map(x => x.replace(/^❤️\s*/, ''))
+    .map(x => x.trim())
     .filter(Boolean)
   if (myLike.value) names.push('我')
-  return names.length ? `❤️ ${names.join('、')}` : ''
+  return names.length ? names.join('、') : ''
 })
 
 function flash(msg: string) {
@@ -130,7 +131,7 @@ onMounted(async () => {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ t('circle.detail.title') }}</span>
       <span class="nc-header__spacer" />
@@ -165,7 +166,8 @@ onMounted(async () => {
           <div class="d-mmeta">
             <span>{{ post.time }}</span>
             <button class="d-like" :aria-label="myLike ? '取消点赞' : '点赞'" @click="toggleLike">
-              {{ likeLine || `❤️ ${t('circle.like')}` }}
+              <NcIcon name="heart" :size="14" />
+              {{ likeLine || t('circle.like') }}
             </button>
           </div>
         </div>
@@ -222,6 +224,7 @@ onMounted(async () => {
 /* 画布 .mmeta 右侧那行点赞人：做成可点的轻按钮，点一下给自己加/撤赞（颜色跟画布一样是 --text-3，
    只靠末尾多一个「我」表示自己赞过，不换色、不加数字） */
 .d-like {
+  display: inline-flex; align-items: center; gap: 4px;
   padding: 0; border: 0; background: transparent;
   font-family: inherit; font-size: var(--font-xs); color: var(--text-tertiary);
   cursor: pointer; text-align: right;
@@ -244,16 +247,20 @@ onMounted(async () => {
 .d-compose { display: flex; gap: 8px; margin-top: 0; }
 .d-input {
   flex: 1; min-width: 0; height: 46px; padding: 0 14px;
-  border: 1px solid var(--row-line); border-radius: 9px;
+  border: 1px solid var(--row-line); border-radius: 12px;
   background: var(--surface); color: var(--text);
   font-family: inherit; font-size: 15px; outline: none;
 }
 .d-input::placeholder { color: var(--text-tertiary); }
-.d-input:focus { border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--focus-ring); }
+.d-input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }
 .d-send {
-  flex: none; padding: 0 18px; border: 0; border-radius: 9px;
+  flex: none; padding: 0 18px; border: 0; border-radius: 12px;
   background: var(--primary); color: var(--on-primary);
   font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
 }
 .d-send:disabled { opacity: .45; cursor: default; }
-</style>
+
+.nc-circle-card { border: 1px solid var(--border); border-radius: 12px; }
+
+/* 批次2视觉接线 */</style>
+

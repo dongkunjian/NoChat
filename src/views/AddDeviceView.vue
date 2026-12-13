@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 添加设备（唯一入口，方案 §1.2 路径 B / §2.3）
 //
 // 单页双角色，用 query 区分：
@@ -413,7 +414,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
   <section class="nc-page nc-page--form">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('device.title') }}</span>
     </header>
@@ -587,7 +588,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
       <template v-else-if="role === 'done'">
         <div class="nc-invite">
           <div class="nc-invite__ok">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            <NcIcon name="check" :size="18" />
           </div>
           <div class="nc-invite__name">{{ msg }}</div>
           <p v-if="detail" class="nc-hint">{{ detail }}</p>
@@ -596,7 +597,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
 
       <template v-else-if="role === 'error'">
         <div class="nc-invite">
-          <div class="nc-invite__ok nc-u-danger">×</div>
+          <div class="nc-invite__ok nc-u-danger"><NcIcon name="x" :size="34" /></div>
           <div class="nc-invite__name">{{ t('device.error.title') }}</div>
           <p class="nc-hint nc-warn">{{ msg }}</p>
           <p v-if="detail" class="nc-hint">{{ detail }}</p>
@@ -612,14 +613,14 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
 /* 默认扫码方向：取景框 280×280，与 FriendScanView 同口径 */
 .nc-dev-scan-frame {
   position: relative; width: 280px; height: 280px; margin: 6px auto 12px;
-  border: 2px solid var(--primary); border-radius: 14px; overflow: hidden;
+  border: 2px solid var(--primary); border-radius: 12px; overflow: hidden;
   display: flex; align-items: center; justify-content: center; background: var(--bg);
 }
 .nc-dev-scan-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .nc-dev-scan-ghost { width: 140px; height: 140px; color: var(--text-tertiary); opacity: .32; }
 .nc-dev-scan-line {
   position: absolute; left: 20px; right: 20px; top: 50%; height: 2px;
-  background: var(--primary); box-shadow: 0 0 8px var(--primary);
+  background: var(--primary);
   animation: nc-dev-scan-sweep 2.4s ease-in-out infinite;
 }
 @keyframes nc-dev-scan-sweep { 0%, 100% { transform: translateY(-96px); } 50% { transform: translateY(96px); } }
@@ -633,7 +634,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
   display: flex; align-items: center; justify-content: center; gap: 10px;
   margin: 18px auto 12px; padding: 16px 12px; max-width: 360px;
   background: var(--primary-soft); border: 1px solid var(--brand-line);
-  border-radius: 14px;
+  border-radius: 12px;
 }
 .nc-sas--dead { opacity: .5; }
 .nc-sas__part {
@@ -655,4 +656,26 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
   color: var(--text); font-variant-numeric: tabular-nums;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.nc-dev-scan-frame { border-radius: 12px; }
+.nc-sas { border-radius: 12px; }
+.nc-invite__ok { border-radius: 999px; }
 </style>

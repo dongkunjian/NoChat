@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 加好友 · 输入NC号（画布 #add-friend-no，01 篇 S13）
 // 画布口径：navbar「添加好友」→ 表单页 padding 16 → 输入框占位「请输入NC号」→ 整宽「查找」。
 // 三步串成一页：① 输入NC号（S13）→ ② 查找结果「添加」+ 留言（S14/S15）→ ③ 申请已发出（S16）。
@@ -121,7 +122,7 @@ function back() {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ title }}</span>
       <span class="nc-header__spacer"></span>
@@ -224,7 +225,7 @@ function back() {
   min-height: 46px;
   margin-bottom: 12px;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: 12px;
   border-color: var(--row-line);
   font-size: 15px;
 }
@@ -239,4 +240,8 @@ function back() {
 .nc-result__ico { width: 64px; height: 64px; margin: 0 auto 16px; display: block; color: var(--primary); }
 .nc-result__title { font-size: 18px; font-weight: 600; color: var(--text); }
 .nc-result__sub { margin-top: 8px; font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
-</style>
+
+.nc-form-hint { font-size: 13px; color: var(--text-tertiary); }
+.nc-field, .nc-input { border-radius: 8px; }
+
+/* 批次2视觉接线 */</style>

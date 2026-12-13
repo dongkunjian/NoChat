@@ -221,19 +221,13 @@ onUnmounted(() => {
 
     <!-- 好友请求已发出：对勾 + 一行字，1.2s 后自动返回 -->
     <div v-if="phase === 'ok'" class="nc-scan__done">
-      <svg class="nc-scan__ico nc-scan__ico--ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="9" />
-        <path d="m8 12 3 3 5-6" />
-      </svg>
+      <NcIcon name="check" :size="2" class="nc-scan__ico nc-scan__ico--ok" />
       <p class="nc-scan__tip">{{ t('friend.scan.sent') }}</p>
     </div>
 
     <!-- 码像名片但验签不过：一行字，1.6s 后自动回到取景继续扫 -->
     <div v-else-if="phase === 'fail'" class="nc-scan__done">
-      <svg class="nc-scan__ico nc-scan__ico--err" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="9" />
-        <path d="m9 9 6 6M15 9l-6 6" />
-      </svg>
+      <NcIcon name="x" :size="2" class="nc-scan__ico nc-scan__ico--err" />
       <p class="nc-scan__tip">{{ t('friend.scan.invalid') }}</p>
     </div>
   </div>
@@ -276,7 +270,7 @@ onUnmounted(() => {
   width: 30px;
   height: 30px;
   border: 3px solid #fff;
-  border-radius: 2px;
+  border-radius: 8px;
   opacity: .92;
 }
 .nc-scan__corner--tl { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
@@ -292,7 +286,6 @@ onUnmounted(() => {
   top: 8%;
   height: 2px;
   background: var(--primary);
-  box-shadow: 0 0 10px var(--primary);
   animation: nc-scan-sweep 2.2s ease-in-out infinite;
 }
 @keyframes nc-scan-sweep {
@@ -348,4 +341,7 @@ onUnmounted(() => {
   font-weight: 600;
   text-align: center;
 }
-</style>
+
+.nc-scan-view { background: #000; color: #fff; }
+
+/* 批次2视觉接线 */</style>

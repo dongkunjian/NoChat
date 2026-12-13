@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
+import NcEmptyState from '../components/NcEmptyState.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -47,20 +49,20 @@ async function ignore(r: FriendRequest) {
   <section class="nc-page nc-page--list nc-requests">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ t('contacts.newFriends') }}</span>
     </header>
 
     <div class="nc-page__body nc-page__scroll">
-      <div v-if="!list.length" class="nc-empty nc-empty--guide">
-        <div class="nc-empty__icon">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/></svg>
-        </div>
-        <div class="nc-empty__title">{{ t('requests.empty.title') }}</div>
-        <p class="nc-empty__desc">{{ t('requests.empty.desc') }}</p>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.push('/add-friend/no')">{{ t('requests.add') }}</button>
-      </div>
+      <NcEmptyState
+        v-if="!list.length"
+        icon="user-plus"
+        :title="t('requests.empty.title')"
+        :description="t('requests.empty.desc')"
+        :action-label="t('requests.add')"
+        @action="router.push('/add-friend/no')"
+      />
 
       <template v-else>
         <div v-for="r in list" :key="r.pub" class="nc-request-card">
@@ -87,3 +89,11 @@ async function ignore(r: FriendRequest) {
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>
+
+<style scoped>
+/* 批次2视觉接线 */
+
+.nc-request-card { border: 1px solid var(--border); border-radius: 12px; }
+
+</style>
+

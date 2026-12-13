@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcEmptyState from '../components/NcEmptyState.vue'
+import NcIcon from '../components/NcIcon.vue'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -168,7 +170,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
   <section class="nc-page nc-page--chat">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <div class="nc-u-clickable-title" @click="showManage = true">
         <div class="nc-header__title">{{ groupName }} <span class="nc-header__sub">{{ t('group.memberCount', { count: memberCount }) }}</span></div>
@@ -180,14 +182,14 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
 
     <div ref="listEl" class="nc-chat__messages">
       <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>
-      <div v-if="!store.messages.length" class="nc-empty nc-empty--guide">
-        <div class="nc-empty__icon">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
-        </div>
-        <div class="nc-empty__title">{{ t('group.chat.emptyTitle') }}</div>
-        <p class="nc-empty__desc">{{ t('group.chat.emptyDesc') }}</p>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="showInvite = true">{{ t('group.chat.inviteButton') }}</button>
-      </div>
+      <NcEmptyState
+        v-if="!store.messages.length"
+        :title="t('group.chat.emptyTitle')"
+        :description="t('group.chat.emptyDesc')"
+        :action-label="t('group.chat.inviteButton')"
+        icon="message-square"
+        @action="showInvite = true"
+      />
       <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
         <span class="nc-avatar nc-avatar--sm">{{ memberName(m.from).slice(0,1) }}</span>
         <div class="nc-msg__body">
@@ -285,3 +287,26 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>
+
+<style scoped>
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.nc-bubble { border-radius: 12px; }
+.nc-bubble--image img { border-radius: 8px; }
+</style>

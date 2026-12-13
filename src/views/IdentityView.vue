@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 身份生成页 · 画布 #identity（01 篇 S03）
 // logo 70/radius 16、h2 22「创建/登录身份」、两行 tag 14-1.7、主按钮「创建身份」、
 // 次按钮「我已有身份」、底部版本号「NoChat vX.Y.Z」（版本读构建注入，不写死）。
@@ -25,11 +26,11 @@ function existing() { router.push('/identity/restore') }
     </div>
 
     <button class="identity__main" @click="create">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg>
+      <NcIcon name="user" :size="20" />
       {{ t('identity.create.cta') }}
     </button>
     <button class="identity__sub" @click="existing">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l2 2M14 9l2 2"/></svg>
+      <NcIcon name="key-round" :size="20" />
       {{ t('identity.create.have') }}
     </button>
 
@@ -43,7 +44,7 @@ function existing() { router.push('/identity/restore') }
   flex: 1; display: flex; flex-direction: column; align-items: center;
   padding: 80px 30px 30px; text-align: center;
 }
-.identity__logo { width: 70px; height: 70px; border-radius: 16px; flex: none; }
+.identity__logo { width: 70px; height: 70px; border-radius: 12px; flex: none; }
 .identity__h2 { margin: 22px 0 10px; font-size: var(--font-xl); font-weight: 700; color: var(--text); }
 .identity__tag {
   font-size: 14px; color: var(--text-secondary);
@@ -73,4 +74,29 @@ function existing() { router.push('/identity/restore') }
   margin-top: auto; padding-top: 28px;
   font-size: var(--font-xs); color: var(--text-tertiary); letter-spacing: .5px;
 }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.identity { padding: 72px 24px 24px; background: var(--bg); }
+.identity__h2 { font-size: 24px; font-weight: 600; color: var(--text); }
+.identity__tag { font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
+.identity__main { min-height: 48px; border-radius: 8px; }
+.identity__sub { min-height: 48px; border-radius: 8px; color: var(--primary); border-color: var(--border); }
+.identity__version { font-size: 12px; color: var(--text-tertiary); }
 </style>

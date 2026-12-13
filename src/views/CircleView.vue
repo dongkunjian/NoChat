@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
+import NcEmptyState from '../components/NcEmptyState.vue'
 // 圈子 · 动态列表（画布 #circle / #circle-empty，01 篇 S34 / S73）
 //
 // 画布口径：顶栏 54「圈子」+ 右侧相机按钮；封面 210（渐变山景 SVG，我的头像 62 压在封面右下）；
@@ -105,48 +107,24 @@ onMounted(async () => {
       <!-- 画布 #circle-empty 的顶栏左返回（#circle 那一屏因为是底部 tab 才没有）；
            本应用 圈子 不是 tab，没有返回就出不去，所以两态都留返回。 -->
       <button class="nc-icon-btn c-feedtop__back" aria-label="返回" @click="router.push('/messages')">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5 8 12l7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="c-feedtop__title">{{ t('home.tab.circle') }}</span>
       <button class="nc-icon-btn c-feedtop__cam" aria-label="发圈子" @click="goPost">
-        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h16a1.6 1.6 0 0 1 1.6 1.6v7a1.6 1.6 0 0 1-1.6 1.6H4a1.6 1.6 0 0 1-1.6-1.6v-7A1.6 1.6 0 0 1 4 9.5z"/><path d="M8.4 9.5l1.3-2.2a1.2 1.2 0 0 1 1-.6h2.6a1.2 1.2 0 0 1 1 .6l1.3 2.2"/><circle cx="12" cy="14.3" r="3.3"/><circle cx="17.4" cy="12" r=".9" fill="currentColor" stroke="none"/></svg>
+        <NcIcon name="inbox" :size="23"  />
       </button>
     </header>
 
     <div class="c-feedscroll">
-      <!-- 画布 .cover：210 高，渐变山景全部画在 SVG 里（组件内不写裸 hex 到 CSS） -->
+      <!-- 画布 .cover：平涂山景，不使用渐变 -->
       <div class="c-cover">
         <svg class="c-cover__art" viewBox="0 0 390 210" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="cvSky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#1b3a7a" />
-              <stop offset="0.42" stop-color="#2f5fc0" />
-              <stop offset="0.78" stop-color="#6f9be0" />
-              <stop offset="1" stop-color="#a9c6ee" />
-            </linearGradient>
-            <linearGradient id="cvSun" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#fff8dd" />
-              <stop offset="1" stop-color="#ffcf72" />
-            </linearGradient>
-            <linearGradient id="cvFar" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#bcd4f4" />
-              <stop offset="1" stop-color="#89a9d8" />
-            </linearGradient>
-            <linearGradient id="cvMid" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#557bb0" />
-              <stop offset="1" stop-color="#3a5c8e" />
-            </linearGradient>
-            <linearGradient id="cvNear" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#22405f" />
-              <stop offset="1" stop-color="#0f1e33" />
-            </linearGradient>
-          </defs>
-          <rect width="390" height="210" fill="url(#cvSky)" />
-          <circle cx="300" cy="56" r="42" fill="#ffe9a8" opacity=".13" />
-          <circle cx="300" cy="56" r="23" fill="url(#cvSun)" />
-          <path d="M0 152 C24 130 44 114 66 122 C90 131 100 102 122 90 C144 78 158 106 180 118 C202 130 216 110 240 102 C262 94 278 118 300 130 C322 142 340 126 362 114 L390 106 V210 H0 Z" fill="url(#cvFar)" opacity=".92" />
-          <path d="M0 174 C26 152 50 140 74 150 C98 160 110 134 134 126 C158 118 172 144 196 154 C220 164 236 146 260 140 C284 134 300 156 324 166 C346 175 366 164 390 154 V210 H0 Z" fill="url(#cvMid)" opacity=".96" />
-          <path d="M0 198 C40 182 70 174 100 186 C132 198 150 182 180 178 C212 174 232 192 264 198 C296 204 320 188 352 184 L390 188 V210 H0 Z" fill="url(#cvNear)" />
+          <rect width="390" height="210" fill="#EAF1FF" />
+          <circle cx="300" cy="56" r="42" fill="#FFF3D6" opacity=".32" />
+          <circle cx="300" cy="56" r="23" fill="#FFD98A" />
+          <path d="M0 152 C24 130 44 114 66 122 C90 131 100 102 122 90 C144 78 158 106 180 118 C202 130 216 110 240 102 C262 94 278 118 300 130 C322 142 340 126 362 114 L390 106 V210 H0 Z" fill="#BFD2F0" opacity=".92" />
+          <path d="M0 174 C26 152 50 140 74 150 C98 160 110 134 134 126 C158 118 172 144 196 154 C220 164 236 146 260 140 C284 134 300 156 324 166 C346 175 366 164 390 154 V210 H0 Z" fill="#7E9CC9" opacity=".96" />
+          <path d="M0 198 C40 182 70 174 100 186 C132 198 150 182 180 178 C212 174 232 192 264 198 C296 204 320 188 352 184 L390 188 V210 H0 Z" fill="#3E5D86" />
         </svg>
         <span class="c-cover__me">
           <img :src="meAvatar" alt="" />
@@ -228,19 +206,15 @@ onMounted(async () => {
         </article>
       </div>
 
-      <!-- 空态：画布 #circle-empty（.empty-hint：padding 56 30 0、图标 54、标题 16-600、副文案 14） -->
-      <div v-else class="c-empty">
-        <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <circle cx="12" cy="12" r="3" />
-          <circle cx="12" cy="3" r="1.5" fill="currentColor" stroke="none" />
-          <circle cx="19.8" cy="16.5" r="1.5" fill="currentColor" stroke="none" />
-          <circle cx="4.2" cy="16.5" r="1.5" fill="currentColor" stroke="none" />
-        </svg>
-        <div class="c-empty__title">{{ t('circle.empty.title') }}</div>
-        <div class="c-empty__sub">{{ t('circle.empty.sub') }}</div>
-        <button class="nc-btn nc-btn--primary c-empty__btn" @click="goPost">{{ t('circle.empty.postFirst') }}</button>
-      </div>
+      <!-- 空态统一为三段式：线性图标 + 标题 + 说明 + 主行动 -->
+      <NcEmptyState
+        v-else
+        icon="inbox"
+        :title="t('circle.empty.title')"
+        :description="t('circle.empty.sub')"
+        :action-label="t('circle.empty.postFirst')"
+        @action="goPost"
+      />
     </div>
   </section>
 </template>
@@ -317,4 +291,8 @@ onMounted(async () => {
 .c-empty__title { font-size: var(--font-md); font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; }
 .c-empty__sub { font-size: 14px; color: var(--text-tertiary); line-height: 1.7; }
 .c-empty__btn { max-width: 260px; margin-top: var(--space-5); }
-</style>
+
+.nc-circle-card { border: 1px solid var(--border); border-radius: 12px; }
+
+/* 批次2视觉接线 */</style>
+

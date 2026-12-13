@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 群聊信息（画布 #group-info / #group-info-family，01 篇 S24 / S102）
 // 画布口径：navbar「群聊信息」+ 右侧三点；白卡 profile-hero（群头像 66、群名 19-600、「N 位成员」13）；
 // 成员格 5 列（44 头像 + 11 号名字，末尾「添加」）；四格：群公告 查看 › / 群昵称 › /
@@ -87,7 +88,7 @@ onMounted(async () => {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('group.info.title') }}</span>
       <button class="nc-icon-btn g-more" aria-label="更多" @click="menuOpen = true">
@@ -113,6 +114,7 @@ onMounted(async () => {
         </div>
       </div>
 
+      <div class="nc-section-label">群成员</div>
       <!-- 画布 .mem-grid：5 列、gap 14 8、padding 16 10、白卡 radius 10、底部 16 -->
       <div class="g-mem-grid">
         <button
@@ -129,7 +131,7 @@ onMounted(async () => {
         </button>
         <button class="g-mem" @click="go('invite')">
           <span class="nc-avatar g-mem__av g-mem__av--add">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <NcIcon name="plus" :size="20" />
           </span>
           <span class="g-mem__name">{{ t('group.info.addMember') }}</span>
         </button>
@@ -138,11 +140,11 @@ onMounted(async () => {
       <div class="nc-cellgrp">
         <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('notice')">
           <span class="nc-cell__label">{{ t('group.notice') }}</span>
-          <span class="nc-cell__value">{{ t('common.view') }} ›</span>
+          <span class="nc-cell__value">{{ t('common.view') }}<NcIcon name="chevron-right" :size="14" /></span>
         </div>
         <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('nickname')">
           <span class="nc-cell__label">{{ t('group.myNickname') }}</span>
-          <span class="nc-cell__value">{{ myNick || t('common.unset') }} ›</span>
+          <span class="nc-cell__value">{{ myNick || t('common.unset') }}<NcIcon name="chevron-right" :size="14" /></span>
         </div>
         <div class="nc-cell">
           <span class="nc-cell__label">{{ t('group.mute') }}</span>
@@ -181,13 +183,13 @@ onMounted(async () => {
 .g-mem-grid {
   display: grid; grid-template-columns: repeat(5, 1fr);
   gap: 14px 8px; padding: 16px 10px;
-  background: var(--surface); border-radius: 10px; margin-bottom: 16px;
+  background: var(--surface); border-radius: 12px; margin-bottom: 16px;
 }
 .g-mem {
   display: flex; flex-direction: column; align-items: center; gap: 5px;
   border: 0; background: transparent; padding: 0; cursor: pointer; font-family: inherit;
 }
-.g-mem__av { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 6px; font-size: var(--font-sm); }
+.g-mem__av { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 8px; font-size: var(--font-sm); }
 .g-mem__av--add { background: var(--bg-subtle); color: var(--text-secondary); }
 .g-mem__name {
   font-size: 11px; color: var(--text-secondary);
@@ -197,7 +199,7 @@ onMounted(async () => {
 /* 画布 .toggle：44×26、radius 13、关 --chip-border、开 --green、白圆 20 */
 .g-toggle {
   width: 44px; height: 26px; flex: 0 0 44px; padding: 0;
-  border: 0; border-radius: 13px; background: var(--border-strong);
+  border: 0; border-radius: 12px; background: var(--border-strong);
   position: relative; cursor: pointer; transition: background .18s ease;
 }
 .g-toggle span {
@@ -210,8 +212,30 @@ onMounted(async () => {
 /* 画布 .btn-line（本页红字红边）：整宽、radius 10、padding 13、15-600 */
 .g-btn-line {
   width: 100%; background: var(--surface); color: var(--danger);
-  border: 1px solid var(--danger); border-radius: 10px; padding: 13px;
+  border: 1px solid var(--danger); border-radius: 12px; padding: 13px;
   font-size: 15px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit;
 }
 .g-menu-danger { color: var(--danger); }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.g-mem-grid { border-radius: 12px; border: 1px solid var(--border); }
+.g-mem__av { border-radius: 8px; }
+.g-btn-line { border-radius: 8px; min-height: 46px; }
 </style>

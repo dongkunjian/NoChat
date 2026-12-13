@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // PC · 设置（画布 #pc-settings，01 篇 S40 / §4.2 / §4.5）
 //
 // 画布口径：图标栏 62（设置选中）+ 左列表 230（--tabbar-bg，标题「设置」18-700 --brand-deep，
@@ -176,7 +177,7 @@ onUnmounted(() => {
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="2" /><path d="M9 5V4" /></svg>
         </button>
         <button class="pc-win__btn pc-win__btn--close" aria-label="关闭" @click="winAction('close')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <NcIcon name="x" :size="14" />
         </button>
       </span>
     </div>
@@ -185,16 +186,16 @@ onUnmounted(() => {
       <nav class="pc-rail" aria-label="主导航">
         <img class="pc-rail__logo" :src="logoSrc" alt="NoChat" />
         <button class="pc-rail__item" title="消息" @click="router.push('/pc')">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-4.3A8.5 8.5 0 1 1 21 11.5z" /></svg>
+          <NcIcon name="message-square" :size="19" />
         </button>
         <button class="pc-rail__item" title="通讯录" @click="router.push('/pc/contacts')">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9" /></svg>
+          <NcIcon name="users" :size="19" />
         </button>
         <button class="pc-rail__item" title="圈子" @click="router.push('/pc/circle')">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></svg>
         </button>
         <button class="pc-rail__item pc-rail__item--on" title="设置" aria-current="page">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 2h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 22h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" /></svg>
+          <NcIcon name="settings" :size="19" />
         </button>
       </nav>
 
@@ -221,7 +222,7 @@ onUnmounted(() => {
           </div>
           <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/language')">
             <span class="nc-cell__label">语言</span>
-            <span class="nc-cell__value">{{ localeLabel }} ›</span>
+            <span class="nc-cell__value">{{ localeLabel }}<NcIcon name="chevron-right" :size="14" /></span>
           </div>
           <!-- 开机自启：只有桌面外壳才有这个能力；Web 上整行不渲染，不摆假开关 -->
           <div v-if="isDesktopShell" class="nc-cell nc-cell--switch">
@@ -269,11 +270,11 @@ onUnmounted(() => {
             <div class="nc-cell" role="button" tabindex="0" @click="router.push('/about')">
               <span class="nc-cell__label">关于 NoChat</span>
               <span class="nc-cell__value">v{{ VERSION }}</span>
-              <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6" /></svg>
+              <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
             </div>
             <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/clear-data')">
               <span class="nc-cell__label">清除聊天记录</span>
-              <svg class="nc-cell__chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6" /></svg>
+              <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
             </div>
           </div>
           <p class="pc-detail__note">设置与手机端同源：深色模式、语言、通知等本机保存。</p>
@@ -290,12 +291,12 @@ onUnmounted(() => {
   flex: 0 0 38px; height: 38px; display: flex; align-items: center; gap: 8px;
   padding: 0 10px; background: var(--tabbar-bg); border-bottom: 1px solid var(--border);
 }
-.pc-win__logo { width: 19px; height: 19px; border-radius: 5px; display: block; }
+.pc-win__logo { width: 19px; height: 19px; border-radius: 8px; display: block; }
 .pc-win__title { font-size: 13px; font-weight: 600; color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-win__btns { margin-left: auto; display: flex; align-items: center; color: var(--text-secondary); }
 .pc-win__btn {
   width: 36px; height: 28px; display: flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: inherit; border-radius: 4px; cursor: pointer;
+  border: 0; background: transparent; color: inherit; border-radius: 8px; cursor: pointer;
   transition: background .14s ease, color .14s ease;
 }
 .pc-win__btn:hover { background: var(--search-bg); color: var(--text); }
@@ -312,7 +313,7 @@ onUnmounted(() => {
 }
 .pc-rail__logo { width: 30px; height: 30px; border-radius: 8px; margin-bottom: 4px; display: block; }
 .pc-rail__item {
-  width: 42px; height: 38px; border: 0; border-radius: 9px; background: transparent;
+  width: 42px; height: 38px; border: 0; border-radius: 12px; background: transparent;
   display: flex; align-items: center; justify-content: center;
   color: var(--text-secondary); cursor: pointer; transition: background .14s ease, color .14s ease;
 }

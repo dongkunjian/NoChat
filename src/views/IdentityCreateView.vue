@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 抄好你的身份码 · 画布 #identity-create（01 篇 S04）
 // h2 21「抄好你的身份码」、说明 14-1.7、3×4 词卡、琥珀警告卡（图标 56）、
 // 复选「我已经抄好了」、「复制身份码」、主按钮「进入 NoChat」。
@@ -82,7 +83,7 @@ onMounted(ensureIdentity)
   <section class="nc-page nc-page--list">
     <div class="nc-page__body nc-page__scroll nc-subpage">
       <button class="nc-icon-btn nc-subpage__back" aria-label="返回" @click="router.back()">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
 
       <h2 class="nc-subpage__h2">{{ t('identity.code.title') }}</h2>
@@ -130,7 +131,7 @@ onMounted(ensureIdentity)
 .warnbox {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px;
   background: var(--ember-soft); border: 1px solid var(--border);
-  border-radius: 10px; padding: 14px; margin-bottom: 18px;
+  border-radius: 12px; padding: 14px; margin-bottom: 18px;
   color: var(--ember-ink); line-height: 1.6;
 }
 .warnbox svg { width: 56px; height: 56px; flex: 0 0 56px; }
@@ -162,4 +163,27 @@ onMounted(ensureIdentity)
 .btn-main--copy { margin-top: 0; }
 /* 画布 .enter-btn：未勾选 40% 透明 */
 .btn-main--off { opacity: .4; cursor: default; }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
+
+.nc-subpage { padding: 24px 16px; }
+.nc-phrase-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.nc-phrase-grid__w { min-height: 48px; border-radius: 8px; background: var(--bg-subtle); color: var(--text); }
+.nc-phrase-grid__w--on { background: var(--primary); color: var(--on-primary); }
 </style>

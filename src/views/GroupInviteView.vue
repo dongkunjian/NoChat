@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcEmptyState from '../components/NcEmptyState.vue'
+import NcIcon from '../components/NcIcon.vue'
 // 邀请朋友进群（画布 #group-invite，01 篇 S97）
 // 画布口径：navbar「邀请朋友进群」；多选列表（勾选点在左，32px 圆角头像，名字在右）；
 // 底部整宽实心「发送邀请」→ 群管理。已入群的人不出现在列表里。
@@ -67,7 +69,7 @@ onMounted(async () => {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('group.invite') }}</span>
       <span class="nc-header__spacer" />
@@ -94,11 +96,14 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-else class="nc-empty nc-empty--guide">
-        <div class="nc-empty__title">{{ t('group.invite.empty') }}</div>
-        <p class="nc-empty__desc">{{ t('group.invite.emptyDesc') }}</p>
-        <button class="nc-btn nc-btn--block nc-u-mt-4" @click="router.push('/contacts')">{{ t('common.goContacts') }}</button>
-      </div>
+      <NcEmptyState
+        v-else
+        :title="t('group.invite.empty')"
+        :description="t('group.invite.emptyDesc')"
+        :action-label="t('common.goContacts')"
+        icon="user-plus"
+        @action="router.push('/contacts')"
+      />
 
       <p v-if="error" class="nc-hint g-error">{{ error }}</p>
       <p v-else class="nc-hint g-hint">{{ t('group.invite.hint') }}</p>
@@ -116,7 +121,7 @@ onMounted(async () => {
 
 /* 画布 .cell：padding 12 15、gap 12、min-height 50、15 号 */
 .g-row { cursor: pointer; }
-.g-row__av { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 5px; font-size: var(--font-sm); }
+.g-row__av { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 8px; font-size: var(--font-sm); }
 
 /* 画布 .radiodot：20 圆、1.6px 描边 --chip-border；.on 填 --brand + 白点 7 */
 .g-dot {
@@ -132,4 +137,22 @@ onMounted(async () => {
 
 /* 画布 .btn-solid：整宽、radius 10、padding 14、16-600 */
 .g-btn { min-height: 50px; }
+
+/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
+.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
+.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
+.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.nc-cellgrp { border-radius: 12px; overflow: hidden; }
+.nc-cell { min-height: 52px; font-size: 15px; }
+.nc-cell__ico { color: var(--text-secondary); }
+.nc-cell__chev { color: var(--text-tertiary); }
+.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
+.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
+.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
+.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
+.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
 </style>

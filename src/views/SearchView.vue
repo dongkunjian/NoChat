@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcEmptyState from '../components/NcEmptyState.vue'
+import NcIcon from '../components/NcIcon.vue'
 // 消息 · 搜索（画布 #msg-search，01 篇 S57）
 // 画布口径：navbar「搜索」→ 表单页 padding 16 → 已填充搜索框（放大镜 + 占位「搜索联系人、群聊、聊天记录」）
 // → 分组「联系人」「群聊」「聊天记录」三块 cellgrp。
@@ -142,7 +144,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.back()">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ t('common.search') }}</span>
       <span class="nc-header__spacer"></span>
@@ -151,10 +153,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
       <!-- 画布 .nc-input.filled：放大镜 + 搜索词，高 46、radius 9 -->
       <div class="nc-searchfield">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-3.2-3.2" />
-        </svg>
+        <NcIcon name="search" :size="16"  />
         <input
           ref="inputEl"
           v-model="keyword"
@@ -165,9 +164,9 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
         />
       </div>
 
-      <div v-if="!hasQuery" class="nc-empty" v-html="t('search.lead') + '<br/>' + t('search.localOnly')"></div>
+      <NcEmptyState v-if="!hasQuery" icon="search" :title="t('search.lead')" :description="t('search.localOnly')" />
 
-      <div v-else-if="nothing" class="nc-empty">{{ t('search.noResult') }}</div>
+      <NcEmptyState v-else-if="nothing" icon="search" :title="t('search.noResult')" size="compact" />
 
       <template v-else>
         <template v-if="matchedContacts.length">
@@ -227,7 +226,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
   margin-bottom: 16px;
   padding: 0 14px;
   border: 1px solid var(--row-line);
-  border-radius: 9px;
+  border-radius: 12px;
   background: var(--surface);
   color: var(--text-tertiary);
 }
@@ -248,4 +247,8 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
 .nc-search__count { color: var(--text-tertiary); }
 .nc-search__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nc-search__meta { flex: none; max-width: 46%; }
-</style>
+
+.nc-section-h { font-size: 12px; color: var(--text-tertiary); }
+.nc-cell { min-height: 56px; }
+
+/* 批次2视觉接线 */</style>

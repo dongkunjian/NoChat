@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
+import NcEmptyState from '../components/NcEmptyState.vue'
 // PC · 主界面（画布 #pc-main + #pc-window，01 篇 S37 / §4.1 / §4.5）
 //
 // 画布口径（980×684 → 完整三栏）：
@@ -246,7 +248,7 @@ onMounted(async () => {
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="2" /><path d="M9 5V4" /></svg>
         </button>
         <button class="pc-win__btn pc-win__btn--close" aria-label="关闭" @click="winAction('close')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <NcIcon name="x" :size="14" />
         </button>
       </span>
     </div>
@@ -256,28 +258,29 @@ onMounted(async () => {
       <nav class="pc-rail" aria-label="主导航">
         <img class="pc-rail__logo" :src="logoSrc" alt="NoChat" />
         <button class="pc-rail__item pc-rail__item--on" title="消息" aria-current="page">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-4.3A8.5 8.5 0 1 1 21 11.5z" /></svg>
+          <NcIcon name="message-square" :size="19" />
         </button>
         <button class="pc-rail__item" title="通讯录" @click="router.push('/pc/contacts')">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9" /></svg>
+          <NcIcon name="users" :size="19" />
         </button>
         <button class="pc-rail__item" title="圈子" @click="router.push('/pc/circle')">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></svg>
         </button>
         <button class="pc-rail__item" title="设置" @click="router.push('/pc/settings')">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 2h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 22h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" /></svg>
+          <NcIcon name="settings" :size="19" />
         </button>
       </nav>
 
       <!-- 会话栏 -->
       <aside class="pc-list">
+        <div class="pc-list__title">消息</div>
         <div class="pc-list__search">
           <label class="pc-list__field">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.2-3.2" /></svg>
+            <NcIcon name="search" :size="14" />
             <input v-model="search" type="search" placeholder="搜索" aria-label="搜索会话" />
           </label>
           <button class="pc-list__add" aria-label="发起会话" @click="router.push('/add-friend/no')">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            <NcIcon name="plus" :size="15" />
           </button>
         </div>
 
@@ -326,10 +329,15 @@ onMounted(async () => {
             </button>
           </template>
 
-          <div v-else class="pc-list__empty">
-            <p>还没有会话。</p>
-            <button class="nc-btn nc-btn--primary nc-btn--sm" @click="router.push('/add-friend/no')">去加好友</button>
-          </div>
+          <NcEmptyState
+            v-else
+            class="pc-list__empty"
+            icon="inbox"
+            title="还没有会话。"
+            action-label="去加好友"
+            size="compact"
+            @action="router.push('/add-friend/no')"
+          />
         </div>
       </aside>
 
@@ -341,10 +349,10 @@ onMounted(async () => {
             <small>{{ subtitle }}</small>
           </span>
           <button class="pc-icon" aria-label="会话资料" @click="openProfile">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 10a6 6 0 0 1 12 0v4l2 3H4l2-3z" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+            <NcIcon name="bell" :size="20" />
           </button>
           <button class="pc-icon" aria-label="语音通话" @click="call('voice')">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="12" height="12" rx="3" /><path d="M15 10l6-3v10l-6-3z" /></svg>
+            <NcIcon name="video" :size="20" />
           </button>
           <button class="pc-icon" aria-label="更多" @click="openProfile">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" /></svg>
@@ -354,10 +362,13 @@ onMounted(async () => {
         <div ref="listEl" class="pc-chat__msgs">
           <div v-if="chatTimeLabel" class="nc-chat__time">{{ chatTimeLabel }}</div>
 
-          <div v-if="!store.messages.length" class="nc-empty">
-            <div class="nc-empty__title">还没有消息</div>
-            <p class="nc-empty__desc">一句你好，就是聊天的开始。</p>
-          </div>
+          <NcEmptyState
+            v-if="!store.messages.length"
+            class="pc-chat__empty"
+            icon="message-square"
+            title="还没有消息"
+            description="一句你好，就是聊天的开始。"
+          />
 
           <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }">
             <span class="nc-avatar nc-avatar--sm">
@@ -376,7 +387,7 @@ onMounted(async () => {
               <a v-else-if="m.type === 'file' && m.media?.dataUrl" class="nc-bubble nc-file"
                 :href="m.media.dataUrl" :download="m.media.fileName || '文件'">
                 <span class="nc-file__icon">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6" /></svg>
+                  <NcIcon name="file" :size="20" />
                 </span>
                 <span class="nc-file__body">
                   <span class="nc-file__name">{{ m.media.fileName || '文件' }}</span>
@@ -400,7 +411,7 @@ onMounted(async () => {
               <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9" /><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none" /><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /></svg>
             </button>
             <button class="pc-icon pc-icon--lg" aria-label="文件" @click="router.push('/chat/' + convId)">
-              <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>
+              <NcIcon name="paperclip" :size="25" />
             </button>
             <textarea v-model="draft" class="pc-chat__input" rows="1" placeholder="发消息…" @keydown.enter.exact.prevent="sendText"></textarea>
             <button class="pc-chat__send" :disabled="!draft.trim()" @click="sendText">发送</button>
@@ -465,12 +476,12 @@ onMounted(async () => {
   flex: 0 0 38px; height: 38px; display: flex; align-items: center; gap: 8px;
   padding: 0 10px; background: var(--tabbar-bg); border-bottom: 1px solid var(--border);
 }
-.pc-win__logo { width: 19px; height: 19px; border-radius: 5px; display: block; }
+.pc-win__logo { width: 19px; height: 19px; border-radius: 8px; display: block; }
 .pc-win__title { font-size: 13px; font-weight: 600; color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-win__btns { margin-left: auto; display: flex; align-items: center; color: var(--text-secondary); }
 .pc-win__btn {
   width: 36px; height: 28px; display: flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: inherit; border-radius: 4px; cursor: pointer;
+  border: 0; background: transparent; color: inherit; border-radius: 8px; cursor: pointer;
   transition: background .14s ease, color .14s ease;
 }
 .pc-win__btn:hover { background: var(--search-bg); color: var(--text); }
@@ -488,7 +499,7 @@ onMounted(async () => {
 }
 .pc-rail__logo { width: 30px; height: 30px; border-radius: 8px; margin-bottom: 4px; display: block; }
 .pc-rail__item {
-  width: 42px; height: 38px; border: 0; border-radius: 9px; background: transparent;
+  width: 42px; height: 38px; border: 0; border-radius: 12px; background: transparent;
   display: flex; align-items: center; justify-content: center;
   color: var(--text-secondary); cursor: pointer; transition: background .14s ease, color .14s ease;
 }
@@ -501,10 +512,11 @@ onMounted(async () => {
   flex: 0 0 clamp(250px, 26vw, 320px); min-width: 0; display: flex; flex-direction: column;
   background: var(--tabbar-bg); border-right: 1px solid var(--border); overflow: hidden;
 }
+.pc-list__title { padding: 12px 14px 0; font-size: 20px; font-weight: 600; color: var(--text); }
 .pc-list__search { padding: 10px 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
 .pc-list__field {
   flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 6px;
-  padding: 0 10px; background: var(--search-bg); border-radius: 7px;
+  padding: 0 10px; background: var(--search-bg); border-radius: 8px;
   color: var(--text-tertiary); font-size: 12px;
 }
 .pc-list__field input {
@@ -513,7 +525,7 @@ onMounted(async () => {
 }
 .pc-list__field input::placeholder { color: var(--text-tertiary); }
 .pc-list__add {
-  flex: 0 0 28px; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 7px;
+  flex: 0 0 28px; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 8px;
   background: transparent; color: var(--text-secondary); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   transition: background .14s ease, color .14s ease;
@@ -521,8 +533,8 @@ onMounted(async () => {
 .pc-list__add:hover { background: var(--primary-soft); color: var(--primary); border-color: var(--brand-line); }
 .pc-list__scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .pc-list__sec { padding: 8px 12px 6px; font-size: 12px; color: var(--text-tertiary); border-bottom: 1px solid var(--border); }
-.pc-list__empty { padding: 24px 16px; text-align: center; font-size: 13px; color: var(--text-tertiary); }
-.pc-list__empty p { margin: 0 0 12px; }
+.pc-list__empty { padding: 8px 8px 18px; }
+.pc-chat__empty { padding-top: 48px; }
 
 .pc-row {
   width: 100%; display: flex; align-items: center; gap: 10px;
@@ -549,7 +561,7 @@ onMounted(async () => {
 .pc-chat__title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-chat__title small { display: block; font-size: 11px; font-weight: 400; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-icon {
-  flex: 0 0 auto; width: 30px; height: 30px; border: 0; border-radius: 7px;
+  flex: 0 0 auto; width: 30px; height: 30px; border: 0; border-radius: 8px;
   background: transparent; color: var(--text-secondary); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   transition: background .14s ease, color .14s ease;
@@ -565,14 +577,14 @@ onMounted(async () => {
 .pc-chat__row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; }
 .pc-chat__input {
   flex: 1; min-width: 0; height: 36px; max-height: 96px; resize: none;
-  padding: 8px 10px; border: 1px solid var(--row-line); border-radius: 6px;
+  padding: 8px 10px; border: 1px solid var(--row-line); border-radius: 8px;
   background: var(--surface); color: var(--text); font-size: 14px; font-family: inherit;
   line-height: 1.4; outline: none;
 }
 .pc-chat__input::placeholder { color: var(--text-tertiary); }
-.pc-chat__input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+.pc-chat__input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }
 .pc-chat__send {
-  flex: 0 0 auto; border: 0; border-radius: 6px; padding: 8px 13px;
+  flex: 0 0 auto; border: 0; border-radius: 8px; padding: 8px 13px;
   background: var(--primary); color: var(--on-primary);
   font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer;
   transition: background .14s ease;
@@ -595,12 +607,12 @@ onMounted(async () => {
   display: flex; flex-direction: column; align-items: center; gap: 9px;
   padding: 16px 14px; background: var(--surface); border-left: 1px solid var(--border);
 }
-.pc-info__av { width: 62px; height: 62px; flex: 0 0 62px; border-radius: 11px; font-size: 22px; }
+.pc-info__av { width: 62px; height: 62px; flex: 0 0 62px; border-radius: 12px; font-size: 22px; }
 .pc-info__name { font-size: 17px; font-weight: 600; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-info__id { font-size: 12px; color: var(--text-tertiary); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-info__btns { display: flex; gap: 5px; width: 100%; margin-top: 2px; }
 .pc-line {
-  flex: 1 1 0; min-width: 0; padding: 9px 2px; border-radius: 10px;
+  flex: 1 1 0; min-width: 0; padding: 9px 2px; border-radius: 12px;
   background: var(--surface); color: var(--primary-deep);
   border: 1px solid var(--brand-line); font-size: 12px; font-weight: 600;
   font-family: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -614,7 +626,7 @@ onMounted(async () => {
 .pc-info__files { width: 100%; border-top: 1px solid var(--row-line); margin-top: 4px; padding-top: 10px; }
 .pc-info__thumbs { display: flex; gap: 6px; margin-top: 7px; }
 .pc-thumb { flex: 0 0 56px; width: 56px; min-width: 0; }
-.pc-thumb img { width: 56px; height: 42px; border-radius: 5px; object-fit: cover; display: block; background: var(--search-bg); }
+.pc-thumb img { width: 56px; height: 42px; border-radius: 8px; object-fit: cover; display: block; background: var(--search-bg); }
 .pc-thumb__name { display: block; margin-top: 3px; font-size: 9px; line-height: 1.3; color: var(--text-tertiary); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 响应式：≥900 三栏；760–899 两栏（资料栏隐藏）；<760 单栏（会话栏隐藏） */
@@ -623,5 +635,13 @@ onMounted(async () => {
 }
 @media (max-width: 759px) {
   .pc-list { display: none; }
+}
+@media (min-width: 1024px) {
+  .pc-list { flex-basis: 250px; }
+  .pc-info { flex-basis: 286px; }
+}
+@media (min-width: 1200px) {
+  .pc-list { flex-basis: 320px; }
+  .pc-info { flex-basis: 300px; }
 }
 </style>

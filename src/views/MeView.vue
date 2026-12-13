@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 import { ref, computed, onMounted, onUnmounted, onActivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -123,20 +124,20 @@ onActivated(() => { loadMyProfile() })
       <div class="nc-cellgrp nc-u-mt-3">
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/profile/edit')">
           <span class="nc-cell__label">{{ t('profile.edit.title') }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/nc')">
           <span class="nc-cell__label">{{ t('me.myNC') }}</span>
           <span class="nc-cell__value">{{ displayNC }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/me/phrase')">
           <span class="nc-cell__label">{{ t('me.identityCode') }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/me/qr')">
           <span class="nc-cell__label">{{ t('me.myQr') }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
       </div>
 
@@ -145,19 +146,19 @@ onActivated(() => { loadMyProfile() })
         <div class="nc-cell" role="button" tabindex="0" @click="enableNotify">
           <span class="nc-cell__label">{{ t('me.notify.title') }}</span>
           <span class="nc-cell__value">{{ notifyState }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/add-friend/scan')">
           <span class="nc-cell__label">{{ t('friend.scan.title') }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/appearance')">
           <span class="nc-cell__label">{{ t('me.theme.title') }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/language')">
           <span class="nc-cell__label">{{ t('settings.language') }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/network')">
           <span class="nc-cell__label">{{ t('settings.relayStation') }}</span>
@@ -167,7 +168,7 @@ onActivated(() => { loadMyProfile() })
             <span v-else class="nc-relay-dot nc-relay-dot--off"></span>
             {{ relayStatusText }}
           </span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
       </div>
 
@@ -180,7 +181,7 @@ onActivated(() => { loadMyProfile() })
         <div class="nc-cell" role="button" tabindex="0" @click="aboutOpen = true">
           <span class="nc-cell__label">{{ t('settings.about') }}</span>
           <span class="nc-cell__value">v{{ VERSION }}</span>
-          <svg class="nc-cell__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
       </div>
 
@@ -207,3 +208,11 @@ onActivated(() => { loadMyProfile() })
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
 </template>
+
+<style scoped>
+/* 批次2视觉接线 */
+
+.nc-profile-hero { border: 1px solid var(--border); border-radius: 12px; }
+.nc-cellgrp .nc-cell { min-height: 52px; }
+
+</style>

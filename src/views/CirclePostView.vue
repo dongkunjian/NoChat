@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NcIcon from '../components/NcIcon.vue'
 // 圈子 · 发圈子（画布 #circle-post，01 篇 S32）
 //
 // 画布口径：navbar「发圈子」左返回→圈子、右侧三点；表单区一块 120 高的输入块（占位「这一刻的想法…」，
@@ -135,7 +136,7 @@ async function publish() {
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
       <button class="nc-icon-btn" aria-label="返回" @click="back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>
+        <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="nc-header__title">{{ t('circle.newPost') }}</span>
       <button class="nc-icon-btn" aria-label="更多" @click="flash(t('circle.post.deleteHint'))">
@@ -156,13 +157,13 @@ async function publish() {
       <div v-if="imgs.length" class="p-grid">
         <span v-for="(src, i) in imgs" :key="i" class="p-thumb">
           <img :src="src" alt="" />
-          <button class="p-thumb__del" aria-label="移除这张" @click="removeImg(i)">×</button>
+          <button class="p-thumb__del" aria-label="移除这张" @click="removeImg(i)"><NcIcon name="x" :size="18" /></button>
         </span>
       </div>
 
       <div class="p-tools">
         <button class="p-tool" aria-label="加图片" @click="fileInput?.click()">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="1.5"/><path d="M5 17l4-4 3 3 3-3 4 4"/></svg>
+          <NcIcon name="image" :size="26"  />
         </button>
         <button class="p-tool" aria-label="加表情" @click="addEmoji">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/></svg>
@@ -186,13 +187,13 @@ async function publish() {
 .p-input {
   display: block; width: 100%; height: 120px; resize: none;
   padding: 12px 14px 0; margin: 0 0 12px;
-  border: 1px solid var(--row-line); border-radius: 9px;
+  border: 1px solid var(--row-line); border-radius: 12px;
   background: var(--surface); color: var(--text);
   font-family: inherit; font-size: 15px; line-height: 1.6;
   outline: none;
 }
 .p-input::placeholder { color: var(--text-tertiary); }
-.p-input:focus { border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--focus-ring); }
+.p-input:focus { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* 九宫格：3 列 gap 4，与列表页同一口径 */
 .p-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 16px; }
@@ -216,9 +217,12 @@ async function publish() {
 
 /* 画布 .btn-solid：整宽、--primary、白字、radius 10、padding 14、16-600 */
 .p-submit {
-  width: 100%; padding: 14px; border: 0; border-radius: 10px;
+  width: 100%; padding: 14px; border: 0; border-radius: 12px;
   background: var(--primary); color: var(--on-primary);
   font-family: inherit; font-size: var(--font-md); font-weight: 600;
   cursor: pointer; transition: opacity .15s ease;
 }
-</style>
+
+.nc-post-editor { border-radius: 8px; }
+
+/* 批次2视觉接线 */</style>
