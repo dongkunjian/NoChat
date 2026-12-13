@@ -1,6 +1,8 @@
 // NoChat QA 公共工具（ego-browser 专用，非 Playwright）
 // 只做四件事：打开站点、清空站点数据、读取页面事实、按文本点击。
 export const SITE = "https://mynochat.github.io/NoChat/";
+/** 可覆盖的站点（本地预览用）：qa-local.mjs 里改成 http://127.0.0.1:5199/ */
+export const cfg = { site: SITE };
 export const OUT = "C:/Users/dongk/ego/nochat-qa-20261213";
 
 export const UA = {
@@ -23,16 +25,15 @@ export async function setDevice(page, kind) {
 }
 
 export async function clearSite(page) {
-  await page.cdp("Storage.clearDataForOrigin", {
-    origin: "https://mynochat.github.io", storageTypes: "all",
-  });
+  const origin = new URL(cfg.site).origin;
+  await page.cdp("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
 }
 
 /** 预授权通知/剪贴板等权限，避免脚本被浏览器权限弹窗打断（弹窗会把控制权交还用户）。 */
 export async function grantPerms(page) {
   try {
     await page.cdp("Browser.grantPermissions", {
-      origin: "https://mynochat.github.io",
+      origin: new URL(cfg.site).origin,
       permissions: ["notifications", "clipboardReadWrite", "clipboardSanitizedWrite"],
     });
     return true;
@@ -44,7 +45,7 @@ export async function grantPerms(page) {
 /** 打开站点并等待首屏稳定（不截图，避免导航未完成时卡住）。 */
 export async function open(page, tag, waitMs = 3000) {
   await grantPerms(page);
-  await page.goto(SITE + "?v=" + tag + Date.now(), { timeout: 60000 });
+  await page.goto(cfg.site + "?v=" + tag + Date.now(), { timeout: 60000 });
   await page.waitForLoadState("load").catch(() => {});
   await page.waitForTimeout(waitMs);
 }
