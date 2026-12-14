@@ -178,8 +178,8 @@ describe('锁屏已废除 · 死路由全部落地到身份入口', () => {
       await router.replace(dead).catch(() => {})
       await router.push(dead).catch(() => { /* 重定向/中止都算落地 */ })
       const name = String(router.currentRoute.value.name || '')
-      // PC 环境（jsdom 默认 UA）无身份落地 /add-device；绝不残留锁屏
-      expect(['add-device', 'identity', 'pc-main', 'tablet-chat', 'messages']).toContain(name)
+      // 无身份：PC/平板先落 /install（安装/登录选择页），手机落 /identity；绝不残留锁屏
+      expect(['install', 'add-device', 'identity', 'pc-main', 'tablet-chat', 'messages']).toContain(name)
     }
   }, 20000)
 })

@@ -18,10 +18,12 @@ const store = useAppStore()
 const router = useRouter()
 const { t, locale } = useI18n()
 
-const step = ref<1 | 2>(1)
+const step = ref<1 | 2 | 3>(1)
 const words = ref<string[]>([])
 const busy = ref(false)
 const error = ref('')
+/** 读取身份码失败态（设计稿 NC-277 error 读取失败）：留在 step1，给「重试」「回到入口」两个出口 */
+const readFailed = ref(false)
 const copied = ref(false)
 const acked = ref(false)
 const typed = ref('')
@@ -34,12 +36,14 @@ function flash(msg: string) { toast.value = msg; setTimeout(() => { if (toast.va
 async function showPhrase() {
   busy.value = true
   error.value = ''
+  readFailed.value = false
   try {
     const p = await store.revealPhrase()
     words.value = p.split(' ')
     step.value = 2
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : t('clear.phrase.readError')
+  } catch {
+    readFailed.value = true
+    error.value = t('clear.phrase.readError')
   } finally { busy.value = false }
 }
 
@@ -60,8 +64,7 @@ async function doClear() {
   try {
     words.value = []
     await store.clearData()
-    flash(t('clear.done'))
-    router.replace('/identity')
+    step.value = 3
   } catch (e) {
     error.value = e instanceof Error ? e.message : t('clear.fail')
   } finally { busy.value = false }
@@ -80,8 +83,28 @@ onUnmounted(() => { words.value = [] })
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4 nc-u-mt-4">
+      <!-- 第 3 步：清除成功（设计稿 NC-277 清除成功态） -->
+      <template v-if="step === 3">
+        <div class="nc-clear-done">
+          <div class="nc-clear-done__ico">✓</div>
+          <h2 class="nc-dev-lead">清除成功</h2>
+          <p class="nc-hint nc-u-hint-flush">已清除本机全部数据</p>
+        </div>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.replace('/identity')">返回身份入口</button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.replace('/identity')">回到入口</button>
+      </template>
+
       <!-- 第 1 步：先抄身份码 -->
-      <template v-if="step === 1">
+      <template v-else-if="step === 1">
+        <template v-if="readFailed">
+          <div class="nc-clear-fail" role="alert">
+            <h2 class="nc-dev-lead">读取身份码失败</h2>
+            <p class="nc-hint nc-u-hint-flush">读取失败 · 可稍后再试</p>
+          </div>
+          <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="busy" @click="showPhrase">{{ busy ? t('clear.step1.reading') : '重试' }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.replace('/identity')">回到入口</button>
+        </template>
+        <template v-else>
         <h2 class="nc-dev-lead">{{ t('clear.step1.lead') }}</h2>
         <p class="nc-hint nc-u-hint-flush nc-u-mb-4">
           {{ t('clear.step1.desc') }}
@@ -98,6 +121,7 @@ onUnmounted(() => { words.value = [] })
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.back()">
           {{ t('clear.step1.later') }}
         </button>
+        </template>
       </template>
 
       <!-- 第 2 步：抄下来 + 二次确认 -->
@@ -132,6 +156,7 @@ onUnmounted(() => { words.value = [] })
         <button class="nc-btn nc-btn--danger-solid nc-btn--block nc-u-mt-3" :disabled="!canClear || busy" @click="doClear">
           {{ busy ? t('clear.step2.clearing') : t('clear.step2.clearAll') }}
         </button>
+        <p v-if="busy" class="nc-hint nc-u-mt-2 nc-clear-busy" role="status" aria-live="polite">清除中 · 正在清除本机数据…</p>
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.back()">{{ t('common.cancel') }}</button>
 
         <div class="nc-honest nc-u-mt-5">
@@ -171,4 +196,8 @@ onUnmounted(() => { words.value = [] })
 .nc-phrase__word { min-height: 48px; padding: 0 6px; border-radius: 8px; background: var(--bg-subtle); color: var(--text); display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 15px; }
 .nc-phrase__no { display: none; }
 .nc-field .nc-input { min-height: 46px; }
+.nc-clear-done { padding: 40px 12px 24px; text-align: center; }
+.nc-clear-done__ico { width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--on-primary, #fff); background: var(--primary); }
+.nc-clear-fail { margin-bottom: 16px; }
+.nc-clear-busy { text-align: center; }
 </style>

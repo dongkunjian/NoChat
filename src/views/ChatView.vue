@@ -8,6 +8,7 @@ import { compressImage } from '../core/image'
 import { getProfile } from '../core/db'
 import { recallMessage, deleteMessageLocal, RECALL_WINDOW_MS, sendReadReceipt } from '../core/chat'
 import { loadReadTable, countReadersAt, type ReadTable } from '../core/read-receipts'
+import { readPrivacyPrefs } from '../core/privacy-prefs'
 import type { Contact, Message } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
 import {
@@ -312,6 +313,8 @@ async function refreshReadTable() {
 /** 只在会话前台且收到新消息时回执一次；重复打开/乱序回执由 core 侧幂等。 */
 async function maybeSendReadReceipt() {
   if (isSelf.value) return
+  // 隐私设置「发送已读回执」关掉后不再发送（对方就看不到你有没有读）
+  if (!readPrivacyPrefs().readReceipt) return
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
   const incoming = [...store.messages].reverse().find(m => m.from !== store.myPub && !m.recalled)
   if (!incoming || sentReceiptFor === incoming.id) return

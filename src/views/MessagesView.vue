@@ -9,6 +9,7 @@ import { listMissedCalls, clearMissedCall, type MissedCall } from '../core/call'
 import * as db from '../core/db'
 import type { Message, Contact } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
+import { readPrivacyPrefs } from '../core/privacy-prefs'
 
 const store = useAppStore()
 const router = useRouter()
@@ -17,6 +18,7 @@ const showMenu = ref(false)
 const pickContact = ref(false)
 const lastById = ref<Record<string, Message>>({})
 const missedCalls = ref<MissedCall[]>([])
+const previewEnabled = ref(true)
 
 // 层 0：未接来电（一键回拨）。
 async function loadMissed() { missedCalls.value = await listMissedCalls() }
@@ -98,6 +100,13 @@ function goMessage(m: Message) {
 function summary(id: string): string {
   const m = lastById.value[id]
   if (!m) return t('msg.empty')
+  // 隐私设置「显示消息内容预览」关掉后，不显示正文摘要
+  if (!previewEnabled.value) {
+    if (m.type === 'text' || m.type === 'emoji') return t('msg.summary.text')
+    if (m.type === 'image') return t('msg.summary.image')
+    if (m.type === 'voice') return t('msg.summary.voice')
+    return t('msg.summary.text')
+  }
   if (m.type === 'text') return m.plaintext || t('chat.msg.placeholder')
   if (m.type === 'emoji') return m.plaintext || t('msg.summary.emoji')
   if (m.type === 'image') return t('chat.image.placeholder')
@@ -156,6 +165,7 @@ async function startDM(pubkey: string) {
 }
 
 onMounted(async () => {
+  previewEnabled.value = readPrivacyPrefs().preview
   await store.refresh()
   await loadLast()
   // 刚配对完成的轻提示，不拦路
@@ -301,7 +311,7 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
         </template>
 
         <template v-if="q && matchedMessages.length">
-          <div class="nc-section-title">{{ t('search.messagesGroup', { n: matchedMessages.length }) }}</div>
+          <div class="nc-section-title">{{ t('msg.chatResults', { n: matchedMessages.length }) }}</div>
           <ul class="nc-list">
             <li v-for="m in matchedMessages" :key="m.id" class="nc-list-item" @click="goMessage(m)" role="button" tabindex="0">
               <div class="nc-list-item__body">

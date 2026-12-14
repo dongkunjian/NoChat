@@ -73,7 +73,7 @@ onMounted(async () => {
       />
 
       <div class="g-meta">
-        <span class="nc-hint g-hint">{{ t('group.noticeEdit.hint', { n: LIMIT }) }}</span>
+        <span class="nc-hint g-hint">群公告最多 300 个字，群成员都能看到。</span>
         <span class="g-count" :class="{ 'g-count--warn': left <= 20 }">{{ t('group.noticeEdit.left', { n: left }) }}</span>
       </div>
 

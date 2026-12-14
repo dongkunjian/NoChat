@@ -48,6 +48,7 @@ onMounted(() => {
     </header>
 
     <div class="nc-page__body nc-page__scroll">
+      <p class="nc-hint mp-privacy">这些信息只有你的好友能看到。</p>
       <div class="nc-profile-hero">
         <span class="nc-avatar nc-avatar--lg">
           <img v-if="avatar" :src="avatar" :alt="displayName || t('me.title')" />
@@ -65,6 +66,7 @@ onMounted(() => {
           <span class="nc-cell__value">{{ displayNC }}</span>
         </div>
       </div>
+      <p class="nc-hint mp-copy-hint">点击号码即可复制</p>
     </div>
 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
@@ -90,6 +92,8 @@ onMounted(() => {
 .nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
 .nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
 
+.mp-privacy { margin: 12px 4px 8px; }
+.mp-copy-hint { margin: 8px 4px 0; text-align: center; }
 .nc-profile-hero { padding: 20px 16px; border-radius: 12px; }
 .nc-profile-hero__name { font-size: 20px; font-weight: 600; }
 .nc-profile-hero__id { font-size: 13px; color: var(--text-secondary); }

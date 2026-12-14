@@ -170,7 +170,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
 
       <template v-else>
         <template v-if="matchedContacts.length">
-          <div class="nc-section-h">{{ t('contacts.title') }}</div>
+          <div class="nc-section-h">{{ t('search.contactsGroup', { n: matchedContacts.length }) }}</div>
           <div class="nc-cellgrp">
             <div v-for="c in matchedContacts" :key="c.pubkey" class="nc-cell nc-u-cursor" @click="openContact(c)" role="button" tabindex="0">
               <span class="nc-avatar nc-avatar--cell">
@@ -186,7 +186,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
         </template>
 
         <template v-if="matchedGroups.length">
-          <div class="nc-section-h">{{ t('contacts.groups') }}</div>
+          <div class="nc-section-h">{{ t('search.groupsGroup', { n: matchedGroups.length }) }}</div>
           <div class="nc-cellgrp">
             <div v-for="g in matchedGroups" :key="g.id" class="nc-cell nc-u-cursor" @click="openGroup(g.id)" role="button" tabindex="0">
               <span class="nc-cell__label">
@@ -199,7 +199,7 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
         </template>
 
         <template v-if="matchedMessages.length">
-          <div class="nc-section-h">{{ t('search.messagesSection') }}</div>
+          <div class="nc-section-h">{{ t('search.messagesGroup', { n: matchedMessages.length }) }}</div>
           <div class="nc-cellgrp">
             <div v-for="m in matchedMessages" :key="m.id" class="nc-cell nc-u-cursor" @click="openMessage(m)" role="button" tabindex="0">
               <span class="nc-cell__label nc-search__text">

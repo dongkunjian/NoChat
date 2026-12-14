@@ -153,6 +153,8 @@ onMounted(async () => {
 
       <!-- 画布 .btn-line：整宽、白底、--brand-deep 字、--brand-line 描边；本页按画布改红字红边 -->
       <button v-if="isOwner" class="g-btn-line" @click="go('manage')">{{ t('group.manage.title') }}</button>
+
+      <p class="g-e2e">群聊内容端到端加密，NoChat 看不到。</p>
     </div>
 
     <div v-if="menuOpen" class="nc-overlay" @click.self="menuOpen = false">
@@ -169,6 +171,7 @@ onMounted(async () => {
 <style scoped>
 /* 画布 .formpage：底 --form-bg、padding 16 */
 .g-body { padding: 16px; }
+.g-e2e { margin: 18px 4px 0; text-align: center; font-size: 12px; line-height: 1.6; color: var(--text-tertiary); }
 .g-more { margin-left: auto; }
 
 .g-hero__av { background: var(--bg-subtle); }

@@ -23,6 +23,9 @@ const remark = ref('')
 const greeting = ref('')
 const busy = ref(false)
 const error = ref('')
+/** 三类错误态（设计稿 NC-275/276）：格式错 / 查无结果 / 网络异常，每类都有标题 + 原因 + 出口 */
+type ErrKind = 'format' | 'notFound' | 'network' | ''
+const errKind = ref<ErrKind>('')
 const peer = ref<Profile | null>(null)
 const peerNC = ref('')
 const toast = ref('')
@@ -64,6 +67,7 @@ async function search() {
   const raw = nc.value.trim()
   if (!raw) { flash(t('friend.nc.empty')); return }
   error.value = ''
+  errKind.value = ''
   busy.value = true
   try {
     // P0-1：统一解析——NCADD: 口令直接解出名片（不用查中继）；裸 NC号 走中继查找
@@ -76,6 +80,7 @@ async function search() {
         step.value = 'found'
         return
       } catch {
+        errKind.value = 'format'
         error.value = t('friend.nc.format')
         return
       }
@@ -83,6 +88,7 @@ async function search() {
     if (parsed?.type === 'nc') {
       const r = await store.resolveNCNumber(parsed.nc)
       if (!r) {
+        errKind.value = 'notFound'
         error.value = t('friend.nc.notFound')
         return
       }
@@ -92,17 +98,31 @@ async function search() {
       return
     }
     // 兜底：按裸 NC号 原有逻辑处理
-    if (!wellFormed.value) { error.value = t('friend.nc.format'); return }
+    if (!wellFormed.value) { errKind.value = 'format'; error.value = t('friend.nc.format'); return }
     const r = await store.resolveNCNumber(cleaned.value)
-    if (!r) { error.value = t('friend.nc.notFound'); return }
+    if (!r) { errKind.value = 'notFound'; error.value = t('friend.nc.notFound'); return }
     peer.value = r.card
     peerNC.value = r.number
     step.value = 'found'
   } catch {
+    errKind.value = 'network'
     error.value = t('friend.nc.netFail')
   } finally {
     busy.value = false
   }
+}
+
+/** 错误态出口：格式错 / 查无结果 → 重新输入；网络异常 → 重试 */
+function resetInput() {
+  error.value = ''
+  errKind.value = ''
+  nc.value = ''
+}
+
+function retrySearch() {
+  error.value = ''
+  errKind.value = ''
+  void search()
 }
 
 async function send() {
@@ -168,7 +188,15 @@ function back() {
         {{ busy ? t('friend.nc.searching') : t('friend.nc.lookup') }}
       </button>
 
-      <p v-if="error" class="nc-hint nc-warn nc-u-mt-3">{{ error }}</p>
+      <div v-if="errKind" class="nc-adderr" role="alert">
+        <div class="nc-adderr__title">{{ errKind === 'format' ? '格式错' : errKind === 'notFound' ? '查无结果' : '网络异常' }}</div>
+        <p class="nc-adderr__desc">{{ error }}</p>
+        <p v-if="errKind === 'format'" class="nc-adderr__hint">NC 号 6-20 位 · 请检查后重新输入</p>
+        <p v-else-if="errKind === 'notFound'" class="nc-adderr__hint">可能是号输错，或对方关闭了被搜索 · NC 号由身份公钥生成，不可自填</p>
+        <p v-else class="nc-adderr__hint">连接失败 · 请检查网络后重试</p>
+        <button v-if="errKind === 'network'" class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" :disabled="busy" @click="retrySearch">重试</button>
+        <button v-else class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="resetInput">重新输入</button>
+      </div>
       <p v-else class="nc-hint nc-u-mt-3">{{ t('friend.nc.explain') }}</p>
     </div>
 
@@ -251,6 +279,11 @@ function back() {
   border-color: var(--row-line);
   font-size: 15px;
 }
+
+.nc-adderr { margin-top: 14px; padding: 14px; border: 1px solid color-mix(in srgb, var(--danger) 32%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--danger) 6%, transparent); }
+.nc-adderr__title { font-size: 15px; font-weight: 600; color: var(--danger); }
+.nc-adderr__desc { margin: 6px 0 0; font-size: 14px; line-height: 1.6; color: var(--text); }
+.nc-adderr__hint { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
 
 /* 查找结果行：名字下面挂一行 NC号（画布 12 号 --text-3） */
 .nc-addno__row { min-height: 62px; }

@@ -81,6 +81,25 @@ const statusHint = computed(() => {
 const showScanning = computed(() => !phraseMode.value &&
   (recoverState.value === 'idle' || recoverState.value === 'awaiting_handoff'))
 const showProgress = computed(() => percent.value > 0)
+/** 设计稿 NC-247 的进度标签：「可进入 · 30%」「失败 · 0%」「部分完成 · 85%」 */
+const stateBadge = computed(() => {
+  const p = `${percent.value}%`
+  if (recoverState.value === 'degraded_empty') return `可进入 · ${p}`
+  if (recoverState.value === 'failed_offline' || recoverState.value === 'failed_no_data') return `失败 · ${p}`
+  if (recoverState.value === 'partial' || recoverState.value === 'partial_ready') return `部分完成 · ${p}`
+  if (recoverState.value === 'complete') return `完成 · ${p}`
+  return ''
+})
+const failedState = computed(() => recoverState.value === 'failed_offline' || recoverState.value === 'failed_no_data')
+
+async function retryRecovery() {
+  error.value = ''
+  errorActions.value = []
+  percent.value = 0
+  merged.value = { contacts: 0, groups: 0, posts: 0, messages: 0 }
+  const s = await startRecoveryFlow({ hooks })
+  sessionId.value = s.id
+}
 const canEnter = computed(() => [
   'derived', 'announcing', 'collecting', 'merging',
   'partial_ready', 'partial', 'complete', 'degraded_empty'
@@ -178,9 +197,12 @@ async function restore() {
       <h2 class="nc-subpage__h2">{{ t('recovery.title') }}</h2>
 
       <!-- 当前状态：14 态状态机投影，30s 无扫码应答自动降级到 12 词身份码 -->
-      <div class="nc-recover-status" role="status" aria-live="polite">
+      <div class="nc-recover-status" role="status" aria-live="polite" :class="{ 'nc-recover-status--fail': failedState }">
         <span class="nc-recover-status__dot" :class="{ 'nc-recover-status__dot--busy': !canEnter }"></span>
-        <span>{{ t(statusHint) }}</span>
+        <span class="nc-recover-status__text">
+          <span v-if="stateBadge" class="nc-recover-status__badge">{{ stateBadge }}</span>
+          {{ t(statusHint) }}
+        </span>
       </div>
 
       <!-- 进度：1032 回传后的并集合并结果 -->
@@ -227,6 +249,8 @@ async function restore() {
         <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg nc-subpage__main" :disabled="busy" @click="restore">
           {{ busy ? t('identity.input.connecting') : t('identity.import.submit') }}
         </button>
+        <button v-if="failedState" class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" @click="retryRecovery">重试</button>
+        <p v-if="failedState" class="nc-hint nc-u-mt-2">请检查网络后重试；也可以直接输入身份码重新接入。</p>
       </template>
 
       <!-- 身份码已验证、可先进去用；1032 仍在后台继续找 -->
@@ -257,6 +281,9 @@ async function restore() {
   border-radius: 50%; background: var(--primary);
 }
 .nc-recover-status__dot--busy { animation: nc-recover-pulse 1.2s ease-in-out infinite; }
+.nc-recover-status__text { display: flex; flex-direction: column; gap: 4px; }
+.nc-recover-status__badge { align-self: flex-start; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.nc-recover-status--fail .nc-recover-status__badge { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 @keyframes nc-recover-pulse { 50% { opacity: .35; } }
 
 .nc-recover-progress { margin-bottom: 14px; }

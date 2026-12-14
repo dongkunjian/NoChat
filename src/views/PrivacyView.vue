@@ -1,30 +1,21 @@
 <script setup lang="ts">
 import NcIcon from '../components/NcIcon.vue'
-// 隐私（画布 #privacy，01 篇 S94）
+// 隐私（设计稿 NC-PC-17 / NC-TAB-17 / 手机版）
 //
-// 画布三个开关：只收好友消息（开）/ 允许通过 NC号找到我（开）/ 展示在线状态（关）。
-// 画布口径写得很直白：「隐私开关都是真实可切换的状态，不做死按钮」。
-//
-// 落地方式：core 里目前没有对应的持久化字段（本组隔离约束不允许改 core），
-// 所以这三项落在本机 localStorage，切换立即生效并记住；同时用一句小字说清楚
-// 每一项到底管住了什么、哪一项还要等节点侧配合——不写「已开启」却什么都不做。
+// 默认已经很保守，你可以再收紧一点。
+// 第一组「谁能找到我」：通过 NC 号加我 / 通过二维码加我 / 在遇见广场被看到
+// 第二组「消息」：显示消息内容预览 / 发送已读回执 / 接收离线消息
+// 开关落本机 localStorage（core/privacy-prefs.ts），切换立即生效并记住：
+// 读回执开关真的决定 ChatView 是否发已读回执；预览开关真的决定消息列表是否显示正文。
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '../i18n/composables/useI18n'
+import { PRIVACY_DEFAULTS, readPrivacyPrefs, writePrivacyPrefs, type PrivacyPrefs } from '../core/privacy-prefs'
 
 const router = useRouter()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
-const PREF_KEY = 'nochat-privacy-prefs'
-
-interface PrivacyPrefs {
-  friendsOnly: boolean
-  searchableByNC: boolean
-  showOnline: boolean
-}
-
-// 默认值照画布：前两项开，在线状态关
-const prefs = ref<PrivacyPrefs>({ friendsOnly: true, searchableByNC: true, showOnline: false })
+const prefs = ref<PrivacyPrefs>({ ...PRIVACY_DEFAULTS })
 const toast = ref('')
 
 function flash(msg: string) {
@@ -32,31 +23,22 @@ function flash(msg: string) {
   setTimeout(() => { if (toast.value === msg) toast.value = '' }, 3000)
 }
 
-function save() {
-  try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs.value)) } catch { /* 存不下不影响本次生效 */ }
-}
-
 function toggle(key: keyof PrivacyPrefs, e: Event) {
   const on = (e.target as HTMLInputElement).checked
-  prefs.value[key] = on
-  save()
-  if (key === 'friendsOnly') flash(on ? t('me.onlyFriends') : t('privacy.friendsOnly.off'))
-  else if (key === 'searchableByNC') flash(on ? t('privacy.searchable.on') : t('privacy.searchable.off'))
-  else flash(on ? t('privacy.online.on') : t('privacy.online.off'))
+  prefs.value = { ...prefs.value, [key]: on }
+  writePrivacyPrefs(prefs.value)
+  const labels: Record<keyof PrivacyPrefs, string> = {
+    byNC: '通过 NC 号加我',
+    byQR: '通过二维码加我',
+    inPlaza: '在遇见广场被看到',
+    preview: '显示消息内容预览',
+    readReceipt: '发送已读回执',
+    offlineMsg: '接收离线消息',
+  }
+  flash(`${labels[key]}：${on ? '已开启' : '已关闭'}`)
 }
 
-onMounted(() => {
-  try {
-    const raw = localStorage.getItem(PREF_KEY)
-    if (!raw) return
-    const p = JSON.parse(raw) as Partial<PrivacyPrefs>
-    prefs.value = {
-      friendsOnly: p.friendsOnly !== false,
-      searchableByNC: p.searchableByNC !== false,
-      showOnline: p.showOnline === true
-    }
-  } catch { /* 坏数据就用默认值 */ }
-})
+onMounted(() => { prefs.value = readPrivacyPrefs() })
 </script>
 
 <template>
@@ -70,28 +52,67 @@ onMounted(() => {
     </header>
 
     <div class="nc-page__body nc-page__scroll p-body">
-      <div class="nc-cellgrp">
-        <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">{{ t('me.onlyFriends') }}</span>
-          <label class="nc-switch" @click.stop>
-            <input type="checkbox" :checked="prefs.friendsOnly" @change="toggle('friendsOnly', $event)" />
-            <span class="nc-switch__track"></span>
-          </label>
+      <p class="nc-hint pv-lead">默认已经很保守，你可以再收紧一点。</p>
+
+      <div class="pv-group">
+        <div class="pv-group__head">
+          <span class="pv-group__title">谁能找到我</span>
+          <span class="pv-group__sub">NC 号 · 二维码 · 广场</span>
         </div>
-        <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">{{ t('privacy.searchable.label') }}</span>
-          <label class="nc-switch" @click.stop>
-            <input type="checkbox" :checked="prefs.searchableByNC" @change="toggle('searchableByNC', $event)" />
-            <span class="nc-switch__track"></span>
-          </label>
+        <div class="nc-cellgrp">
+          <div class="nc-cell nc-cell--switch">
+            <span class="nc-cell__label">通过 NC 号加我</span>
+            <label class="nc-switch" @click.stop>
+              <input type="checkbox" :checked="prefs.byNC" aria-label="通过 NC 号加我" @change="toggle('byNC', $event)" />
+              <span class="nc-switch__track"></span>
+            </label>
+          </div>
+          <div class="nc-cell nc-cell--switch">
+            <span class="nc-cell__label">通过二维码加我</span>
+            <label class="nc-switch" @click.stop>
+              <input type="checkbox" :checked="prefs.byQR" aria-label="通过二维码加我" @change="toggle('byQR', $event)" />
+              <span class="nc-switch__track"></span>
+            </label>
+          </div>
+          <div class="nc-cell nc-cell--switch">
+            <span class="nc-cell__label">在遇见广场被看到</span>
+            <label class="nc-switch" @click.stop>
+              <input type="checkbox" :checked="prefs.inPlaza" aria-label="在遇见广场被看到" @change="toggle('inPlaza', $event)" />
+              <span class="nc-switch__track"></span>
+            </label>
+          </div>
         </div>
-        <div class="nc-cell nc-cell--switch">
-          <span class="nc-cell__label">{{ t('privacy.online.label') }}</span>
-          <label class="nc-switch" @click.stop>
-            <input type="checkbox" :checked="prefs.showOnline" @change="toggle('showOnline', $event)" />
-            <span class="nc-switch__track"></span>
-          </label>
+      </div>
+
+      <div class="pv-group">
+        <div class="pv-group__head">
+          <span class="pv-group__title">消息</span>
+          <span class="pv-group__sub">预览 · 已读 · 离线</span>
         </div>
+        <div class="nc-cellgrp">
+          <div class="nc-cell nc-cell--switch">
+            <span class="nc-cell__label">显示消息内容预览</span>
+            <label class="nc-switch" @click.stop>
+              <input type="checkbox" :checked="prefs.preview" aria-label="显示消息内容预览" @change="toggle('preview', $event)" />
+              <span class="nc-switch__track"></span>
+            </label>
+          </div>
+          <div class="nc-cell nc-cell--switch">
+            <span class="nc-cell__label">发送已读回执</span>
+            <label class="nc-switch" @click.stop>
+              <input type="checkbox" :checked="prefs.readReceipt" aria-label="发送已读回执" @change="toggle('readReceipt', $event)" />
+              <span class="nc-switch__track"></span>
+            </label>
+          </div>
+          <div class="nc-cell nc-cell--switch">
+            <span class="nc-cell__label">接收离线消息</span>
+            <label class="nc-switch" @click.stop>
+              <input type="checkbox" :checked="prefs.offlineMsg" aria-label="接收离线消息" @change="toggle('offlineMsg', $event)" />
+              <span class="nc-switch__track"></span>
+            </label>
+          </div>
+        </div>
+        <p class="nc-hint pv-foot">关掉「发送已读回执」，对方就看不到你有没有读。</p>
       </div>
     </div>
 
@@ -102,24 +123,18 @@ onMounted(() => {
 <style scoped>
 /* 画布 .formpage：底 --form-bg、padding 16 */
 .p-body { padding: 16px; }
+.pv-lead { margin: 0 0 14px; }
+.pv-group { margin-bottom: 18px; }
+.pv-group__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 2px 8px; }
+.pv-group__title { font-size: 14px; font-weight: 600; color: var(--text); }
+.pv-group__sub { font-size: 12px; color: var(--text-tertiary); }
+.pv-foot { margin: 10px 2px 0; }
 
 /* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
 .nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
 .nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
 .nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
-.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
 .nc-cellgrp { border-radius: 12px; overflow: hidden; }
 .nc-cell { min-height: 52px; font-size: 15px; }
-.nc-cell__ico { color: var(--text-secondary); }
-.nc-cell__chev { color: var(--text-tertiary); }
-.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
-.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
-.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
-.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
 .nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
-.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
-.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
-
-.p-body { padding: 16px; }
 </style>

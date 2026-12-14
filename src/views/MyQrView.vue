@@ -50,7 +50,7 @@ async function copyCode() {
 const displayNC = computed(() => store.myNC || '')
 const shownName = computed(() => myName.value || t('me.title'))
 // 译文含 <br />：按标记切段插值，禁 v-html
-const tipParts = computed(() => t('qr.tip').split(/<br \/>/))
+
 
 function flash(msg: string) {
   toast.value = msg
@@ -135,7 +135,7 @@ onMounted(build)
         </div>
       </div>
 
-      <p class="q-tip">{{ tipParts[0] }}<br />{{ tipParts[1] }}</p>
+      <p class="q-tip">{{ t('qr.tip') }}</p>
 
       <!-- P0-1：NC口令——纯文本，微信里可发可贴 -->
       <div v-if="spreadCode" class="q-spread">

@@ -52,6 +52,9 @@ const fingerprint = ref('')
 const agreeMatch = ref(false)
 // 新设备收到的、已通过 core 全套校验的载荷。等用户勾选后再落库（不自动接受）。
 const pendingOffer = ref<HandoffOffer | null>(null)
+// 设计稿 NC-151/NC-337：两端都把 12 词身份码摆到屏幕上，肉眼比对完全一致才接入
+const newPhrase = ref<string[]>([])
+const oldPhrase = ref<string[]>([])
 // 老设备的待批准句柄（prepareHandoff 的副产品，approve 是闭包）
 const approval = ref<HandoffApproval | null>(null)
 // 「正在给哪台设备授权」的发起时间（S-6.5-3 不能一键无感批准）
@@ -124,6 +127,8 @@ function resetVerify() {
   fingerprint.value = ''
   agreeMatch.value = false
   pendingOffer.value = null
+  newPhrase.value = []
+  oldPhrase.value = []
 }
 
 /** 从扫到的文本里取出 s / x（兼容 #/add-device?s=..&x=.. 与 ?s=..&x=..） */
@@ -241,6 +246,7 @@ function onOffer(offer: HandoffOffer): boolean {
   pendingOffer.value = offer
   sas.value = offer.sas
   fingerprint.value = offer.fingerprint.toLowerCase()
+  newPhrase.value = String(offer.phrase || '').split(/\s+/).filter(Boolean)
   agreeMatch.value = false
   msg.value = ''
   detail.value = ''
@@ -308,6 +314,11 @@ async function beginApprove(s = sessionId.value, x = newX.value) {
     approval.value = prep
     sas.value = prep.sas
     fingerprint.value = prep.fingerprint
+    // 老设备把自己的 12 词身份码也摆出来，供与新设备屏幕逐词比对
+    try {
+      const id = await getIdentity()
+      if (id) oldPhrase.value = bytesToPhrase(fromHex(id.seedHex)).split(/\s+/).filter(Boolean)
+    } catch { oldPhrase.value = [] }
     agreeMatch.value = false
     expired.value = false
     openedAt.value = hhmmss()
@@ -498,20 +509,22 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
         </p>
       </template>
 
-      <!-- ========== 新设备：收到载荷后，双确认（核验码 + 指纹） ========== -->
+      <!-- ========== 新设备：收到载荷后，核对两端 12 词身份码是否一致（NC-151/152） ========== -->
       <template v-else-if="role === 'verify'">
         <div class="nc-card">
-          <h2 class="nc-dev-lead">{{ t('device.verify.title') }}</h2>
-          <p class="nc-hint nc-u-hint-flush nc-u-mb-4">
-            {{ t('device.verify.lead') }}
-          </p>
+          <h2 class="nc-dev-lead">已发出请求，等待旧设备确认</h2>
+          <p class="nc-hint nc-u-hint-flush">旧设备上会出现同样的 12 词身份码</p>
 
-          <div class="nc-sas" :class="{ 'nc-sas--dead': expired }">
+          <div class="nc-dev-phrase" aria-label="12 词身份码">
+            <div v-for="(w, i) in newPhrase" :key="i" class="nc-dev-phrase__w">{{ w }}</div>
+          </div>
+          <p class="nc-dev-phrase__cap">12 词身份码 · 两端必须完全一致</p>
+
+          <div class="nc-sas" :class="{ 'nc-sas--dead': expired }" aria-label="核验码">
             <span class="nc-sas__part">{{ sasParts[0] }}</span>
             <span class="nc-sas__gap">·</span>
             <span class="nc-sas__part">{{ sasParts[1] }}</span>
           </div>
-
           <p v-if="expired" class="nc-hint nc-warn">{{ t('device.verify.expired') }}</p>
 
           <div class="nc-cells">
@@ -520,34 +533,55 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
               <span class="nc-cell__value">{{ fingerprint || '—' }}</span>
             </div>
             <div class="nc-cell">
-              <span class="nc-cell__label">{{ t('device.valid.label') }}</span>
+              <span class="nc-cell__label">仍有效</span>
               <span class="nc-cell__value" :class="{ 'nc-warn': expired }">{{ countdown }}</span>
             </div>
           </div>
 
+          <div class="nc-dev-next">
+            <div class="nc-dev-next__title">接下来</div>
+            <ul>
+              <li>两端的 12 词身份码必须一模一样</li>
+              <li>任何一项不对，就点取消</li>
+              <li>请不要关闭这台设备</li>
+            </ul>
+          </div>
+
+          <p class="nc-dev-aside">等待旧设备确认后自动启用</p>
+
           <label class="nc-check nc-check--strong">
             <input type="checkbox" v-model="agreeMatch" :disabled="expired" />
-            {{ t('device.agree.check') }}
+            我已核对两端的 12 词身份码完全一致
           </label>
 
           <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="!canMatch" @click="confirmMatch">
-            {{ expired ? t('device.sas.expiredAction') : t('device.verify.confirm') }}
+            {{ expired ? t('device.sas.expiredAction') : '一致，接入此设备' }}
           </button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="rejectMatch">{{ t('device.verify.cancel') }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="rejectMatch">不一致，取消操作</button>
 
           <p class="nc-dev-foot">
-            {{ t('device.verify.foot') }}
+            扫码不等于授权。只有 12 词身份码一致，才会把身份交给新设备。
           </p>
         </div>
       </template>
 
       <!-- ========== 批准页：已登录的一端核对后授权 ========== -->
       <template v-else-if="role === 'approve'">
-        <div class="nc-card">
-          <h2 class="nc-dev-lead">{{ t('device.approve.title') }}</h2>
-          <p class="nc-hint nc-u-hint-flush nc-u-mb-4">
-            {{ t('device.approve.lead') }}
-          </p>
+        <div class="nc-card nc-dev-approve">
+          <h2 class="nc-dev-lead">批准这台新设备</h2>
+          <p class="nc-hint nc-u-hint-flush nc-u-mb-4">{{ t('device.approve.lead') }}</p>
+
+          <div class="nc-dev-brand">
+            <p>分布式中继 无官方服务器</p>
+            <p>数据存本地 安全自己决定</p>
+            <p>永远不封号 去中心化设计</p>
+            <p>人人可维护 代码永远开源</p>
+          </div>
+
+          <div class="nc-dev-phrase" aria-label="12 词身份码">
+            <div v-for="(w, i) in oldPhrase" :key="i" class="nc-dev-phrase__w">{{ w }}</div>
+          </div>
+          <p class="nc-dev-phrase__cap">12 词身份码 · 两端必须完全一致</p>
 
           <div class="nc-sas" :class="{ 'nc-sas--dead': expired }">
             <span class="nc-sas__part">{{ sasParts[0] }}</span>
@@ -576,25 +610,28 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
             </div>
           </div>
 
-          <ul class="nc-dev-points">
-            <li>{{ t('device.approve.point1') }}</li>
-            <li>{{ t('device.approve.point2') }}</li>
-            <li>{{ t('device.approve.point3') }}</li>
-          </ul>
+          <div class="nc-dev-next">
+            <div class="nc-dev-next__title">核对屏幕上的 12 词身份码是否一致</div>
+            <ul>
+              <li>确认身份码与目标设备一致</li>
+              <li>任何索要身份码的人都是骗子</li>
+              <li>12 词身份码只在本机校验</li>
+            </ul>
+          </div>
 
           <label class="nc-check nc-check--strong">
             <input type="checkbox" v-model="agreeMatch" :disabled="expired" />
-            {{ t('device.agree.check') }}
+            我已核对上述信息，确认是本人操作
           </label>
 
-          <p class="nc-dev-aside">{{ t('device.approve.aside') }}</p>
-
           <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" :disabled="!canApprove" @click="confirmApprove">
-            {{ expired ? t('device.sas.expiredAction') : busy ? t('device.approve.busy') : t('device.approve.confirm') }}
+            {{ expired ? t('device.sas.expiredAction') : busy ? t('device.approve.busy') : '添加' }}
           </button>
           <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="router.replace('/messages')">
-            {{ t('device.approve.notMine') }}
+            不是我的设备
           </button>
+
+          <p class="nc-dev-foot">v0.4.0 · 开源客户端 · 无账号体系</p>
         </div>
       </template>
 
@@ -624,6 +661,15 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
 </template>
 
 <style scoped>
+.nc-dev-phrase { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 14px 0 6px; }
+.nc-dev-phrase__w { min-height: 34px; padding: 0 4px; border-radius: 8px; background: var(--bg-subtle, #f2f3f5); color: var(--text); display: flex; align-items: center; justify-content: center; font-size: 13px; }
+.nc-dev-phrase__cap { margin: 0 0 14px; text-align: center; font-size: 12px; color: var(--text-tertiary); }
+.nc-dev-next { margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--bg-subtle, #f5f6f8); }
+.nc-dev-next__title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.nc-dev-next ul { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.8; color: var(--text-secondary); }
+.nc-dev-brand { margin: 0 0 12px; font-size: 12px; line-height: 1.8; color: var(--text-secondary); }
+.nc-dev-brand p { margin: 0; }
+
 /* 默认扫码方向：取景框 280×280，与 FriendScanView 同口径 */
 .nc-dev-scan-frame {
   position: relative; width: 280px; height: 280px; margin: 6px auto 12px;

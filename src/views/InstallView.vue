@@ -93,7 +93,7 @@ function goRecover() { router.push('/recovery') }
               <section class="pcw-card">
                 <div class="pcw-card__icon"><NcIcon name="qr-code" :size="28" /></div>
                 <h3>用手机扫码接入</h3>
-                <p>手机出身份，电脑出登录码；手机扫码并核对 12 词身份码后才接入。</p>
+                <p>登录码接入：手机出身份，电脑出登录码；手机扫码并核对 12 词身份码后才接入。</p>
                 <button class="pcw-card__btn pcw-card__btn--primary" @click="router.push('/add-device?role=new')">扫码 / 出登录码</button>
               </section>
               <section class="pcw-card">
