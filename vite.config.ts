@@ -34,6 +34,8 @@ export default defineConfig({
       // autoUpdate：新版本 SW 自动激活，老用户下次打开就是新版（不会被旧缓存卡住）。
       // 安装到桌面的提示仍由应用内 doInstall() 自行控制，不冲突。
       registerType: 'autoUpdate',
+      // 2026-12-14：关掉插件注入的 registerSW.js，改由 src/bootstrap.ts 自己注册（带强制更新检查）。
+      injectRegister: false,
       // 2026-12-14 Web Push：切换 injectManifest，自写 src/sw.ts 处理推送与通知点击。
       strategies: 'injectManifest',
       srcDir: 'src',

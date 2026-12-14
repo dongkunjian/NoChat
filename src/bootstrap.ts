@@ -11,8 +11,27 @@ createApp(App).use(createPinia()).use(router).use(i18n).mount('#app')
 
 // 层 1：注册 Service Worker（Web Push 必需；injectManifest 模式下需手动注册）。
 // iOS PWA 必须从「主屏幕图标」打开才允许推送；普通标签页注册会被浏览器忽略，不报错。
+// 2026-12-14 修「老用户卡在旧版本」：原来只 register 不检查更新，新包永远装不上。
+// 现在：updateViaCache:'none' 强制每次绕过 HTTP 缓存取 sw.js；回到前台/每 15 分钟主动查更新；
+// 新 SW 接管（controllerchange）后自动刷新一次，保证页面与新资源同版本。
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => { /* 注册失败不阻断应用 */ })
+    void (async () => {
+      try {
+        const reg = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' })
+        const check = () => { reg.update().catch(() => { /* 离线时忽略 */ }) }
+        check()
+        window.setInterval(check, 15 * 60 * 1000)
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') check()
+        })
+        let reloaded = false
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (reloaded) return
+          reloaded = true
+          if (!document.hidden) location.reload()
+        })
+      } catch { /* 注册失败不阻断应用 */ }
+    })()
   })
 }

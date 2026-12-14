@@ -7,10 +7,22 @@
 //
 // 隐私铁律：推送 payload 只有类型和事件 id，不含任何明文——锁屏零泄露。
 /// <reference lib="webworker" />
-import { precacheAndRoute, createHandlerBoundToURL } from 'workbox-precaching'
+import { precacheAndRoute, createHandlerBoundToURL, cleanupOutdatedCaches } from 'workbox-precaching'
 import { registerRoute, NavigationRoute } from 'workbox-routing'
 
 declare const self: ServiceWorkerGlobalScope
+
+// ---------- 新版本立即接管（2026-12-14 实测修复） ----------
+// injectManifest 模式下，vite-plugin-pwa **不会**替我们注入 skipWaiting/clientsClaim，
+// 只靠 vite.config 里的 registerType:'autoUpdate' 是无效的：
+// 新 SW 装好后一直停在 waiting，旧 SW 继续用旧 precache 供页面，
+// 结果老用户永远看到旧版本（实测线上 /v、/meet 在老缓存里根本不存在，直接跳回 /pc）。
+// 铁律：这三句不许删，删了就等于关掉自动更新。
+self.skipWaiting()
+cleanupOutdatedCaches()
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim())
+})
 
 // Vite PWA 注入的 precache 清单
 precacheAndRoute(self.__WB_MANIFEST)
