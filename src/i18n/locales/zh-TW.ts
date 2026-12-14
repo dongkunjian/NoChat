@@ -1287,4 +1287,11 @@ export const zhTW = {
   'notify.meetMessage': "遇見裡有一條新消息",
   'notify.accepted': "對方通過了你的好友請求",
   'meet.chat.imageAlt': "圖片",
+  'call.retry': "重撥",
+  'call.bookCall': "發訊息預約通話",
+  'me.push.title': "來電通知",
+  'me.push.on': "已開啟",
+  'me.push.off': "未開啟",
+  'me.push.gateway': "推送伺服器",
+  'me.push.test': "測試",
 } satisfies Record<MessageKey, string>

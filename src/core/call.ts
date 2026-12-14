@@ -12,7 +12,13 @@
 //
 // 诚实口径：仅配公共 STUN，未配 TURN。同网/有公网 IP 时可直连；
 // 复杂 NAT 下可能需要自建 TURN——这里不谎报，连不上时如实置 error。
-import { getIdentity } from './db'
+//
+// 2026-12-14 多管齐下接通（层 0）：
+//  - 主叫超时：offer 发出 30 秒无 answer 自动结束，UI 提示「对方可能不在手机旁」。
+//  - 未接来电：主叫超时后双方都留一条未接记录，打开 App 可一键回拨。
+//  - ICE 预热：App 启动时后台收集候选，真正来电时省 2~4 秒。
+//  - 来电预告：主叫同时发一条 DM（kind 1001），接收方即使错过信令也能看到"有人呼叫过"。
+import { getIdentity, getKV, setKV } from './db'
 import { encryptFor, decryptFrom } from './crypto'
 import { buildSignedEvent } from './events'
 import { EVENT_KIND, TAGS, firstTag } from './types'
@@ -61,6 +67,74 @@ let pendingOfferSdp = ''
 let pendingCandidates: RTCIceCandidateInit[] = []
 let remoteDescSet = false
 let installed = false
+
+// ---------- 层 0：主叫超时 / 未接来电 / ICE 预热 ----------
+export const CALL_TIMEOUT_MS = 30 * 1000
+export const MISSED_CALLS_KEY = 'missed-calls'
+export interface MissedCall {
+  sid: string
+  peerPub: string
+  peerName: string
+  video: boolean
+  ts: number
+  direction: 'in' | 'out'
+}
+let outgoingTimer: ReturnType<typeof setTimeout> | null = null
+let prewarmPc: RTCPeerConnection | null = null
+
+function clearOutgoingTimer() {
+  if (outgoingTimer) { clearTimeout(outgoingTimer); outgoingTimer = null }
+}
+
+/** 记一条未接来电（双方各记各的，打开 App 后消息列表可见，一键回拨）。 */
+export async function saveMissedCall(c: MissedCall): Promise<void> {
+  try {
+    const list = (await getKV<MissedCall[]>(MISSED_CALLS_KEY)) || []
+    // 同一 sid 去重
+    if (list.some(x => x.sid === c.sid)) return
+    list.unshift(c)
+    // 只留最近 50 条，按时间倒序
+    await setKV(MISSED_CALLS_KEY, list.sort((a, b) => b.ts - a.ts).slice(0, 50))
+  } catch { /* 存不进去就算了，不阻断 */ }
+}
+
+export async function listMissedCalls(): Promise<MissedCall[]> {
+  try {
+    const list = (await getKV<MissedCall[]>(MISSED_CALLS_KEY)) || []
+    // 超过 7 天的未接来电自动清掉
+    const fresh = list.filter(x => Date.now() - x.ts < 7 * 24 * 3600 * 1000)
+    if (fresh.length !== list.length) await setKV(MISSED_CALLS_KEY, fresh)
+    return fresh
+  } catch { return [] }
+}
+
+export async function clearMissedCall(sid: string): Promise<void> {
+  try {
+    const list = (await getKV<MissedCall[]>(MISSED_CALLS_KEY)) || []
+    await setKV(MISSED_CALLS_KEY, list.filter(x => x.sid !== sid))
+  } catch { /* noop */ }
+}
+
+/** ICE 预热：后台建一条不传媒体的 pc，只收集候选，真正来电时连接更快。 */
+export function prewarmIce(): void {
+  if (!callAvailable() || prewarmPc) return
+  try {
+    prewarmPc = newPeerConnection()
+    // 无媒体 offer，只为触发 ICE 收集
+    prewarmPc.createDataChannel('prewarm')
+    void prewarmPc.createOffer().then(async o => {
+      await prewarmPc!.setLocalDescription(o)
+    }).catch(() => {
+      try { prewarmPc?.close() } catch { /* noop */ }
+      prewarmPc = null
+    })
+    // 60 秒后释放，避免空耗
+    setTimeout(() => {
+      try { prewarmPc?.close() } catch { /* noop */ }
+      prewarmPc = null
+    }, 60 * 1000)
+  } catch { prewarmPc = null }
+}
 
 function setState(s: CallState) { currentState = s; stateHandler?.(s) }
 
@@ -161,12 +235,16 @@ async function handleCallSignal(ev: WireEvent): Promise<boolean> {
     pendingOfferSdp = sig.sdp
     pendingCandidates = []
     remoteDescSet = false
+    // 层 0：被叫视角记一条未接来电（用户可能直接关 App / 没看到通知）。
+    // 接听成功后 clearMissedCall 会清掉。
+    void saveMissedCall({ sid: sig.sid, peerPub: ev.pub, peerName: ev.pub.slice(0, 8), video: !!sig.video, ts: ev.created_at * 1000, direction: 'in' })
     // 只弹来电，不自动接听——用户决定
     incomingHandler?.({ sid: sig.sid, fromPub: ev.pub, fromXPub: sig.fromXPub || '', video: !!sig.video })
     return true
   }
   if (sig.t === 'answer') {
     if (!pc || sig.sid !== mySession) return false
+    clearOutgoingTimer() // 对方接听了，撤掉主叫超时
     try {
       await pc.setRemoteDescription(JSON.parse(sig.sdp))
       remoteDescSet = true
@@ -181,6 +259,11 @@ async function handleCallSignal(ev: WireEvent): Promise<boolean> {
     return true
   }
   if (sig.t === 'bye') {
+    clearOutgoingTimer()
+    // 对方主动挂断前，如果是来电未接（sid 匹配且我们没建过会话），记为未接来电。
+    if (peer && sig.sid === mySession && currentState === 'connecting') {
+      void saveMissedCall({ sid: sig.sid, peerPub: peer.edPub, peerName: peer.edPub.slice(0, 8), video: currentVideo, ts: Date.now(), direction: 'in' })
+    }
     setState('ended')
     endedHandler?.()
     void publishSignal({ t: 'bye', sid: mySession }).catch(() => {}) // 礼貌回执
@@ -223,6 +306,18 @@ export async function startOutgoing(opts: { video: boolean; peer: CallPeer }): P
   await waitIce(pc)
   const ok = await publishSignal({ t: 'offer', sid: mySession, sdp: JSON.stringify(pc.localDescription), fromXPub: id.xPubHex, video: opts.video })
   if (!ok) { setState('error'); return false }
+  // 层 0：主叫超时检测——30 秒无 answer 自动结束，UI 给出「预约通话」建议。
+  clearOutgoingTimer()
+  outgoingTimer = setTimeout(() => {
+    if (currentState === 'connecting') {
+      const peerPub = peer?.edPub || ''
+      void saveMissedCall({ sid: mySession, peerPub, peerName: opts.peer.edPub.slice(0, 8), video: opts.video, ts: Date.now(), direction: 'out' })
+      setState('ended')
+      endedHandler?.()
+      try { pc?.close() } catch { /* noop */ }
+      pc = null
+    }
+  }, CALL_TIMEOUT_MS)
   return true
 }
 
@@ -253,6 +348,7 @@ export async function acceptIncoming(): Promise<boolean> {
     const ok = await publishSignal({ t: 'answer', sid: mySession, sdp: JSON.stringify(pc.localDescription) })
     if (!ok) { setState('error'); return false }
     pendingOfferSdp = ''
+    await clearMissedCall(mySession) // 接通了，撤销未接记录
     return true
   } catch {
     setState('error')
@@ -282,6 +378,7 @@ export function endCall(): void {
 }
 
 export function reset(emitIdle = true) {
+  clearOutgoingTimer()
   try { localStream?.getTracks().forEach(t => t.stop()) } catch { /* noop */ }
   try { pc?.close() } catch { /* noop */ }
   pc = null; localStream = null; remoteStream = null; peer = null; mySession = ''

@@ -43,6 +43,42 @@ const relayStatus = ref(relay.getStatus())
 const relayCounts = ref(relay.getStatusCounts())
 let relayTimer: ReturnType<typeof setInterval> | null = null
 
+// 层 1：Web Push 来电通知
+const pushOn = computed(() => store.pushEnabled)
+const pushBusy = ref(false)
+const pushGatewayUrl = ref('')
+const pushGatewayEdit = ref(false)
+
+async function loadPushGateway() {
+  pushGatewayUrl.value = await store.pushGateway()
+}
+async function togglePush() {
+  if (pushBusy.value) return
+  pushBusy.value = true
+  try {
+    if (pushOn.value) await store.pushUnsubscribe()
+    else {
+      const r = await store.pushSubscribe()
+      if (!r.ok) {
+        const hint = r.reason === 'permission-denied' ? '你在浏览器里拒绝了通知权限，请到系统设置里开启'
+          : r.reason === 'gateway-unreachable' ? '推送服务器暂时联系不上，稍后再试'
+          : r.reason === 'unsupported' ? '当前浏览器不支持推送，请用最新版 Chrome 或把 NoChat 添加到主屏幕'
+          : '没开启成功，请重试'
+        flash(hint)
+      }
+    }
+  } finally { pushBusy.value = false }
+}
+async function savePushGateway() {
+  await store.setPushGateway(pushGatewayUrl.value)
+  pushGatewayEdit.value = false
+  flash('已保存')
+}
+async function doPushTest() {
+  const ok = await store.pushTest()
+  flash(ok ? '测试推送已发出，注意看通知栏' : '推送服务器不支持测试，等真实消息来验证')
+}
+
 // 一级页只显示转话站连通状态，配置一律去 /settings/network，不在「我」里铺开表单。
 const relayStatusText = computed(() => {
   const { online, total } = relayCounts.value
@@ -113,6 +149,7 @@ function loadMyProfile() {
 }
 onMounted(() => {
   refreshNotifyState()
+  void loadPushGateway()
   autoEnableNotify()
   loadMyProfile()
   relayTimer = setInterval(() => { relayStatus.value = relay.getStatus(); relayCounts.value = relay.getStatusCounts() }, 2000)
@@ -171,10 +208,29 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
           <span v-if="meetBadge" class="nc-meet-entry__badge">{{ meetBadge > 99 ? '99+' : meetBadge }}</span>
           <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
+        <!-- 通知权限（浏览器基础） -->
         <div class="nc-cell" role="button" tabindex="0" @click="enableNotify">
           <span class="nc-cell__label">{{ t('me.notify.title') }}</span>
           <span class="nc-cell__value">{{ notifyState }}</span>
           <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
+        </div>
+        <!-- 层 1：来电通知（Web Push） -->
+        <div class="nc-cell nc-push-cell">
+          <span class="nc-cell__label">{{ t('me.push.title') }}</span>
+          <span class="nc-cell__value">{{ pushOn ? t('me.push.on') : t('me.push.off') }}</span>
+          <button
+            class="nc-push-switch"
+            :class="{ 'is-on': pushOn }"
+            :disabled="pushBusy"
+            :aria-label="pushOn ? t('me.push.off') : t('me.push.on')"
+            @click="togglePush"
+          ><span class="nc-push-switch__dot"></span></button>
+        </div>
+        <div v-if="pushOn" class="nc-cell nc-push-gateway">
+          <span class="nc-cell__label">{{ t('me.push.gateway') }}</span>
+          <span v-if="!pushGatewayEdit" class="nc-cell__value nc-push-gw" @click="pushGatewayEdit = true">{{ pushGatewayUrl }}</span>
+          <input v-else v-model="pushGatewayUrl" class="nc-cell__input" @keyup.enter="savePushGateway" @keyup.esc="pushGatewayEdit = false" />
+          <button v-if="!pushGatewayEdit" class="nc-push-test" @click="doPushTest">{{ t('me.push.test') }}</button>
         </div>
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/add-friend/scan')">
           <span class="nc-cell__label">{{ t('friend.scan.title') }}</span>
@@ -242,6 +298,13 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
 
 .nc-profile-hero { border: 1px solid var(--border); border-radius: 12px; }
 .nc-cellgrp .nc-cell { min-height: 52px; }
+.nc-push-cell { display: flex; align-items: center; }
+.nc-push-switch { width: 44px; height: 26px; margin-left: auto; padding: 0; border: 0; border-radius: 13px; background: var(--border-strong); cursor: pointer; position: relative; transition: background 0.2s; flex: none; }
+.nc-push-switch.is-on { background: var(--primary); }
+.nc-push-switch__dot { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left 0.2s; }
+.nc-push-switch.is-on .nc-push-switch__dot { left: 21px; }
+.nc-push-gw { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-push-test { margin-left: 8px; border: 0; background: transparent; color: var(--primary); font-size: 12px; cursor: pointer; flex: none; }
 
 .nc-meet-entry__label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .nc-meet-entry__sub { color: var(--text-tertiary); font-size: 11px; }

@@ -1362,4 +1362,11 @@ export const en = {
   'notify.meetMessage': "A new message in Meet",
   'notify.accepted': "They accepted your friend request",
   'meet.chat.imageAlt': "Image",
+  'call.retry': "Call again",
+  'call.bookCall': "Send a message",
+  'me.push.title': "Call alerts",
+  'me.push.on': "On",
+  'me.push.off': "Off",
+  'me.push.gateway': "Push server",
+  'me.push.test': "Test",
 } satisfies Record<MessageKey, string>

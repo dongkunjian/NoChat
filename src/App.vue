@@ -10,7 +10,7 @@ import { deviceType } from './core/device'
 import { resolveLanding } from './router'
 import { useI18n } from './i18n/composables/useI18n'
 import {
-  onIncoming, onEnded, acceptIncoming, rejectIncoming, endCall, getState,
+  onIncoming, onEnded, acceptIncoming, rejectIncoming, endCall, getState, prewarmIce,
   type IncomingCall,
 } from './core/call'
 import MessagesView from './views/MessagesView.vue'
@@ -199,7 +199,33 @@ watch(() => store.deviceRemoved, (removed) => {
   if (removed) router.replace('/add-device')
 })
 
+// 层 1：SW 通知点击 → 页面收到 postMessage → 刷新事件流（来电 offer 会在中继重连后到达，App.vue 的来电浮层自动弹出）。
+async function onPushMessage(e: MessageEvent) {
+  const data = e.data as { type?: string; pushType?: string; eventIds?: string[]; action?: string }
+  if (data?.type !== 'nochat:push') return
+  try { await store.refresh() } catch { /* 刷新失败也无妨，正常监听会拉到 */ }
+  // 来电：等 relay 重连后 offer 自然到达，onIncoming 会弹浮层，这里只需确保不在通话页。
+  // 其他类型：按通知语义路由（与横幅一致）。
+  if (data.pushType === 'friend-request') router.push('/requests')
+  else if (data.pushType === 'friend-accept') router.push('/messages')
+  else if (data.pushType === 'intro') router.push('/requests?tab=intros')
+  else if (data.pushType === 'hello' || data.pushType === 'meet-msg') router.push('/meet/hellos')
+}
+
+// 层 0：预约通话——从 CallView 的「发消息预约」跳到聊天页后自动发一句话。
+function onBookCall(e: Event) {
+  const detail = (e as CustomEvent).detail as { peer: string; video: boolean }
+  if (!detail?.peer) return
+  const text = detail.video
+    ? '我现在方便视频通话，看到后回个电话吧'
+    : '我现在方便语音通话，看到后回个电话吧'
+  void store.send(detail.peer, { type: 'text', text }).catch(() => { /* 发不出去用户可手动重试 */ })
+}
+
 onMounted(async () => {
+  window.addEventListener('nochat:book-call', onBookCall as EventListener)
+  navigator.serviceWorker?.addEventListener('message', onPushMessage as unknown as EventListener)
+  prewarmIce() // 层 0：启动即预热 ICE，将来电时更快接通
   document.addEventListener('keydown', onRoleButtonKey)
   applyTheme()
   applyFontScale()
@@ -260,6 +286,8 @@ onMounted(async () => {
   }
 })
 onUnmounted(() => {
+  window.removeEventListener('nochat:book-call', onBookCall as EventListener)
+  navigator.serviceWorker?.removeEventListener('message', onPushMessage as unknown as EventListener)
   stopBeacon?.(); stopThemeWatch?.(); offIncoming?.(); offCallEnded?.(); clearRinging()
   document.removeEventListener('keydown', onRoleButtonKey)
 })

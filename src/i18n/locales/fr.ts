@@ -267,4 +267,11 @@ export const fr = {
   'notify.meetMessage': "Un nouveau message dans Rencontres",
   'notify.accepted': "Votre demande d’ami a été acceptée",
   'meet.chat.imageAlt': "Image",
+  'call.retry': "Rappeler",
+  'call.bookCall': "Envoyer un message",
+  'me.push.title': "Alertes d’appel",
+  'me.push.on': "Activé",
+  'me.push.off': "Désactivé",
+  'me.push.gateway': "Serveur push",
+  'me.push.test': "Tester",
 } satisfies Record<MessageKey, string>

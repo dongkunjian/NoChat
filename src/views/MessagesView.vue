@@ -5,6 +5,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { relay } from '../core/relay'
+import { listMissedCalls, clearMissedCall, type MissedCall } from '../core/call'
 import * as db from '../core/db'
 import type { Message, Contact } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
@@ -15,6 +16,23 @@ const { t, locale } = useI18n()
 const showMenu = ref(false)
 const pickContact = ref(false)
 const lastById = ref<Record<string, Message>>({})
+const missedCalls = ref<MissedCall[]>([])
+
+// 层 0：未接来电（一键回拨）。
+async function loadMissed() { missedCalls.value = await listMissedCalls() }
+function missedName(m: MissedCall): string {
+  const c = store.contactList.find(x => x.pubkey === m.peerPub)
+  return (c && (c.remark || c.profile?.displayName)) || t('common.unnamedFriend')
+}
+function missedTime(ts: number): string {
+  const d = new Date(ts)
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+async function redial(m: MissedCall) {
+  await clearMissedCall(m.sid)
+  missedCalls.value = missedCalls.value.filter(x => x.sid !== m.sid)
+  router.push({ path: `/call/${m.peerPub}`, query: m.video ? { video: '1' } : {} })
+}
 const allMessages = ref<Message[]>([])
 const searchQuery = ref('')
 const toast = ref('')
@@ -46,6 +64,7 @@ async function loadLast() {
   }))
   lastById.value = map
   allMessages.value = all
+  await loadMissed()
 }
 
 // 搜索：按会话名 / 消息正文过滤；命中消息显示在哪段对话里。
@@ -231,7 +250,18 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
         />
         <template v-if="matchedContacts.length">
           <div class="nc-section-title">{{ t('msg.privateChat') }}</div>
-          <ul class="nc-list">
+          <!-- 层 0：未接来电（一键回拨） -->
+      <div v-if="missedCalls.length" class="nc-missed-calls">
+        <div v-for="m in missedCalls" :key="m.sid" class="nc-missed-call" role="button" tabindex="0" @click="redial(m)">
+          <span class="nc-missed-call__ico">{{ m.video ? '📹' : '📞' }}</span>
+          <span class="nc-missed-call__body">
+            <span class="nc-missed-call__title">{{ missedName(m) }} · {{ m.direction === 'in' ? '未接来电' : '对方未接听' }}</span>
+            <span class="nc-missed-call__time">{{ missedTime(m.ts) }} · 点击回拨</span>
+          </span>
+        </div>
+      </div>
+
+      <ul class="nc-list">
             <li v-for="c in matchedContacts" :key="c.pubkey" class="nc-list-item" @click="goChat(c.pubkey)" role="button" tabindex="0">
               <span class="nc-avatar">
                 <img v-if="avatarOf(c)" :src="avatarOf(c)" :alt="nameOf(c)" />
@@ -332,4 +362,11 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
 .nc-page--messages .nc-badge--alert { background: var(--accent); color: var(--on-primary); border-radius: 999px; }
 .nc-page--messages .nc-avatar { border-radius: 10px; }
 
+.nc-missed-calls { margin: 8px 12px 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.nc-missed-call { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--row-line); cursor: pointer; }
+.nc-missed-call:last-child { border-bottom: 0; }
+.nc-missed-call__ico { font-size: 20px; }
+.nc-missed-call__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nc-missed-call__title { font-size: 14px; color: var(--text); }
+.nc-missed-call__time { font-size: 12px; color: var(--text-tertiary); }
 </style>

@@ -18,6 +18,7 @@ import { parseCard, makeMyCard } from '../core/friend'
 import * as friendReq from '../core/friend-request'
 import * as introSvc from '../core/intro'
 import * as meetSvc from '../core/meet'
+import * as pushSvc from '../core/push'
 import * as device from '../core/device'
 import * as ncnum from '../core/nc-number'
 import * as direct from '../core/direct'
@@ -74,6 +75,7 @@ export const useAppStore = defineStore('app', () => {
   const meetChats = ref<MeetChat[]>([])
   const meetArea = ref('')
   const meetTempPub = ref('')
+  const pushEnabled = ref(false)
   /** 前台顶部通知横幅（3 秒消失；不遮标题栏，不含正文）。 */
   const banner = ref<{ text: string; path: string } | null>(null)
   const seenRequestsAt = ref(0)
@@ -202,6 +204,7 @@ export const useAppStore = defineStore('app', () => {
     meetHellos.value = await meetSvc.listMeetHellos()
     meetChats.value = await meetSvc.listMeetChats()
     meetCards.value = meetArea.value ? await meetSvc.listAreaCards(meetArea.value) : []
+    pushEnabled.value = await pushSvc.isPushEnabled()
     seenRequestsAt.value = (await db.getKV<number>('seen-requests-at')) || 0
     seenIntrosAt.value = (await db.getKV<number>('seen-intros-at')) || 0
     introsRead.value = (await db.getKV<string[]>('intros-read')) || []
@@ -417,6 +420,20 @@ export const useAppStore = defineStore('app', () => {
   async function meetAddFriend(tempPub: string, greeting = '') { return meetSvc.sendMeetFriendRequest(tempPub, greeting) }
   async function meetSetArea(area: string) { await meetSvc.setMeetArea(area); await refresh() }
   async function meetPrune() { return meetSvc.pruneExpired() }
+
+  // ---------- Web Push（层 1） ----------
+  async function pushSubscribe() {
+    const r = await pushSvc.subscribePush()
+    pushEnabled.value = r.ok
+    return r
+  }
+  async function pushUnsubscribe() {
+    await pushSvc.unsubscribePush()
+    pushEnabled.value = false
+  }
+  async function pushTest() { return pushSvc.testPush() }
+  async function pushGateway() { return pushSvc.getPushGateway() }
+  async function setPushGateway(url: string) { await pushSvc.setPushGateway(url) }
   async function meetPrivacySeen() { return meetSvc.hasSeenMeetPrivacy() }
   async function markMeetPrivacySeen() { await meetSvc.markMeetPrivacySeen() }
   async function meetTipSeen() { return meetSvc.hasSeenMeetTip() }
@@ -652,6 +669,7 @@ export const useAppStore = defineStore('app', () => {
     meetSendHello, meetMarkHelloSent, meetSendMessage, meetGetChat, meetMarkChatSeen, meetMarkHellosSeen,
     meetIgnoreHello, meetMute, meetForget, meetEndChat, meetAddFriend, meetSetArea, meetPrune,
     meetPrivacySeen, markMeetPrivacySeen, meetTipSeen, markMeetTipSeen,
+    pushEnabled, pushSubscribe, pushUnsubscribe, pushTest, pushGateway, setPushGateway,
     mutualOf,
     directSendFile, onDirectFile, onDirectState, resetDirect, directAvailable,
     updateProfile, logout, createGroup, invite, kick, setRemark, removeFriend,

@@ -267,4 +267,11 @@ export const ko = {
   'notify.meetMessage': "만남에 새 메시지가 있습니다",
   'notify.accepted': "상대가 친구 요청을 수락했습니다",
   'meet.chat.imageAlt': "이미지",
+  'call.retry': "다시 걸기",
+  'call.bookCall': "메시지 보내기",
+  'me.push.title': "수신 알림",
+  'me.push.on': "켜짐",
+  'me.push.off': "꺼짐",
+  'me.push.gateway': "푸시 서버",
+  'me.push.test': "테스트",
 } satisfies Record<MessageKey, string>
