@@ -109,12 +109,6 @@ function goRecover() { router.push('/recovery') }
       </div>
     </template>
     <template v-else>
-          <p>当前浏览器不支持安装 PWA，请改用 Chrome / Edge 打开后再安装；也可以直接在本页使用，无需安装。</p>
-        </template>
-        <p class="install__hint">安装 PWA 只把应用装到电脑，不会创建新身份；装好后仍需用手机扫码登录。</p>
-      </div>
-    </template>
-    <template v-else>
     <h2 class="install__h2">{{ t('install.title') }}</h2>
     <p class="install__tag">{{ t('install.desc') }}</p>
 
