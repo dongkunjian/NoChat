@@ -14,7 +14,9 @@ export function resolveLanding(hasIdentity: boolean, ua: string, touchTablet = f
     // 用户以为身份丢了（其实身份在已装的 App 里）。规矩：手机 + 无身份 + **不在独立窗口**里
     // 一律先进「安装/更新入口页 /install」，由用户自己选：装到桌面 / 打开已装的 App / 创建 / 接入。
     if (/Android|iPhone|iPod|Mobile/i.test(ua)) return standalone ? '/identity' : '/install'
-    return '/add-device'
+    // 2026-12-14 晚 老板实测：PC 删掉 PWA 后用浏览器打开站点，仍显示“选择接入方式”的接入页 —— 错。
+    // PC 无身份一律先进 /install：浏览器标签页 → 安装引导页；已装 PWA 独立窗口 → 接入方式选择页。
+    return '/install'
   }
   if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || touchTablet) return '/tablet'
   if (/Android|iPhone|iPod|Mobile/i.test(ua)) return '/messages'
@@ -43,8 +45,11 @@ export function resolveEntry(hasIdentity: boolean, ua: string, touchTablet = fal
   if (!hasIdentity) {
     const landing = resolveLanding(false, ua, touchTablet, standalone)
     // PC/平板首次使用：不要直接甩“添加设备”二维码（那是在假设已有一台装了 NoChat 的手机）。
-    // 先到 /install 的桌面分支，由用户选“我已有 NoChat（扫码登录）”或“第一次用（先在手机安装）”。
-    return landing === '/add-device' ? '/install?mode=desktop' : landing
+    // 先到 /install 的桌面分支：
+    //   · 浏览器标签页（未安装 PWA）→ InstallView 显示「安装引导页」（主按钮=安装到电脑）；
+    //   · 已装 PWA 独立窗口 → InstallView 显示「这台电脑还没有身份」（扫码 / 输入身份码）。
+    const mobilePhone = /Android|iPhone|iPod|Mobile/i.test(ua) && !(/iPad|Tablet|PlayBook|Silk/i.test(ua) || touchTablet)
+    return mobilePhone ? landing : '/install?mode=desktop'
   }
   return '/messages'
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { detectInstallGuide } from '../core/install-guide'
+import { detectInstallGuide, desktopInstallInstructions } from '../core/install-guide'
 
 const ios12 = 'Mozilla/5.0 (iPhone; CPU iPhone OS 12_5_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.2 Mobile/15E148 Safari/604.1'
 const iosChrome = 'Mozilla/5.0 (iPhone; CPU iPhone OS 12_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/87.0.4280.77 Mobile/15E148 Safari/604.1'
@@ -79,8 +79,11 @@ describe('PWA 安装元数据与缓存修复静态守卫', () => {
     expect(read('src/core/update.ts')).toMatch(/from=update/)
     expect(read('src/core/cache-guard.ts')).toMatch(/from=update/)
   })
-  it('PC 首次页同时有手机扫码登录与安装 PWA 两个独立入口', () => {
+  it('PC 两态：未装 PWA 先看安装引导页；已装/选择直接接入才看接入方式页', () => {
     const v = read('src/views/InstallView.vue')
+    expect(v).toMatch(/desktopGuideMode/)
+    expect(v).toMatch(/把 NoChat 安装到这台电脑/)
+    expect(v).toMatch(/尚未安装到这台电脑/)
     expect(v).toMatch(/这台电脑还没有身份/)
     expect(v).toMatch(/用手机扫码接入/)
     expect(v).toMatch(/扫码 \/ 出登录码/)
@@ -88,10 +91,26 @@ describe('PWA 安装元数据与缓存修复静态守卫', () => {
     expect(v).toMatch(/安装 NoChat 到这台电脑/)
     expect(v).toMatch(/\/add-device\?role=new/)
     expect(v).toMatch(/\/identity\/input/)
-    expect(v).toMatch(/v-if="guide\.kind !== 'installed' && !installed" class="pcw__bar"/)
     expect(v).toMatch(/document\.title = 'NoChat'/)
-    expect(v).toMatch(/将页面安装为应用/)
-    expect(v).toMatch(/将此站点作为应用安装/)
+    // 正确的安装流程文案在 desktopInstallInstructions（Chrome / Edge 各自步骤）
+    const g = read('src/core/install-guide.ts')
+    expect(g).toMatch(/将页面安装为应用/)
+    expect(g).toMatch(/将此站点作为应用安装/)
+    expect(g).toMatch(/投放、保存和分享/)
+  })
+  it('桌面安装分步引导：Chrome / Edge 流程正确、Firefox 明确不可装', () => {
+    const chrome = desktopInstallInstructions(winChrome)
+    expect(chrome.browser).toBe('Chrome')
+    expect(chrome.installable).toBe(true)
+    expect(chrome.steps.join('|')).toMatch(/投放、保存和分享/)
+    expect(chrome.steps.join('|')).toMatch(/将页面安装为应用/)
+    const edge = desktopInstallInstructions('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36 Edg/120.0')
+    expect(edge.browser).toBe('Edge')
+    expect(edge.installable).toBe(true)
+    expect(edge.steps.join('|')).toMatch(/应用.*将此站点作为应用安装/)
+    const ff = desktopInstallInstructions(winFF)
+    expect(ff.installable).toBe(false)
+    expect(ff.steps.join('|')).toMatch(/Chrome 或 Edge/)
   })
   it('扫码入口强制新设备出码；输入身份码直达 /identity/input', () => {
     expect(read('src/views/AddDeviceView.vue')).toMatch(/route\.query\.role === 'new'/)

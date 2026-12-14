@@ -3,13 +3,15 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
-import { runCacheGuard } from './core/cache-guard'
+import { runCacheGuard, installBrowserCloseCleanup, purgeOnFreshBrowserSession } from './core/cache-guard'
 import { startInstallWatch } from './core/install'
 import router from './router'
 import './styles/theme.css'
 import { i18n } from './i18n' // i18n 挂载：唯一一处入口修改，视图模板不动
 
 startInstallWatch()
+// 浏览器标签页（非已装 PWA）：关闭/离开页面立刻清缓存；新开浏览器会话时再兜底清一次。
+installBrowserCloseCleanup()
 createApp(App).use(createPinia()).use(router).use(i18n).mount('#app')
 
 // 层 1：注册 Service Worker（Web Push 必需；injectManifest 模式下需手动注册）。
@@ -21,6 +23,8 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     void (async () => {
       try {
+        // 非已装 PWA：新浏览器会话先把上次残留的 Cache Storage / 旧 SW 清干净，再注册新 SW。
+        await purgeOnFreshBrowserSession()
         const reg = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' })
         const check = () => { reg.update().catch(() => { /* 离线时忽略 */ }) }
         check()

@@ -95,10 +95,86 @@ export function detectInstallGuide(env: InstallEnv): InstallGuide {
 
   const b = desktopBrowser(ua)
   if (['Chrome', 'Edge', 'Opera'].includes(b)) {
-    return { kind: 'desktop-chromium', platform, browser: b, installable: true, canOneTap, title: canOneTap ? '一键安装到桌面' : '安装到桌面', steps: canOneTap ? ['点上方「安装到桌面」按钮'] : ['点地址栏右侧的安装图标', '或浏览器菜单 →「安装 NoChat」'], note: 'Safari/Firefox 桌面版不支持安装 PWA，请用 Chrome/Edge。' }
+    const guideTitle = canOneTap ? '一键安装到桌面' : '安装到桌面'
+    return { kind: 'desktop-chromium', platform, browser: b, installable: true, canOneTap, title: guideTitle, steps: canOneTap ? ['点上方「安装到桌面」按钮'] : desktopInstallInstructions(ua).steps, note: 'Safari/Firefox 桌面版不支持安装 PWA，请用 Chrome/Edge。' }
   }
   if (b === 'Firefox') {
     return { kind: 'desktop-firefox', platform, browser: b, installable: false, canOneTap: false, title: '请改用 Chrome / Edge 安装', steps: ['Firefox 桌面版不支持安装 PWA', '复制网址，用 Chrome / Edge 打开', '地址栏点安装图标'], note: '也可以直接用浏览器访问，功能不受影响。' }
   }
   return { kind: 'desktop-other', platform, browser: b, installable: false, canOneTap: false, title: '用浏览器直接访问', steps: ['当前浏览器不支持安装 PWA', '建议用 Chrome / Edge / Safari 打开'], note: '不安装也可以在浏览器里正常使用。' }
+}
+
+
+/** 桌面浏览器「安装到电脑」的分步引导（2026-12-14 复核后的正确流程，不用旧版“点菜单→安装 NoChat”假文案）。 */
+export interface DesktopInstallInstructions {
+  browser: string
+  installable: boolean
+  title: string
+  steps: string[]
+  note: string
+}
+
+export function desktopInstallInstructions(ua: string): DesktopInstallInstructions {
+  const b = desktopBrowser(ua || '')
+  if (b === 'Edge') {
+    return {
+      browser: 'Edge',
+      installable: true,
+      title: '在 Edge 里安装 NoChat 到这台电脑',
+      steps: [
+        '看地址栏右侧：出现「应用可用 / 安装」图标（显示器带下箭头）时，直接点它并选「安装」。',
+        '也可以点右上角「⋯」→「应用」→「将此站点作为应用安装」。',
+        '在弹窗里点「安装」。装好后从桌面或开始菜单打开 NoChat。',
+      ],
+      note: '安装后是独立窗口，不显示地址栏；可在 Edge 的「应用」页管理或卸载。',
+    }
+  }
+  if (b === 'Chrome') {
+    return {
+      browser: 'Chrome',
+      installable: true,
+      title: '在 Chrome 里安装 NoChat 到这台电脑',
+      steps: [
+        '看地址栏右侧：出现「安装 NoChat」图标（显示器 / 向下箭头）时，直接点它并选「安装」。',
+        '也可以点右上角「⋮」→「投放、保存和分享」→「将页面安装为应用…」→ 点「安装」。',
+        '旧版 Chrome：点「⋮」→「保存并分享」→「创建快捷方式…」，勾选「在窗口中打开」后点「创建」。',
+      ],
+      note: '安装后从桌面或开始菜单打开 NoChat；可在 chrome://apps 里卸载。',
+    }
+  }
+  if (b === 'Opera') {
+    return {
+      browser: 'Opera',
+      installable: true,
+      title: '在 Opera 里安装 NoChat 到这台电脑',
+      steps: [
+        '点地址栏左侧的「安装」图标，或打开菜单 →「安装为应用」。',
+        '在弹窗里点「安装」。装好后从桌面或开始菜单打开 NoChat。',
+      ],
+      note: '安装后是独立窗口；可在 Opera 的应用管理里卸载。',
+    }
+  }
+  if (b === 'Firefox') {
+    return {
+      browser: 'Firefox',
+      installable: false,
+      title: 'Firefox 桌面版暂不支持安装 PWA',
+      steps: [
+        '复制本页地址，改用 Chrome 或 Edge 打开。',
+        '在 Chrome / Edge 里按页面上的安装步骤安装到电脑。',
+        '也可以不安装，直接在浏览器里使用 NoChat。',
+      ],
+      note: 'Firefox 稳定版目前没有「安装为应用」入口；不安装也能正常聊天。',
+    }
+  }
+  return {
+    browser: b,
+    installable: false,
+    title: `${b} 暂不支持安装 PWA`,
+    steps: [
+      '复制本页地址，改用 Chrome 或 Edge 打开。',
+      '在 Chrome / Edge 里按页面上的安装步骤安装到电脑。',
+    ],
+    note: '不安装也可以在浏览器里正常使用。',
+  }
 }

@@ -60,9 +60,9 @@ const MATRIX: Row[] = [
   { name: 'iPadOS 13+ 伪装 Macintosh + 多点触控', ua: IPADOS_AS_MAC, touchPoints: 5, kind: 'tablet', landingNoIdentity: '/add-device', landingWithIdentity: '/tablet' },
   { name: 'Android 平板 Chrome', ua: ANDROID_TABLET, touchPoints: 5, kind: 'tablet', landingNoIdentity: '/add-device', landingWithIdentity: '/tablet' },
   { name: 'HarmonyOS 平板 ArkWeb', ua: HARMONY_TABLET, touchPoints: 5, kind: 'tablet', landingNoIdentity: '/add-device', landingWithIdentity: '/tablet' },
-  { name: 'Windows Edge 桌面', ua: WINDOWS_EDGE, touchPoints: 0, kind: 'desktop', landingNoIdentity: '/add-device', landingWithIdentity: '/pc' },
-  { name: 'macOS Safari 桌面（无触控）', ua: MAC_SAFARI, touchPoints: 0, kind: 'desktop', landingNoIdentity: '/add-device', landingWithIdentity: '/pc' },
-  { name: 'Linux Chrome 桌面', ua: LINUX_CHROME, touchPoints: 0, kind: 'desktop', landingNoIdentity: '/add-device', landingWithIdentity: '/pc' }
+  { name: 'Windows Edge 桌面', ua: WINDOWS_EDGE, touchPoints: 0, kind: 'desktop', landingNoIdentity: '/install', landingWithIdentity: '/pc' },
+  { name: 'macOS Safari 桌面（无触控）', ua: MAC_SAFARI, touchPoints: 0, kind: 'desktop', landingNoIdentity: '/install', landingWithIdentity: '/pc' },
+  { name: 'Linux Chrome 桌面', ua: LINUX_CHROME, touchPoints: 0, kind: 'desktop', landingNoIdentity: '/install', landingWithIdentity: '/pc' }
 ]
 
 function setUA(ua: string, touchPoints: number): void {
@@ -88,10 +88,15 @@ describe('三端兼容矩阵 · deviceType 与 resolveLanding 必须同口径', 
     })
   }
 
-  it('PC / 平板无身份只出登录码，绝不允许在本机创建身份', () => {
-    for (const row of MATRIX.filter(r => r.kind !== 'phone')) {
+  it('PC / 平板无身份只出不创建身份：桌面进 /install（未装先看安装引导），平板进 /add-device → /install?mode=desktop', () => {
+    for (const row of MATRIX.filter(r => r.kind === 'desktop')) {
       setUA(row.ua, row.touchPoints)
-      expect(resolveLanding(false, row.ua), row.name).toBe('/add-device')
+      expect(resolveLanding(false, row.ua), row.name).toBe('/install')
+    }
+    for (const row of MATRIX.filter(r => r.kind === 'tablet')) {
+      setUA(row.ua, row.touchPoints)
+      const touchTablet = row.ua.includes('Macintosh')
+      expect(resolveLanding(false, row.ua, touchTablet), row.name).toBe('/add-device')
     }
   })
 

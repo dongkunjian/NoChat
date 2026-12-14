@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
-import { ROUTE_SPECS, ROUTE_TITLES, routes, resolveLanding } from '../router'
+import { ROUTE_SPECS, ROUTE_TITLES, routes, resolveLanding, resolveEntry } from '../router'
 import router from '../router'
 
 // 路由契约测试。
@@ -185,11 +185,14 @@ describe('锁屏已废除 · 死路由全部落地到身份入口', () => {
 })
 
 describe('首启落地分家 · 老板 2026-12-12 定案', () => {
-  it('无身份：手机 → 创建/恢复身份页，PC/平板 → 设备登录页（不再有欢迎页）', () => {
-    expect(resolveLanding(false, '')).toBe('/add-device')
+  it('无身份：手机/PC 浏览器 → /install；手机独立窗口 → /identity；平板 → /add-device（resolveEntry 再转 /install?mode=desktop）', () => {
+    expect(resolveLanding(false, '')).toBe('/install')
     expect(resolveLanding(false, 'Mozilla/5.0 (iPhone)')).toBe('/install')
     expect(resolveLanding(false, 'Mozilla/5.0 (iPhone)', false, true)).toBe('/identity')
-    expect(resolveLanding(false, 'Mozilla/5.0 (Windows NT 10.0)')).toBe('/add-device')
+    // 2026-12-14 晚 老板要求：PC 删掉 PWA 后打开站点 → 先进安装引导页（/install），不给接入页
+    expect(resolveLanding(false, 'Mozilla/5.0 (Windows NT 10.0)')).toBe('/install')
+    expect(resolveEntry(false, 'Mozilla/5.0 (Windows NT 10.0)', false, false)).toBe('/install?mode=desktop')
+    expect(resolveEntry(false, 'Mozilla/5.0 (Windows NT 10.0)', false, true)).toBe('/install?mode=desktop')
     expect(resolveLanding(false, 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)')).toBe('/add-device')
   })
 

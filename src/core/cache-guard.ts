@@ -68,3 +68,42 @@ export async function runCacheGuard(): Promise<void> {
   await purgeCaches()
   try { window.location.reload() } catch { /* ignore */ }
 }
+
+
+/** 是否运行在「装到桌面」的独立窗口里（PWA standalone / iOS 主屏图标）。 */
+export function isStandaloneDisplay(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
+  try {
+    if (typeof window.matchMedia === 'function') {
+      if (window.matchMedia('(display-mode: standalone)').matches) return true
+      if (window.matchMedia('(display-mode: fullscreen)').matches) return true
+    }
+  } catch { /* 老浏览器 */ }
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true
+}
+
+const BROWSER_SESSION_FLAG = 'nochat:browser-session'
+
+/**
+ * 浏览器标签页缓存管理（2026-12-14 晚 老板要求「关闭浏览器后马上清除缓存」）：
+ *  - 关闭 / 离开页面（pagehide、beforeunload）→ 立刻清掉 Cache Storage 并反注册 SW；
+ *  - 下次新开浏览器（sessionStorage 无标记）→ 再兜底清一遍上次没来得及删的残留缓存。
+ * 已安装 PWA（standalone）不清，保留离线缓存。
+ */
+export async function purgeOnFreshBrowserSession(): Promise<void> {
+  if (typeof window === 'undefined') return
+  if (isStandaloneDisplay()) return
+  try {
+    if (sessionStorage.getItem(BROWSER_SESSION_FLAG) === '1') return
+    sessionStorage.setItem(BROWSER_SESSION_FLAG, '1')
+  } catch { return }
+  await purgeCaches()
+}
+
+export function installBrowserCloseCleanup(): void {
+  if (typeof window === 'undefined') return
+  if (isStandaloneDisplay()) return
+  const clean = () => { void purgeCaches() }
+  window.addEventListener('pagehide', clean)
+  window.addEventListener('beforeunload', clean)
+}

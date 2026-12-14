@@ -12,7 +12,7 @@ import NcIcon from '../components/NcIcon.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { doInstall, getInstallState } from '../core/install'
-import { detectInstallGuide, type InstallGuide } from '../core/install-guide'
+import { detectInstallGuide, desktopInstallInstructions, type InstallGuide } from '../core/install-guide'
 import { VERSION } from '../core/update'
 import { useI18n } from '../i18n/composables/useI18n'
 
@@ -22,22 +22,33 @@ const { t } = useI18n()
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-logo-vector.svg')
 
 const installed = ref(false)
+const standalone = ref(false)
 const busy = ref(false)
 const note = ref('')
 const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
 const guide = ref<InstallGuide>(detectInstallGuide({ ua }))
 const desktopMode = computed(() => route.query.mode === 'desktop' || guide.value.platform === 'desktop')
+/** 桌面浏览器「安装到电脑」分步引导（按 Chrome / Edge / Opera / Firefox 给不同步骤） */
+const desktopSteps = computed(() => desktopInstallInstructions(ua))
+/**
+ * 桌面端两种状态（老板 2026-12-14 晚实测要求）：
+ *   · 浏览器标签页 + 未安装 PWA → 先显示「安装引导页」（把 NoChat 安装到这台电脑）；
+ *   · 已安装 PWA（独立窗口）或用户主动选「直接接入」→ 显示「这台电脑还没有身份」接入页。
+ */
+const desktopGuideMode = computed(() => desktopMode.value && !standalone.value && route.query.login !== '1')
 
 function refreshGuide() {
   let state: { prompt: unknown; installed: boolean } = { prompt: null, installed: false }
   try { state = getInstallState() } catch { /* 老浏览器 */ }
-  installed.value = !!state.installed
   let displayStandalone = false
-  try { displayStandalone = !!window.matchMedia && window.matchMedia('(display-mode: standalone)').matches } catch { /* ignore */ }
+  try { displayStandalone = !!window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches) } catch { /* ignore */ }
+  const navStandalone = typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone === true
+  standalone.value = displayStandalone || navStandalone
+  installed.value = !!state.installed
   guide.value = detectInstallGuide({
     ua,
     touchPoints: typeof navigator !== 'undefined' ? (navigator as Navigator & { maxTouchPoints?: number }).maxTouchPoints || 0 : 0,
-    standalone: typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    standalone: navStandalone,
     displayModeStandalone: displayStandalone,
     hasInstallPrompt: !!state.prompt,
   })
@@ -65,6 +76,10 @@ async function installNow() {
 
 function goIdentity() { router.push('/identity/create') }
 function goRecover() { router.push('/recovery') }
+/** 暂时不安装：从安装引导页进入「这台电脑还没有身份」接入页 */
+function continueToLogin() { router.replace('/install?mode=desktop&login=1') }
+/** 从接入页返回安装引导页 */
+function goInstallGuide() { router.replace('/install?mode=desktop') }
 </script>
 
 <template>
@@ -72,8 +87,54 @@ function goRecover() { router.push('/recovery') }
     <img v-if="!desktopMode" class="install__logo" :src="logoSrc" alt="NoChat" />
 
     <template v-if="desktopMode">
-      <div class="pcw">
-        <header v-if="guide.kind !== 'installed' && !installed" class="pcw__bar">
+      <!-- 状态 A：桌面浏览器标签页、未安装 PWA → 安装引导页（主目标：安装到电脑） -->
+      <div v-if="desktopGuideMode" class="pcw pcw--guide">
+        <header class="pcw__bar">
+          <img class="pcw__bar-logo" :src="logoSrc" alt="NoChat" />
+          <span>NoChat</span>
+        </header>
+        <div class="pcw__body">
+          <aside class="pcw__brand">
+            <img class="pcw__logo" :src="logoSrc" alt="NoChat" />
+            <h1>NoChat</h1>
+            <p v-for="line in ['分布式中继 无官方服务器','数据存本地 安全自己决定','永远不封号 去中心化设计','人人可维护 代码永远开源']" :key="line" class="pcw__manifesto">{{ line }}</p>
+            <div class="pcw__rule"></div>
+            <p class="pcw__brand-note">12 词身份码只在本机校验</p>
+            <p class="pcw__brand-note">v{{ VERSION }} · 开源客户端 · 无账号体系</p>
+          </aside>
+          <main class="pcw__main pcw__main--guide">
+            <div class="pcw-guide">
+              <p class="pcw-guide__kicker">尚未安装到这台电脑</p>
+              <h2 class="pcw-guide__h2">把 NoChat 安装到这台电脑</h2>
+              <p class="pcw__sub">安装后从桌面或开始菜单直接打开，独立窗口运行；不必每次开浏览器找网址。</p>
+
+              <div v-if="installed" class="pcw-guide__done">✓ 已安装到这台电脑。请从桌面或开始菜单打开 NoChat。</div>
+              <button v-else-if="guide.canOneTap" class="pcw-guide__cta" :disabled="busy" @click="installNow">
+                {{ busy ? '正在唤起安装…' : '安装 NoChat 到这台电脑' }}
+              </button>
+              <p v-if="note" class="pcw-guide__hint">{{ note }}</p>
+
+              <section class="pcw-guide__steps">
+                <h3>{{ desktopSteps.title }}</h3>
+                <ol>
+                  <li v-for="(st, i) in desktopSteps.steps" :key="i">{{ st }}</li>
+                </ol>
+                <p class="pcw-guide__hint">{{ desktopSteps.note }}</p>
+              </section>
+
+              <p class="pcw-guide__why">为什么要安装：桌面图标 + 独立窗口 + 离线可用。数据仍只存在本机，聊天记录不会从手机同步。</p>
+
+              <div class="pcw-guide__alt">
+                <button class="install__link" @click="continueToLogin">暂时不安装？直接接入已有身份（扫码 / 输入身份码）→</button>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+
+      <!-- 状态 B：已装 PWA 独立窗口，或用户在浏览器里选择“直接接入” → 接入方式选择页 -->
+      <div v-else class="pcw">
+        <header v-if="!standalone && !installed" class="pcw__bar">
           <img class="pcw__bar-logo" :src="logoSrc" alt="NoChat" />
           <span>NoChat</span>
         </header>
@@ -104,10 +165,8 @@ function goRecover() { router.push('/recovery') }
               </section>
             </div>
             <div class="pcw__install">
-              <template v-if="installed || guide.kind === 'installed'">已安装到这台电脑 · PWA</template>
-              <template v-else-if="guide.canOneTap"><button class="install__link" :disabled="busy" @click="installNow">{{ busy ? '安装中…' : '安装 NoChat 到这台电脑（PWA）' }}</button></template>
-              <template v-else-if="guide.kind === 'desktop-chromium'">Chrome：点地址栏右侧「安装」图标，或 ⋮ →「投放、保存和分享」→「将页面安装为应用」；Edge：⋯ →「应用」→「将此站点作为应用安装」</template>
-              <template v-else>当前浏览器不支持安装 PWA；建议用 Chrome / Edge 打开，或直接在本页使用</template>
+              <template v-if="installed || standalone">已安装到这台电脑 · PWA</template>
+              <template v-else><button class="install__link" @click="goInstallGuide">← 返回安装引导：把 NoChat 安装到这台电脑</button></template>
             </div>
             <p class="pcw__note">聊天记录不会同步到电脑，历史消息仍留在手机</p>
           </main>
@@ -211,6 +270,23 @@ function goRecover() { router.push('/recovery') }
 .pcw__install { margin-top:18px; min-height:20px; font-size:12px; color:#7e858f; text-align:center; }
 .pcw__install .install__link { font-size:13px; }
 .pcw__note { margin:26px 0 0; font-size:12px; color:#7e858f; text-align:center; }
+/* PC 安装引导页（状态 A） */
+.pcw--guide .pcw__main--guide { padding: 56px 48px 32px; align-items: center; }
+.pcw-guide { width: 100%; max-width: 560px; text-align: left; }
+.pcw-guide__kicker { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #2f6fed; }
+.pcw-guide__h2 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; color: #111318; }
+.pcw-guide .pcw__sub { margin: 12px 0 0; text-align: left; }
+.pcw-guide__cta { margin-top: 24px; width: 100%; height: 48px; border: 0; border-radius: 12px; background: #2f6fed; color: #fff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.pcw-guide__cta:disabled { opacity: .6; cursor: default; }
+.pcw-guide__done { margin-top: 22px; padding: 12px 14px; border-radius: 10px; background: #e8f5ec; color: #1d7a3a; font-size: 14px; font-weight: 600; }
+.pcw-guide__hint { margin: 10px 0 0; font-size: 12px; line-height: 1.7; color: #7e858f; }
+.pcw-guide__steps { margin-top: 22px; padding: 16px 18px; border: 1px solid #e5e5e5; border-radius: 12px; background: #f7f7f7; }
+.pcw-guide__steps h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #111318; }
+.pcw-guide__steps ol { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.9; color: #3d434c; }
+.pcw-guide__why { margin: 16px 0 0; font-size: 12px; line-height: 1.7; color: #7e858f; }
+.pcw-guide__alt { margin-top: 18px; }
+.pcw-guide__alt .install__link { padding-left: 0; }
+
 @media (max-width: 1023px) {
   .pcw__brand { width:220px; padding:32px 24px; }
   .pcw__brand h1 { font-size:28px; }
