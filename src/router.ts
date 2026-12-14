@@ -40,7 +40,12 @@ export function isStandaloneShell(): boolean {
 }
 
 export function resolveEntry(hasIdentity: boolean, ua: string, touchTablet = false, standalone = false): string {
-  if (!hasIdentity) return resolveLanding(false, ua, touchTablet, standalone)
+  if (!hasIdentity) {
+    const landing = resolveLanding(false, ua, touchTablet, standalone)
+    // PC/平板首次使用：不要直接甩“添加设备”二维码（那是在假设已有一台装了 NoChat 的手机）。
+    // 先到 /install 的桌面分支，由用户选“我已有 NoChat（扫码登录）”或“第一次用（先在手机安装）”。
+    return landing === '/add-device' ? '/install?mode=desktop' : landing
+  }
   return '/messages'
 }
 

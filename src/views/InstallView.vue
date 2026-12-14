@@ -10,12 +10,13 @@ import NcIcon from '../components/NcIcon.vue'
 //   3) 创建新身份
 // 铁律：这一页不许自动创建身份、不许自动弹相机。
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { doInstall, getInstallState } from '../core/install'
 import { detectInstallGuide, type InstallGuide } from '../core/install-guide'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
+const route = useRoute()
 const { t } = useI18n()
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-logo-vector.svg')
 
@@ -24,6 +25,7 @@ const busy = ref(false)
 const note = ref('')
 const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
 const guide = ref<InstallGuide>(detectInstallGuide({ ua }))
+const desktopMode = computed(() => route.query.mode === 'desktop' || guide.value.platform === 'desktop')
 
 function refreshGuide() {
   let state: { prompt: unknown; installed: boolean } = { prompt: null, installed: false }
@@ -62,6 +64,23 @@ function goRecover() { router.push('/recovery') }
   <section class="nc-page nc-page--list install">
     <img class="install__logo" :src="logoSrc" alt="NoChat" />
 
+    <template v-if="desktopMode">
+      <h2 class="install__h2">在这台电脑 / 平板上使用 NoChat</h2>
+      <p class="install__tag">电脑和平板不单独创建身份。请先在手机上安装 NoChat 并创建/恢复身份，再用手机扫码把身份传到这台设备。</p>
+      <div class="install__steps" style="margin-top:22px">
+        <p class="install__steps-title">第一次使用？</p>
+        <ol>
+          <li>在手机上打开 NoChat（浏览器或安装 PWA / Android 直接安装 APK）</li>
+          <li>在手机上创建新身份，或输入 12 个词恢复已有身份</li>
+          <li>回到这里，点下方「我已有 NoChat，扫码登录这台设备」</li>
+        </ol>
+      </div>
+      <button class="install__main" style="margin-top:18px" @click="router.push('/add-device')">我已有 NoChat，扫码登录这台设备</button>
+      <div class="install__links">
+        <button class="install__link" @click="router.push('/recovery')">已有 12 个词，直接恢复</button>
+      </div>
+    </template>
+    <template v-else>
     <h2 class="install__h2">{{ t('install.title') }}</h2>
     <p class="install__tag">{{ t('install.desc') }}</p>
 
@@ -95,6 +114,7 @@ function goRecover() { router.push('/recovery') }
       <span class="install__sep">·</span>
       <button class="install__link" @click="goIdentity">{{ t('install.create') }}</button>
     </div>
+    </template>
   </section>
 </template>
 

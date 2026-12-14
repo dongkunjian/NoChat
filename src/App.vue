@@ -258,7 +258,7 @@ onMounted(async () => {
       if (stuckOnEntry) router.replace(resolveEntry(true, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1))
     } else if (!['/identity', '/add-device', '/recovery', '/install'].some(x => route.path.startsWith(x))) {
       // 带上 query（如邀请码 ?c=）：建完身份 enterMain 还要靠它续上加好友流程
-      router.replace({ path: resolveLanding(false, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1), query: route.query })
+      router.replace({ path: resolveEntry(false, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1), query: route.query })
     }
     if (store.myPub && !store.recoveryConfirmed) {
       phrase.value = sessionStorage.getItem('nochat_pending_phrase') || ''
