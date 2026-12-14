@@ -321,4 +321,10 @@ export const fr = {
   'circle.video.linkPrompt': "Coller un lien vidéo (https)",
   'circle.video.linkInvalid': "Lien invalide",
   'circle.video.linkHint': "Les vidéos longues peuvent rester sur un stockage externe ; seules des métadonnées chiffrées sont partagées.",
+  'video.feed.title': "Vidéos",
+  'video.feed.publish': "Publier une vidéo publique",
+  'video.feed.captionPrompt': "Ajouter une légende (facultatif)",
+  'video.feed.empty': "Aucune vidéo publique",
+  'video.author.count': "{n} vidéos",
+  'video.author.empty': "Cet auteur n’a pas encore de vidéo publique",
 } satisfies Record<MessageKey, string>

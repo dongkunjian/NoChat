@@ -30,6 +30,10 @@ export interface CircleVideoManifest {
   chunkHashes: string[]      // 每片 SHA256 前 16 hex
   /** P1 长视频桥：视频本体在外部 URL，清单只传加密元数据（chunkCount=0）。 */
   source?: { type: 'url' | 'ipfs' | 'blossom'; url: string; sha256?: string; size?: number }
+  /** P2 视频号：public = 公开视频（无信封、签名可验）；缺省 contacts。 */
+  visibility?: 'contacts' | 'public'
+  /** 公开视频的明文文案（仅 public，contacts 走 captionCipher）。 */
+  caption?: string
   captionCipher: string      // 用 postKey 加密的文案
   env: string[]              // 逐人 postKey 信封
   sig: string
@@ -62,7 +66,8 @@ async function sha256Hex(data: string | Uint8Array): Promise<string> {
 function manifestCanonical(m: Omit<CircleVideoManifest, 'sig'>): string {
   return [m.q, m.author, String(m.createdAt), m.mime, String(m.size), String(m.durationSec),
     String(m.chunkCount), m.chunkHashes.join(','), m.captionCipher,
-    m.source ? [m.source.type, m.source.url, m.source.sha256 || '', String(m.source.size || 0)].join(':') : ''].join('|')
+    m.source ? [m.source.type, m.source.url, m.source.sha256 || '', String(m.source.size || 0)].join(':') : '',
+    m.visibility || 'contacts', m.caption || ''].join('|')
 }
 
 function b64ToBytes(b64: string): Uint8Array {
@@ -156,6 +161,7 @@ export async function publishCircleVideo(blob: Blob, opts: {
  */
 export async function publishCircleVideoLink(input: {
   url: string; mime?: string; durationSec?: number; caption?: string; sha256?: string; size?: number
+  visibility?: 'contacts' | 'public'
 }): Promise<{ q: string; video: CircleVideo; manifestEvent: WireEvent }> {
   const id = await getIdentity()
   if (!id) throw new Error('no identity')
@@ -168,14 +174,17 @@ export async function publishCircleVideoLink(input: {
   const mime = input.mime || 'video/mp4'
   const durationSec = Math.max(0, Math.round(input.durationSec || 0))
   const size = Math.max(0, Math.round(input.size || 0))
+  const isPublic = input.visibility === 'public'
   const recipients = new Set<string>([id.xPubHex])
-  for (const c of await listContacts()) if (c.pubkey && c.profile?.xpub) recipients.add(c.profile.xpub)
+  if (!isPublic) for (const c of await listContacts()) if (c.pubkey && c.profile?.xpub) recipients.add(c.profile.xpub)
   const env: string[] = []
-  for (const xpub of recipients) env.push(await encryptFor(xpub, JSON.stringify({ postKey, postQ: q } as VideoKeyEnvelope)))
+  if (!isPublic) for (const xpub of recipients) env.push(await encryptFor(xpub, JSON.stringify({ postKey, postQ: q } as VideoKeyEnvelope)))
   const manifest: CircleVideoManifest = {
     v: 1, q, author: id.edPubHex, createdAt, mime, size, durationSec,
     chunkCount: 0, chunkHashes: [], captionCipher, env, sig: '',
-    source: { type: 'url', url, sha256: input.sha256 || '', size }
+    source: { type: 'url', url, sha256: input.sha256 || '', size },
+    visibility: isPublic ? 'public' : 'contacts',
+    caption: isPublic ? (input.caption || '').slice(0, 200) : undefined
   }
   manifest.sig = await sign(id.edSeedHex, manifestCanonical(manifest))
   const expireAtSec = Math.floor((Date.now() + CIRCLE_TTL_MS) / 1000)
@@ -193,11 +202,82 @@ export async function publishCircleVideoLink(input: {
   return { q, video, manifestEvent }
 }
 
+/** P2 视频号：拉公开视频（不带 authors 过滤，签名可验即收）。 */
+export async function fetchPublicVideos(opts: { ttlMs?: number; sinceSec?: number; limit?: number } = {}): Promise<CircleVideo[]> {
+  const ttlMs = opts.ttlMs ?? 5000
+  const sinceSec = opts.sinceSec ?? Math.floor((Date.now() - CIRCLE_TTL_MS) / 1000)
+  const limit = opts.limit ?? 50
+  const manifests: CircleVideoManifest[] = []
+  const off = relay.queryOnce(
+    [{ kinds: [EVENT_KIND.CIRCLE_VIDEO_MANIFEST], since: sinceSec, limit: limit * 4 }],
+    'video-feed-public',
+    (ev: WireEvent) => {
+      if (ev.kind !== EVENT_KIND.CIRCLE_VIDEO_MANIFEST) return
+      const m = parseManifest(ev.content)
+      if (!m || m.visibility !== 'public' || m.author !== ev.pub) return
+      if (!manifests.some(x => x.q === m.q)) manifests.push(m)
+    },
+    ttlMs
+  )
+  await new Promise(r => setTimeout(r, ttlMs))
+  off()
+  const out: CircleVideo[] = []
+  for (const m of manifests.sort((a, b) => b.createdAt - a.createdAt)) {
+    try {
+      if (!(await verify(m.author, m.sig, manifestCanonical(m)))) continue
+      const v = await assemblePublic(m)
+      if (v) out.push(v)
+      if (out.length >= limit) break
+    } catch { /* 单条失败跳过 */ }
+  }
+  return out
+}
+
+/** 某作者的公开视频（作者主页）。 */
+export async function fetchAuthorVideos(pub: string, opts: { ttlMs?: number; limit?: number } = {}): Promise<CircleVideo[]> {
+  if (!pub) return []
+  const ttlMs = opts.ttlMs ?? 5000
+  const limit = opts.limit ?? 50
+  const out: CircleVideo[] = []
+  const off = relay.queryOnce(
+    [{ kinds: [EVENT_KIND.CIRCLE_VIDEO_MANIFEST], authors: [pub], limit: limit * 3 }],
+    'video-author-' + pub.slice(0, 12),
+    (ev: WireEvent) => {
+      if (ev.kind !== EVENT_KIND.CIRCLE_VIDEO_MANIFEST || ev.pub !== pub) return
+      const m = parseManifest(ev.content)
+      if (!m || m.visibility !== 'public' || m.author !== pub) return
+      void (async () => {
+        try {
+          if (!(await verify(m.author, m.sig, manifestCanonical(m)))) return
+          const v = await assemblePublic(m)
+          if (v && !out.some(x => x.q === v.q)) out.push(v)
+        } catch { /* 跳过 */ }
+      })()
+    },
+    ttlMs
+  )
+  await new Promise(r => setTimeout(r, ttlMs))
+  off()
+  return out.sort((a, b) => b.createdAt - a.createdAt).slice(0, limit)
+}
+
+async function assemblePublic(m: CircleVideoManifest): Promise<CircleVideo | null> {
+  if (m.visibility !== 'public' || !m.source) return null
+  return {
+    q: m.q, author: m.author, createdAt: m.createdAt, mime: m.mime, size: m.size,
+    durationSec: m.durationSec, caption: m.caption || '', remoteUrl: m.source.url, cachedFrom: 'relay'
+  }
+}
+
 function parseManifest(content: string): CircleVideoManifest | null {
   try {
     const m = JSON.parse(content) as CircleVideoManifest
     if (!m || m.v !== 1 || typeof m.q !== 'string' || typeof m.author !== 'string') return null
-    if (!Array.isArray(m.chunkHashes) || !Array.isArray(m.env)) return null
+    if (!Array.isArray(m.chunkHashes)) return null
+    const isPublic = m.visibility === 'public'
+    if (!isPublic && !Array.isArray(m.env)) return null
+    if (isPublic && m.chunkCount !== 0) return null // 公开视频仅支持外部链接
+    if (!Array.isArray(m.env)) m.env = []
     const hasSource = !!m.source && typeof m.source.url === 'string' && /^https?:\/\//i.test(m.source.url)
     if (hasSource) {
       if (m.chunkCount !== 0 || m.chunkHashes.length !== 0) return null
@@ -278,6 +358,14 @@ export async function fetchCircleVideos(opts: { ttlMs?: number; sinceSec?: numbe
 async function assembleVideo(m: CircleVideoManifest, ttlMs: number): Promise<CircleVideo | null> {
   const id = await getIdentity()
   if (!id) return null
+  // P2 公开视频：无信封、无需 postKey，签名已在 fetch 时校验。
+  if (m.visibility === 'public') {
+    if (!m.source) return null
+    return {
+      q: m.q, author: m.author, createdAt: m.createdAt, mime: m.mime, size: m.size,
+      durationSec: m.durationSec, caption: m.caption || '', remoteUrl: m.source.url, cachedFrom: 'relay'
+    }
+  }
   // P1 长视频桥：manifest 指向外部 URL，不需要拉分片。
   if (m.source) {
     let postKey = ''

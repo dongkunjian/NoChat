@@ -1338,4 +1338,10 @@ export const zhCN = {
   'circle.video.linkPrompt': "粘贴视频链接（https 开头）",
   'circle.video.linkInvalid': "链接格式不对",
   'circle.video.linkHint': "长视频可以放外部存储，清单只传加密信息。",
+  'video.feed.title': "视频号",
+  'video.feed.publish': "发布公开视频",
+  'video.feed.captionPrompt': "写一句介绍（可不写）",
+  'video.feed.empty': "还没有公开视频",
+  'video.author.count': "{n} 个视频",
+  'video.author.empty': "这个作者还没有公开视频",
 } as const

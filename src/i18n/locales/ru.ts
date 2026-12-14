@@ -321,4 +321,10 @@ export const ru = {
   'circle.video.linkPrompt': "Вставьте ссылку (https)",
   'circle.video.linkInvalid': "Неверная ссылка",
   'circle.video.linkHint': "Длинные видео могут храниться снаружи; передаются только зашифрованные метаданные.",
+  'video.feed.title': "Видеолента",
+  'video.feed.publish': "Опубликовать открытое видео",
+  'video.feed.captionPrompt': "Добавить описание (необязательно)",
+  'video.feed.empty': "Публичных видео пока нет",
+  'video.author.count': "Видео: {n}",
+  'video.author.empty': "У этого автора пока нет публичных видео",
 } satisfies Record<MessageKey, string>

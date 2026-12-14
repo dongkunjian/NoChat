@@ -322,4 +322,10 @@ export const pt = {
   'circle.video.linkPrompt': "Cole um link de vídeo (https)",
   'circle.video.linkInvalid': "Link inválido",
   'circle.video.linkHint': "Vídeos longos podem ficar em armazenamento externo; só metadados cifrados são compartilhados.",
+  'video.feed.title': "Vídeos",
+  'video.feed.publish': "Publicar um vídeo público",
+  'video.feed.captionPrompt': "Adicione uma legenda (opcional)",
+  'video.feed.empty': "Ainda não há vídeos públicos",
+  'video.author.count': "{n} vídeos",
+  'video.author.empty': "Este autor ainda não tem vídeos públicos",
 } satisfies Record<MessageKey, string>

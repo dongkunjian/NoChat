@@ -1416,4 +1416,10 @@ export const en = {
   'circle.video.linkPrompt': "Paste a video link (https)",
   'circle.video.linkInvalid': "Invalid link",
   'circle.video.linkHint': "Long videos can live on external storage; only encrypted metadata is shared.",
+  'video.feed.title': "Videos",
+  'video.feed.publish': "Post a public video",
+  'video.feed.captionPrompt': "Add a caption (optional)",
+  'video.feed.empty': "No public videos yet",
+  'video.author.count': "{n} videos",
+  'video.author.empty': "This author has no public videos yet",
 } satisfies Record<MessageKey, string>

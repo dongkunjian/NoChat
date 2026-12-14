@@ -321,4 +321,10 @@ export const ko = {
   'circle.video.linkPrompt': "동영상 링크 붙여넣기 (https)",
   'circle.video.linkInvalid': "링크 형식이 올바르지 않습니다",
   'circle.video.linkHint': "긴 동영상은 외부 저장소에 둘 수 있으며 암호화된 메타데이터만 공유됩니다.",
+  'video.feed.title': "동영상 피드",
+  'video.feed.publish': "공개 동영상 올리기",
+  'video.feed.captionPrompt': "한마디 (선택)",
+  'video.feed.empty': "아직 공개 동영상이 없습니다",
+  'video.author.count': "동영상 {n}개",
+  'video.author.empty': "이 작성자의 공개 동영상이 없습니다",
 } satisfies Record<MessageKey, string>

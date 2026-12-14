@@ -321,4 +321,10 @@ export const ja = {
   'circle.video.linkPrompt': "動画リンクを貼り付け（https）",
   'circle.video.linkInvalid': "リンク形式が不正です",
   'circle.video.linkHint': "長い動画は外部ストレージに置けます。共有されるのは暗号化されたメタデータだけです。",
+  'video.feed.title': "動画フィード",
+  'video.feed.publish': "公開動画を投稿",
+  'video.feed.captionPrompt': "ひとこと（任意）",
+  'video.feed.empty': "公開動画はまだありません",
+  'video.author.count': "{n} 本の動画",
+  'video.author.empty': "この作者の公開動画はまだありません",
 } satisfies Record<MessageKey, string>

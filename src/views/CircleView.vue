@@ -191,6 +191,9 @@ onMounted(async () => {
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/></svg>
           <input ref="videoInput" type="file" accept="video/*" class="nc-u-hidden" @change="onVideoFile" />
         </label>
+        <button class="nc-icon-btn c-feedtop__cam" :aria-label="t('video.feed.title')" @click="router.push('/v')">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/></svg>
+        </button>
         <button class="nc-icon-btn c-feedtop__cam" aria-label="发圈子" @click="goPost">
           <NcIcon name="inbox" :size="23"  />
         </button>

@@ -1341,4 +1341,10 @@ export const zhTW = {
   'circle.video.linkPrompt': "貼上影片連結（https 開頭）",
   'circle.video.linkInvalid': "連結格式不對",
   'circle.video.linkHint': "長影片可放外部儲存，清單只傳加密資訊。",
+  'video.feed.title': "影片號",
+  'video.feed.publish': "發布公開影片",
+  'video.feed.captionPrompt': "寫一句介紹（可不寫）",
+  'video.feed.empty': "還沒有公開影片",
+  'video.author.count': "{n} 個影片",
+  'video.author.empty': "這個作者還沒有公開影片",
 } satisfies Record<MessageKey, string>

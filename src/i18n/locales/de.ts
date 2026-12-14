@@ -321,4 +321,10 @@ export const de = {
   'circle.video.linkPrompt': "Videolink einfügen (https)",
   'circle.video.linkInvalid': "Ungültiger Link",
   'circle.video.linkHint': "Lange Videos können extern liegen; geteilt werden nur verschlüsselte Metadaten.",
+  'video.feed.title': "Videos",
+  'video.feed.publish': "Öffentliches Video posten",
+  'video.feed.captionPrompt': "Beschreibung (optional)",
+  'video.feed.empty': "Noch keine öffentlichen Videos",
+  'video.author.count': "{n} Videos",
+  'video.author.empty': "Dieser Autor hat noch keine öffentlichen Videos",
 } satisfies Record<MessageKey, string>

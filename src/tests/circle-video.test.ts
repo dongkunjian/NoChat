@@ -6,7 +6,7 @@ import { EVENT_KIND } from '../core/types'
 import type { IdentityKeys, WireEvent } from '../core/types'
 import { relay } from '../core/relay'
 import {
-  publishCircleVideo, publishCircleVideoLink, fetchCircleVideos, readLocalVideos, getLocalVideoBlob,
+  publishCircleVideo, publishCircleVideoLink, fetchCircleVideos, fetchPublicVideos, fetchAuthorVideos, readLocalVideos, getLocalVideoBlob,
   VIDEO_MAX_BYTES, VIDEO_CHUNK_BYTES, localVideoKey
 } from '../core/circle-video'
 
@@ -73,7 +73,7 @@ describe('P0-3 圈子短视频', () => {
     expect(await verify(manifest.author, manifest.sig, [
       manifest.q, manifest.author, String(manifest.createdAt), manifest.mime,
       String(manifest.size), String(manifest.durationSec), String(manifest.chunkCount),
-      manifest.chunkHashes.join(','), manifest.captionCipher, ''
+      manifest.chunkHashes.join(','), manifest.captionCipher, '', manifest.visibility || 'contacts', manifest.caption || ''
     ].join('|'))).toBe(true)
     expect(circleVideoManifestTags({ q: 'x', author: 'a', chunks: 1, durationSec: 1, expireAtSec: 1 }).length).toBeGreaterThan(0)
   })
@@ -112,6 +112,29 @@ describe('P0-3 圈子短视频', () => {
     expect(got?.remoteUrl).toBe('https://cdn.example.com/video.mp4')
     expect(got?.caption).toBe('外部视频')
     expect(got?.durationSec).toBe(120)
+  })
+
+  it('视频号公开视频：无信封、文案明文、公开 feed 与作者主页可拉取', async () => {
+    const r = await publishCircleVideoLink({
+      url: 'https://cdn.example.com/public.mp4', durationSec: 30,
+      caption: '公开文案', visibility: 'public'
+    })
+    const manifest = JSON.parse(r.manifestEvent.content)
+    expect(manifest.visibility).toBe('public')
+    expect(manifest.env).toEqual([])
+    expect(manifest.caption).toBe('公开文案')
+    expect(manifest.source.url).toBe('https://cdn.example.com/public.mp4')
+
+    const feed = await fetchPublicVideos({ ttlMs: 20 })
+    expect(feed.some(v => v.q === r.q)).toBe(true)
+    const author = await fetchAuthorVideos(A.edPubHex, { ttlMs: 20 })
+    expect(author.some(v => v.q === r.q)).toBe(true)
+  })
+
+  it('联系人视频不会出现在公开 feed', async () => {
+    const r = await publishCircleVideoLink({ url: 'https://cdn.example.com/private.mp4' })
+    const feed = await fetchPublicVideos({ ttlMs: 20 })
+    expect(feed.some(v => v.q === r.q)).toBe(false)
   })
 
   it('长视频链接必须是 http(s)', async () => {
