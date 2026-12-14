@@ -1,1 +1,0 @@
-import{ai as r,aj as l}from"./bootstrap-DV1cI6yA.js";const i="video-follows";async function n(){const t=await l(i);return Array.isArray(t)?t.filter(s=>typeof s=="string"):[]}async function c(t){return(await n()).includes(t)}async function f(t){if(!t)return!1;const s=await n(),a=!s.includes(t);return await r(i,a?[...s,t]:s.filter(o=>o!==t)),a}export{c as i,n as l,f as t};
