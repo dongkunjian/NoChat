@@ -88,7 +88,7 @@ function openSearch() { router.push('/search') }
 /** 发起通话：真实 WebRTC（语音/视频），路由到 /call/:convId。仅单聊好友可拨。 */
 function startCall(video: boolean) {
   if (isSelf.value) { flash(t('chatDetail.selfNoCall')); return }
-  if (isGroup.value) { flash(t('chatDetail.groupNoCall')); return }
+  if (isGroup.value) { router.push(`/call/${convId.value}`); return }
   if (!peer.value) { flash(t('chatDetail.notInContacts')); return }
   router.push(`/call/${convId.value}${video ? '?video=1' : ''}`)
 }
@@ -162,7 +162,7 @@ onMounted(async () => {
         </button>
       </div>
 
-      <!-- ①b 通话入口（真实 WebRTC，仅单聊好友可拨） -->
+      <!-- ①b 通话入口（单聊 1:1 / 群聊 mesh 多人） -->
       <div class="nc-cellgrp">
         <button class="nc-cell d-call" @click="startCall(false)">
           <span class="d-call__icon" aria-hidden="true">

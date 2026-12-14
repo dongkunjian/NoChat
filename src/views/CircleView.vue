@@ -8,6 +8,7 @@ import VideoSkeleton from '../components/VideoSkeleton.vue'
 import PostVideoCard from '../components/PostVideoCard.vue'
 import { captureVideoCover } from '../core/video-cover'
 import VEntryCard from '../components/VEntryCard.vue'
+import { canMseStream } from '../core/circle-video-stream'
 // 圈子 · 动态列表（画布 #circle / #circle-empty，01 篇 S34 / S73）
 //
 // 画布口径：顶栏 54「圈子」+ 右侧相机按钮；封面 210（渐变山景 SVG，我的头像 62 压在封面右下）；
@@ -102,6 +103,11 @@ const pendingVideos = computed(() =>
 )
 
 const playerSrc = computed(() => selectedVideo.value?.localUrl || selectedVideo.value?.remoteUrl || '')
+const streamSource = computed(() => {
+  const v = selectedVideo.value
+  if (!v || playerSrc.value) return undefined
+  return { q: v.q, mime: v.mime, durationSec: v.durationSec, size: v.size }
+})
 /** 每个视频的首帧封面（q → jpeg dataURL）；截不到就不放，卡片继续显示深色块。 */
 const videoCovers = ref<Record<string, string>>({})
 let coverRun = 0
@@ -137,6 +143,7 @@ async function loadVideos() {
     }
     const remote = await fetchCircleVideos({
       ttlMs: 2500,
+      streamMode: canMseStream(),
       onProgress: p => {
         videoProgress.value = { ...videoProgress.value, [p.q]: { received: p.received, total: p.total, bytes: p.bytes } }
       }
@@ -406,8 +413,9 @@ onMounted(async () => {
       @close="tooLarge = null"
     />
     <VideoPlayerFull
-      v-if="selectedVideo && playerSrc"
+      v-if="selectedVideo && (playerSrc || streamSource)"
       :src="playerSrc"
+      :stream="streamSource"
       :duration-sec="selectedVideo.durationSec"
       :caption="selectedVideo.caption"
       :liked="likedVideos.has(selectedVideo.q)"

@@ -1,13 +1,21 @@
 <script setup lang="ts">
 // 全屏竖屏播放器：轻点暂停、双击点赞、底部进度/时间/静音，全屏 fixed。
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+// CIRCLE-28：可选 stream 源优先走 MSE；不支持/追加失败/缺片时自动回退原有全量 src。
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import MseVideoPlayer from './MseVideoPlayer.vue'
+import {
+  canMseStream, type CircleVideoStreamProgress, type CircleVideoStreamSource
+} from '../core/circle-video-stream'
 
 const props = withDefaults(defineProps<{
-  src: string
+  /** 现有全量 Blob/远端 URL；保留原接口，流式失败时回退到这里。 */
+  src?: string
+  /** 可选流式源；仅在 MSE 可用时尝试。 */
+  stream?: CircleVideoStreamSource
   durationSec?: number
   caption?: string
   liked?: boolean
-}>(), { durationSec: 0, caption: '', liked: false })
+}>(), { src: '', durationSec: 0, caption: '', liked: false })
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -15,6 +23,16 @@ const emit = defineEmits<{
 }>()
 
 const videoEl = ref<HTMLVideoElement | null>(null)
+let mseVideo: HTMLVideoElement | null = null
+const mseFailed = ref(false)
+const streamProgress = ref<CircleVideoStreamProgress | null>(null)
+const useMse = computed(() => !!props.stream?.q && !mseFailed.value &&
+  (props.stream.mime ? canMseStream(props.stream.mime) : canMseStream(undefined)))
+const bufferLabel = computed(() => {
+  const p = streamProgress.value
+  if (!useMse.value || !p || p.total <= 0 || p.received >= p.total) return ''
+  return `缓冲 ${p.received}/${p.total}`
+})
 const playing = ref(true)
 const muted = ref(false)
 const current = ref(0)
@@ -29,8 +47,12 @@ let heartTimer: number | undefined
 let flashTimer: number | undefined
 let lastTap = 0
 
+function currentVideo(): HTMLVideoElement | null {
+  return useMse.value ? mseVideo : videoEl.value
+}
+
 onMounted(() => {
-  const v = videoEl.value
+  const v = currentVideo()
   if (v) {
     v.muted = muted.value
     v.play().then(() => { playing.value = true }).catch(() => { playing.value = false })
@@ -40,7 +62,7 @@ onBeforeUnmount(() => {
   if (tapTimer !== undefined) clearTimeout(tapTimer)
   if (heartTimer !== undefined) clearTimeout(heartTimer)
   if (flashTimer !== undefined) clearTimeout(flashTimer)
-  videoEl.value?.pause()
+  currentVideo()?.pause()
 })
 
 const progressMax = computed(() => (duration.value > 0 ? duration.value : 0))
@@ -54,7 +76,7 @@ function fmt(sec: number): string {
 }
 
 function togglePlay(): void {
-  const v = videoEl.value
+  const v = currentVideo()
   if (!v) return
   if (v.paused) {
     v.play().then(() => { playing.value = true }).catch(() => { playing.value = false })
@@ -81,7 +103,7 @@ function onSurfaceTap(e: MouseEvent): void {
   lastTap = now
   tapTimer = window.setTimeout(() => {
     tapTimer = undefined
-    const v = videoEl.value
+    const v = currentVideo()
     if (!v) return
     if (v.paused) { togglePlay(); flashPauseIcon() }
     else togglePlay()
@@ -104,18 +126,18 @@ function fireHeart(e: MouseEvent): void {
 }
 
 function onMeta(): void {
-  const v = videoEl.value
+  const v = currentVideo()
   if (!v) return
   if (Number.isFinite(v.duration) && v.duration > 0) duration.value = v.duration
 }
 
 function onTime(): void {
-  const v = videoEl.value
+  const v = currentVideo()
   if (v) current.value = v.currentTime
 }
 
 function seek(e: Event): void {
-  const v = videoEl.value
+  const v = currentVideo()
   if (!v) return
   const t = Number((e.target as HTMLInputElement).value)
   if (Number.isFinite(t)) {
@@ -125,16 +147,61 @@ function seek(e: Event): void {
 }
 
 function toggleMute(): void {
-  const v = videoEl.value
+  const v = currentVideo()
   if (!v) return
   v.muted = !v.muted
   muted.value = v.muted
+}
+
+function onMseReady(video: HTMLVideoElement): void {
+  mseVideo = video
+  video.muted = muted.value
+  if (video.paused) {
+    video.play().then(() => { playing.value = true }).catch(() => { playing.value = false })
+  }
+}
+
+function onMseProgress(p: CircleVideoStreamProgress): void {
+  streamProgress.value = p
+}
+
+/** 流式层发来的失败回退信号：立刻切回原始 Blob/URL，不中断用户关闭/点赞。 */
+function onMseFallback(reason: string): void {
+  if (mseFailed.value) return
+  mseFailed.value = true
+  mseVideo = null
+  streamProgress.value = null
+  console.warn('[CIRCLE-28] MSE fallback:', reason)
+  void nextTick(() => {
+    const v = videoEl.value
+    if (!v) return
+    v.muted = muted.value
+    if (current.value > 0 && Number.isFinite(v.duration) && v.duration > 0) {
+      v.currentTime = Math.min(current.value, v.duration)
+    }
+    v.play().then(() => { playing.value = true }).catch(() => { playing.value = false })
+  })
 }
 </script>
 
 <template>
   <div class="vpf" @click="onSurfaceTap">
+    <MseVideoPlayer
+      v-if="useMse && stream"
+      class="vpf-video"
+      :q="stream?.q || ''"
+      :mime="stream?.mime || ''"
+      @ready="onMseReady"
+      @fallback="onMseFallback"
+      @stream-progress="onMseProgress"
+      @loadedmetadata="onMeta"
+      @timeupdate="onTime"
+      @play="playing = true"
+      @pause="playing = false"
+      @ended="playing = false"
+    />
     <video
+      v-else-if="src"
       ref="videoEl"
       class="vpf-video"
       :src="src"
@@ -146,6 +213,8 @@ function toggleMute(): void {
       @pause="playing = false"
       @ended="playing = false"
     ></video>
+
+    <span v-if="bufferLabel" class="vpf-buffer">{{ bufferLabel }}</span>
 
     <span v-if="!playing" class="vpf-center" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="M8.5 5.6v12.8a.7.7 0 0 0 1.07.6l9.8-6.4a.7.7 0 0 0 0-1.2L9.57 5a.7.7 0 0 0-1.07.6z"/></svg>
@@ -201,6 +270,13 @@ function toggleMute(): void {
   touch-action: manipulation;
 }
 .vpf-video { flex: 1; width: 100%; min-height: 0; object-fit: contain; background: #000; display: block; }
+
+.vpf-buffer {
+  position: absolute; left: 50%; top: calc(18px + var(--safe-top)); transform: translateX(-50%);
+  padding: 4px 10px; border-radius: 999px;
+  background: rgba(0, 0, 0, .55); color: rgba(255, 255, 255, .85);
+  font-size: 12px; pointer-events: none; z-index: 1;
+}
 
 .vpf-center {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);

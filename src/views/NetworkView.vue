@@ -12,6 +12,8 @@ import { useAppStore } from '../stores/app'
 import { relay } from '../core/relay'
 import type { RelayStatus } from '../core/relay'
 import { getRelayCount, addRelay } from '../core/relay-vault'
+import { getP2PRelayStatus, runP2PRelaySelfTest, P2P_RELAY_HARD_WARNINGS, type P2PRelayStatus } from '../core/p2p-relay-production'
+import { isP2PRelayEnabled, setP2PRelayEnabled } from '../core/p2p-relay-poc'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
@@ -25,6 +27,8 @@ const toast = ref('')
 const advanced = ref(false)
 const newRelay = ref('')
 const adding = ref(false)
+const p2p = ref<P2PRelayStatus | null>(null)
+const p2pBusy = ref(false)
 let timer: ReturnType<typeof setInterval> | null = null
 
 const statusDot = computed(() => {
@@ -56,6 +60,24 @@ function retry() {
   store.configureRelay()
   setTimeout(refresh, 300)
   flash(t('network.retry.toast'))
+}
+
+async function loadP2P() {
+  try { p2p.value = await getP2PRelayStatus() } catch { p2p.value = null }
+}
+
+async function toggleP2P() {
+  await setP2PRelayEnabled(!(await isP2PRelayEnabled()))
+  await loadP2P()
+}
+
+async function testP2P() {
+  if (p2pBusy.value) return
+  p2pBusy.value = true
+  try {
+    await runP2PRelaySelfTest(5000)
+    await loadP2P()
+  } finally { p2pBusy.value = false }
 }
 
 async function doAdd() {
@@ -104,6 +126,22 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
       </div>
 
       <button class="nc-btn nc-btn--secondary nc-btn--block" @click="retry">{{ t('network.reconnect') }}</button>
+      <div class="nc-cellgrp nc-u-mt-4">
+        <div class="nc-cell">
+          <span class="nc-cell__label">互助转话站（实验）</span>
+          <span class="nc-cell__value">{{ p2p?.label || '读取中…' }}</span>
+          <button type="button" class="w-switch" :class="{ 'is-on': p2p?.readiness !== 'off' }" aria-label="互助转话站开关" @click="toggleP2P"><span></span></button>
+        </div>
+      </div>
+      <div class="w-p2p">
+        <p v-for="w in P2P_RELAY_HARD_WARNINGS" :key="w" class="w-p2p__warn">· {{ w }}</p>
+        <p v-if="p2p?.reasons?.length" class="w-p2p__state">{{ p2p.reasons.join('；') }}</p>
+        <button class="nc-btn nc-btn--secondary nc-btn--sm" :disabled="p2pBusy || p2p?.readiness === 'off'" @click="testP2P">
+          {{ p2pBusy ? '自检中…' : '本机自检（不代表跨网络成功率）' }}
+        </button>
+        <p v-if="p2p?.validation" class="w-p2p__state">真机记录：成功率 {{ Math.round(p2p.validation.successRate * 100) }}% · 存活 {{ Math.round(p2p.validation.aliveSec) }} 秒 · {{ p2p.validation.peers }} 台</p>
+        <p v-else class="w-p2p__state">尚未完成真机跨网络群测；条件未满足前不承载真实流量。</p>
+      </div>
 
       <!-- 进阶设置：手动添加中继（折叠） -->
       <button class="w-advanced-toggle" type="button" @click="advanced = !advanced">
@@ -134,6 +172,13 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .w-advanced { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border: 1px solid var(--row-line); border-radius: 10px; background: var(--surface-tint); }
 .w-advanced .nc-input { flex: 1; min-width: 200px; }
 .w-hint { width: 100%; margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-tertiary); }
+.w-switch { width: 42px; height: 24px; border-radius: 12px; border: 0; background: var(--border-strong); position: relative; cursor: pointer; flex: none; }
+.w-switch span { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .18s; }
+.w-switch.is-on { background: var(--primary); }
+.w-switch.is-on span { left: 20px; }
+.w-p2p { margin-top: 10px; padding: 12px; border: 1px solid var(--row-line); border-radius: 10px; background: var(--surface-tint); }
+.w-p2p__warn { margin: 0 0 4px; font-size: 11px; line-height: 1.5; color: var(--text-tertiary); }
+.w-p2p__state { margin: 8px 0; font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
 .nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
 .nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
 .nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }

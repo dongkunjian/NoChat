@@ -5,7 +5,7 @@
 // 收到 answer 且 ICE 连通后才显示「已接通」并开始计时。未接通不谎报。
 // 被叫端由 App.vue 的来电浮层接听后跳转进来，此时会话已建立，本页只挂 UI。
 // 媒体点对点直连，不经中继；信令密文封装，中继只见密文与路由标签。
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
@@ -16,6 +16,12 @@ import {
   type CallState,
 } from '../core/call'
 import type { CallQuality } from '../core/call-turn'
+import {
+  MAX_GROUP_SIZE, startGroupCall, leaveGroupCall, setGroupMuted, setGroupSpeaker,
+  onGroupState, onGroupLocalStream, onGroupRemoteStream, onGroupParticipants, onGroupNotice, onGroupEnded,
+  getGroupState, getGroupParticipants, getGroupRemoteStreams,
+  type GroupCallState,
+} from '../core/call-group'
 
 const route = useRoute()
 const router = useRouter()
@@ -26,10 +32,16 @@ const convId = computed(() => String(route.params.convId || ''))
 const isVideo = computed(() => String(route.query.video || '') === '1')
 /** 被叫接听后跳进来：会话已在 App.vue 的 acceptIncoming 建立，本页不再发 offer。 */
 const isIncoming = computed(() => String(route.query.incoming || '') === '1')
+/** convId 命中本地群记录 → 走多人 mesh；否则完全沿用原 1:1 路径。 */
+const group = computed(() => store.groupList.find(g => g.id === convId.value))
+const isGroup = computed(() => !!group.value)
+const groupName = computed(() => group.value?.name || '群聊')
 
 const peer = computed(() => store.contactList.find(c => c.pubkey === convId.value))
-const peerName = computed(() =>
-  peer.value ? (peer.value.remark || peer.value.profile?.displayName || t('common.unnamedFriend')) : t('common.unnamedFriend'))
+const peerName = computed(() => {
+  if (isGroup.value) return groupName.value
+  return peer.value ? (peer.value.remark || peer.value.profile?.displayName || t('common.unnamedFriend')) : t('common.unnamedFriend')
+})
 const peerAvatar = computed(() => peer.value?.profile?.avatar || '')
 
 const muted = ref(false)
@@ -41,11 +53,23 @@ const toast = ref('')
 const localVideo = ref<HTMLVideoElement | null>(null)
 const remoteVideo = ref<HTMLVideoElement | null>(null)
 
+// 群通话网格状态：每个远端一格，stream 一到就挂到对应的 video/audio 元素上。
+interface GroupTile { edPub: string; name: string; avatar: string; stream: MediaStream | null }
+const groupTiles = ref<GroupTile[]>([])
+const groupRemoteEls = new Map<string, HTMLMediaElement>()
+const groupCount = computed(() => isGroup.value ? groupTiles.value.length + 1 : 0)
+
 let timer: number | undefined
 let startedAt = 0
 let offState: (() => void) | null = null
 let offLocal: (() => void) | null = null
 let offRemote: (() => void) | null = null
+let offGroupState: (() => void) | null = null
+let offGroupLocal: (() => void) | null = null
+let offGroupRemote: (() => void) | null = null
+let offGroupParticipants: (() => void) | null = null
+let offGroupNotice: (() => void) | null = null
+let offGroupEnded: (() => void) | null = null
 
 const clock = computed(() => {
   const m = String(Math.floor(seconds.value / 60)).padStart(2, '0')
@@ -54,6 +78,15 @@ const clock = computed(() => {
 })
 
 const statusText = computed(() => {
+  if (isGroup.value) {
+    switch (status.value) {
+      case 'connecting': return '正在接通群通话…'
+      case 'connected': return `群通话中 · ${groupCount.value} 人`
+      case 'ended': return '群通话已结束'
+      case 'error': return '群通话未接通'
+      default: return '准备群通话…'
+    }
+  }
   switch (status.value) {
     case 'connecting': return '正在呼叫…'
     case 'connected': return '已接通'
@@ -72,7 +105,7 @@ const connectingHint = computed(() => {
 })
 
 /** 主叫超时后显示：预约通话 + 重拨。 */
-const showRetry = computed(() => !isIncoming.value && (status.value === 'ended' || status.value === 'error'))
+const showRetry = computed(() => !isGroup.value && !isIncoming.value && (status.value === 'ended' || status.value === 'error'))
 
 const connectSeconds = ref(0)
 const callQuality = ref<CallQuality>('unknown')
@@ -144,11 +177,21 @@ function bindStreams() {
 
 function toggleMute() {
   muted.value = !muted.value
+  if (isGroup.value) {
+    setGroupMuted(muted.value)
+    flash(muted.value ? '已静音' : '已取消静音')
+    return
+  }
   setMuted(muted.value)
   flash(muted.value ? t('call.muted') : t('call.unmuted'))
 }
 function toggleSpeaker() {
   speakerOn.value = !speakerOn.value
+  if (isGroup.value) {
+    setGroupSpeaker(speakerOn.value)
+    flash(speakerOn.value ? '已打开扬声器' : '已关闭扬声器')
+    return
+  }
   setSpeaker(speakerOn.value)
   flash(speakerOn.value ? t('call.speakerOn') : t('call.speakerOff'))
 }
@@ -162,16 +205,115 @@ function switchMode() {
 }
 
 function hangup() {
-  endCall()
+  if (isGroup.value) leaveGroupCall()
+  else endCall()
   router.replace(`/chat/${convId.value}`)
 }
 function backToChat() { hangup() }
+
+function contactOf(pub: string) { return store.contactList.find(c => c.pubkey === pub) }
+function nameOf(pub: string) {
+  const c = contactOf(pub)
+  return c?.remark || c?.profile?.displayName || pub.slice(0, 8)
+}
+function avatarOf(pub: string) { return contactOf(pub)?.profile?.avatar || '' }
+
+function seedGroupTiles() {
+  const members = group.value?.members.filter(m => m.pubkey !== store.myPub) || []
+  groupTiles.value = members.slice(0, MAX_GROUP_SIZE - 1).map(m => ({
+    edPub: m.pubkey, name: nameOf(m.pubkey), avatar: avatarOf(m.pubkey), stream: null
+  }))
+}
+
+function rebuildGroupTiles() {
+  const streams = getGroupRemoteStreams()
+  groupTiles.value = getGroupParticipants().map(m => ({
+    edPub: m.edPub,
+    name: m.name || nameOf(m.edPub),
+    avatar: avatarOf(m.edPub),
+    stream: streams.get(m.edPub) || null
+  }))
+  void nextTick(bindGroupMedia)
+}
+
+function setGroupRemoteEl(el: unknown, edPub: string) {
+  if (el instanceof HTMLMediaElement) {
+    groupRemoteEls.set(edPub, el)
+    const tile = groupTiles.value.find(t => t.edPub === edPub)
+    if (tile?.stream && el.srcObject !== tile.stream) el.srcObject = tile.stream
+  } else {
+    groupRemoteEls.delete(edPub)
+  }
+}
+
+function bindGroupMedia() {
+  for (const tile of groupTiles.value) {
+    const el = groupRemoteEls.get(tile.edPub)
+    if (el && tile.stream && el.srcObject !== tile.stream) el.srcObject = tile.stream
+  }
+}
+
+/** 群状态映射到现有 CallState，复用计时/状态文案，不碰 1:1 会话。 */
+function applyGroupState(s: GroupCallState) {
+  const mapped: CallState =
+    s === 'joining' || s === 'connecting' ? 'connecting'
+      : s === 'connected' ? 'connected'
+        : s === 'ended' ? 'ended'
+          : s === 'error' ? 'error' : 'idle'
+  applyState(mapped)
+}
+
+async function startGroupFlow() {
+  const g = group.value
+  if (!g) return
+  if (!callAvailable()) { applyState('error'); flash('当前环境不支持群通话'); return }
+
+  const others = g.members.filter(m => m.pubkey !== store.myPub)
+  const callable = others.map(m => ({
+    edPub: m.pubkey,
+    xPub: contactOf(m.pubkey)?.profile?.xpub || '',
+    name: nameOf(m.pubkey)
+  })).filter(p => !!p.xPub)
+
+  const skipped = others.length - callable.length
+  if (skipped > 0) flash(`${skipped} 位成员还没公开加密公钥，已跳过`)
+  if (!callable.length) { applyState('error'); flash('暂时没有可加入群通话的成员'); return }
+
+  const invited = callable.slice(0, MAX_GROUP_SIZE - 1)
+  if (callable.length > MAX_GROUP_SIZE - 1) flash(`群通话最多 ${MAX_GROUP_SIZE} 人，已邀请前 ${MAX_GROUP_SIZE - 1} 位成员`)
+
+  const ok = await startGroupCall({ groupId: convId.value, participants: invited, video: isVideo.value })
+  if (!ok) { applyState('error'); flash('群通话启动失败，请检查麦克风/摄像头权限'); return }
+  rebuildGroupTiles()
+  await nextTick(bindGroupMedia)
+}
 
 onMounted(async () => {
   await store.refresh().catch(() => { /* 离线也能看到名字 */ })
   prewarmIce() // 层 0：通话页进入即预热候选
 
   // 挂全局 handler（单例会话，主叫/被叫共用）
+  if (isGroup.value) {
+    seedGroupTiles()
+    applyGroupState(getGroupState())
+    offGroupState = onGroupState(applyGroupState)
+    offGroupLocal = onGroupLocalStream(s => {
+      if (localVideo.value) localVideo.value.srcObject = s
+      void nextTick(() => { if (localVideo.value) localVideo.value.srcObject = s })
+    })
+    offGroupRemote = onGroupRemoteStream((pub, s) => {
+      const tile = groupTiles.value.find(t => t.edPub === pub)
+      if (tile) tile.stream = s
+      void nextTick(bindGroupMedia)
+    })
+    offGroupParticipants = onGroupParticipants(() => rebuildGroupTiles())
+    offGroupNotice = onGroupNotice(msg => flash(msg))
+    offGroupEnded = onGroupEnded(() => applyGroupState('ended'))
+    await startGroupFlow()
+    await nextTick(bindGroupMedia)
+    return
+  }
+
   offState = onState(applyState)
   offQuality = onCallQuality(q => { callQuality.value = q })
   offLocal = onLocalStream(s => { if (localVideo.value && s) localVideo.value.srcObject = s })
@@ -202,6 +344,12 @@ async function doStartOutgoing() {
 onUnmounted(() => {
   stopTimer()
   stopConnectClock()
+  if (isGroup.value) {
+    offGroupState?.(); offGroupLocal?.(); offGroupRemote?.()
+    offGroupParticipants?.(); offGroupNotice?.(); offGroupEnded?.()
+    leaveGroupCall()
+    return
+  }
   offState?.(); offLocal?.(); offRemote?.()
   // 通话页卸载即挂断（除非是被叫还没接听就退回——那种情况 App.vue 会清浮层）
   if (getState() === 'connecting' || getState() === 'connected') endCall()
@@ -216,13 +364,42 @@ onUnmounted(() => {
       <button class="call__back" :aria-label="t('aria.back')" @click="backToChat">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span class="call__ttl">{{ t('call.voice') }}</span>
+      <span class="call__ttl">{{ isGroup ? '群通话' : t('call.voice') }}</span>
       <span class="call__act" />
     </header>
 
     <div class="call__screen">
+      <!-- 群通话：2–4 人 mesh 网格；语音挂音频元素，视频每人一格 -->
+      <template v-if="isGroup">
+        <div class="call__group">
+          <div class="call__group-head">
+            <span class="call__name">{{ groupName }}</span>
+            <span class="call__sub">群通话 · {{ groupCount }} 人 · 端到端加密 · {{ clock }}</span>
+            <div class="call__stat" :class="'is-' + status">{{ statusText }}</div>
+          </div>
+          <div class="call__tiles" :class="{ 'call__tiles--voice': !isVideo }">
+            <div class="call__tile call__tile--self">
+              <video v-if="isVideo" ref="localVideo" class="call__tile-video is-flip" autoplay playsinline muted />
+              <div v-else class="call__tile-avatar"><span>我</span></div>
+              <span class="call__tile-name">我</span>
+            </div>
+            <div v-for="p in groupTiles" :key="p.edPub" class="call__tile">
+              <video v-if="isVideo" :ref="(el) => setGroupRemoteEl(el, p.edPub)" class="call__tile-video" autoplay playsinline />
+              <audio v-else :ref="(el) => setGroupRemoteEl(el, p.edPub)" autoplay />
+              <div v-if="!isVideo" class="call__tile-avatar">
+                <img v-if="p.avatar" :src="p.avatar" alt="" />
+                <span v-else>{{ p.name.slice(0, 1) }}</span>
+              </div>
+              <span class="call__tile-name">{{ p.name }}</span>
+              <span v-if="!p.stream" class="call__tile-wait">等待接通…</span>
+            </div>
+          </div>
+          <div v-if="!groupTiles.length" class="call__group-hint">正在邀请群成员…</div>
+        </div>
+      </template>
+
       <!-- 视频：整屏对方画面 + 右下自己的小画面 -->
-      <template v-if="isVideo">
+      <template v-else-if="isVideo">
         <video ref="remoteVideo" class="call__remote" autoplay playsinline />
         <video v-if="isIncoming || status !== 'idle'" ref="localVideo" class="call__self" :class="{ 'is-flip': flipped }" autoplay playsinline muted />
         <div class="call__video-top">
@@ -351,6 +528,49 @@ onUnmounted(() => {
   padding: 8px 16px; border-radius: 18px; font-size: 13px;
   pointer-events: none; max-width: 80%; text-align: center;
 }
+.call__group {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  background: var(--bg);
+}
+.call--video .call__group { background: #10141c; }
+.call__group-head {
+  flex: 0 0 auto; padding: 18px 24px 10px; text-align: center;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.call__group-head .call__name { color: var(--text); }
+.call__group-head .call__sub { color: var(--muted); }
+.call__group-head .call__stat { margin-top: 2px; }
+.call--video .call__group-head { background: rgba(0, 0, 0, 0.42); color: #fff; }
+.call--video .call__group-head .call__name { color: #fff; }
+.call--video .call__group-head .call__sub { color: rgba(255, 255, 255, 0.82); }
+.call__tiles {
+  flex: 1 1 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px; padding: 12px 16px 20px; align-content: center; overflow: hidden;
+}
+.call__tile {
+  position: relative; min-height: 150px; border-radius: 16px; overflow: hidden;
+  background: #202532; display: flex; align-items: center; justify-content: center;
+  border: 1px solid transparent;
+}
+.call__tile--self { border-color: var(--primary); }
+.call__tile-video { width: 100%; height: 100%; object-fit: cover; }
+.call__tile-video.is-flip { transform: scaleX(-1); }
+.call__tile-avatar {
+  width: 64px; height: 64px; border-radius: 50%; overflow: hidden;
+  background: var(--primary-soft); color: var(--primary);
+  display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 600;
+}
+.call__tile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.call__tile-name {
+  position: absolute; left: 10px; bottom: 8px; max-width: 70%;
+  color: #fff; font-size: 13px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.call__tiles--voice .call__tile-name { color: var(--text); text-shadow: none; }
+.call__tile-wait {
+  position: absolute; right: 10px; bottom: 8px; font-size: 11px; color: var(--muted);
+}
+.call__group-hint { text-align: center; color: var(--muted); font-size: 13px; padding-bottom: 28px; }
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>

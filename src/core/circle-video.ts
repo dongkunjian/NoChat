@@ -325,6 +325,8 @@ export async function fetchCircleVideos(opts: {
   sinceSec?: number
   /** 每收到一个合法分片回调一次（用于骨架进度）；不改变收片与解密语义。 */
   onProgress?: (p: { q: string; received: number; total: number; bytes: number }) => void
+  /** CIRCLE-28：仅返回清单（不下载分片），由 MSE 播放器按需流式取片；无 MSE 时不要开。 */
+  streamMode?: boolean
 } = {}): Promise<CircleVideo[]> {
   const id = await getIdentity()
   if (!id) return []
@@ -353,6 +355,21 @@ export async function fetchCircleVideos(opts: {
     try {
       const ok = await verify(m.author, m.sig, manifestCanonical(m))
       if (!ok) continue
+      if (opts.streamMode && !m.source && m.visibility !== 'public') {
+        // 流式模式：只解出 postKey/文案并返回清单，分片交给 MseVideoPlayer 边下边播。
+        const sid = await getIdentity()
+        if (!sid) continue
+        let postKey = ''
+        for (const env of m.env) {
+          try { const e = JSON.parse(await decryptFrom(sid.xSeedHex, env)) as VideoKeyEnvelope; if (e.postQ === m.q && typeof e.postKey === 'string') { postKey = e.postKey; break } } catch { /* 别人的信封 */ }
+        }
+        if (!postKey) continue
+        let caption = ''
+        try { caption = await decryptSym(postKey, m.captionCipher) } catch { /* 无文案 */ }
+        await saveVideoKey(m.q, postKey)
+        out.push({ q: m.q, author: m.author, createdAt: m.createdAt, mime: m.mime, size: m.size, durationSec: m.durationSec, caption, cachedFrom: 'relay' })
+        continue
+      }
       const v = await assembleVideo(m, ttlMs, opts.onProgress)
       if (v) out.push(v)
     } catch { /* 单条失败不影响其它 */ }
@@ -451,4 +468,13 @@ async function assembleVideo(m: CircleVideoManifest, ttlMs: number,
   }
   await setKV(`${BLOBS_KEY}:${m.q}`, blob)
   return video
+}
+
+/** CIRCLE-28：流式层复用清单解析与签名规范串，避免协议解析出现第二份实现。 */
+export function parseCircleVideoManifest(content: string): CircleVideoManifest | null {
+  return parseManifest(content)
+}
+
+export function circleVideoManifestCanonical(m: Omit<CircleVideoManifest, 'sig'>): string {
+  return manifestCanonical(m)
 }
