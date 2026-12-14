@@ -267,4 +267,11 @@ export const ja = {
   'notify.meetMessage': "出会いに新しいメッセージがあります",
   'notify.accepted': "相手が友達申請を承認しました",
   'meet.chat.imageAlt': "画像",
+  'call.retry': "再発信",
+  'call.bookCall': "メッセージで予約",
+  'me.push.title': "着信通知",
+  'me.push.on': "オン",
+  'me.push.off': "オフ",
+  'me.push.gateway': "プッシュサーバー",
+  'me.push.test': "テスト",
 } satisfies Record<MessageKey, string>

@@ -1,0 +1,195 @@
+// NoChat Service Worker（injectManifest 模式）
+//
+// 职责：
+// 1. precache（Vite PWA 注入清单）
+// 2. Web Push（RFC 8030）：网关推送到达 → 解析零内容 payload → 显示通知
+// 3. notificationclick：聚焦/打开 PWA → 路由到对应页面 → postMessage 通知页面
+//
+// 隐私铁律：推送 payload 只有类型和事件 id，不含任何明文——锁屏零泄露。
+/// <reference lib="webworker" />
+import { precacheAndRoute, createHandlerBoundToURL } from 'workbox-precaching'
+import { registerRoute, NavigationRoute } from 'workbox-routing'
+
+declare const self: ServiceWorkerGlobalScope
+
+// Vite PWA 注入的 precache 清单
+precacheAndRoute(self.__WB_MANIFEST)
+
+// SPA 导航回退
+registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')))
+
+// ---------- 推送 payload 结构（网关发出） ----------
+interface PushPayload {
+  v: 1
+  type: 'dm' | 'friend-request' | 'friend-accept' | 'intro' | 'hello' | 'meet-msg' | 'call' | 'missed-call' | 'test'
+  eventIds?: string[]
+  fromName?: string   // 仅好友请求/来电显示（来自签名名片，无隐私内容）
+  video?: boolean
+  sid?: string
+}
+
+// 通知文案：按类型生成（不含消息正文）
+function notifyText(p: PushPayload): { title: string; body: string } {
+  switch (p.type) {
+    case 'call':
+      return { title: 'NoChat', body: `${p.fromName || '有人'} 邀请你${p.video ? '视频' : '语音'}通话` }
+    case 'friend-request':
+      return { title: 'NoChat', body: `${p.fromName || '有人'}想加你为好友` }
+    case 'friend-accept':
+      return { title: 'NoChat', body: '对方通过了你的好友请求' }
+    case 'intro':
+      return { title: 'NoChat', body: `${p.fromName || '有人'}给你介绍了一位朋友` }
+    case 'hello':
+      return { title: 'NoChat', body: '有人在遇见跟你打招呼' }
+    case 'meet-msg':
+      return { title: 'NoChat', body: '遇见里有一条新消息' }
+    default:
+      return { title: 'NoChat', body: '你有一条新消息' }
+  }
+}
+
+// 通知点击后的路由
+function notifyRoute(p: PushPayload): string {
+  switch (p.type) {
+    case 'friend-request': return '#/requests'
+    case 'friend-accept': return '#/messages'
+    case 'intro': return '#/requests?tab=intros'
+    case 'hello': return '#/meet/hellos'
+    case 'meet-msg': return '#/meet/hellos'
+    case 'call': return '#/messages' // 来电由 postMessage 处理，不直接跳通话页
+    default: return '#/messages'
+  }
+}
+
+// ---------- push 事件 ----------
+self.addEventListener('push', (event: PushEvent) => {
+  let payload: PushPayload | null = null
+  try {
+    payload = event.data ? event.data.json() : null
+  } catch {
+    payload = { v: 1, type: 'dm' }
+  }
+  if (!payload || payload.v !== 1) return
+
+  const { title, body } = notifyText(payload)
+  const options: NotificationOptions = {
+    body,
+    icon: './nc-round-v5.png',
+    badge: './nc-maskable-v5.png',
+    tag: `nochat-${payload.type}-${payload.sid || ''}`, // 同类型/同会话只弹一条
+    requireInteraction: payload.type === 'call', // 来电通知不自动消失
+    data: { type: payload.type, eventIds: payload.eventIds || [], route: notifyRoute(payload) }
+  }
+
+  // 安卓 Chrome：通知栏直接放「接听/挂断」按钮
+  if (payload.type === 'call' && 'actions' in Notification.prototype) {
+    ;(options as any).actions = [
+      { action: 'accept', title: '接听' },
+      { action: 'reject', title: '挂断' }
+    ]
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(title, options).then(() => {
+      // 来电：同时存进 SW 端暂存箱（IndexedDB），页面打开时读取
+      if (payload!.type === 'call' && payload!.eventIds?.length) {
+        return savePendingCall(payload!)
+      }
+    })
+  )
+})
+
+// ---------- notificationclick ----------
+self.addEventListener('notificationclick', (event: NotificationEvent) => {
+  const data = event.notification.data || {}
+  event.notification.close()
+
+  if (event.action === 'reject') {
+    // 用户在通知栏直接挂断
+    event.waitUntil(closePendingCall())
+    return
+  }
+
+  // accept 或点击通知本体：打开/聚焦 PWA
+  event.waitUntil(
+    (async () => {
+      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      let client: Client | null = all[0] || null
+      if (client && 'focus' in client) {
+        await (client as WindowClient).focus()
+      } else {
+        client = await self.clients.openWindow('./')
+      }
+      if (client) {
+        client.postMessage({
+          type: 'nochat:push',
+          pushType: data.type || 'dm',
+          eventIds: data.eventIds || [],
+          action: event.action === 'accept' ? 'accept' : 'click'
+        })
+      }
+    })()
+  )
+})
+
+// ---------- 来电暂存箱（SW 端 IndexedDB，独立于 App 的库） ----------
+const DB_NAME = 'nochat-sw'
+const STORE = 'pending-calls'
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1)
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE)
+    }
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+}
+
+async function savePendingCall(p: PushPayload): Promise<void> {
+  try {
+    const db = await openDb()
+    const tx = db.transaction(STORE, 'readwrite')
+    tx.objectStore(STORE).put({
+      type: 'call',
+      eventIds: p.eventIds || [],
+      video: !!p.video,
+      fromName: p.fromName || '',
+      ts: Date.now()
+    }, 'pending-call')
+  } catch { /* 存不了就跳过 */ }
+}
+
+async function closePendingCall(): Promise<void> {
+  try {
+    const db = await openDb()
+    const tx = db.transaction(STORE, 'readwrite')
+    tx.objectStore(STORE).delete('pending-call')
+  } catch { /* noop */ }
+}
+
+// ---------- 消息通道：页面查询来电暂存 ----------
+self.addEventListener('message', (event: ExtendableMessageEvent) => {
+  if (event.data === 'nochat:sw-check-pending-call') {
+    event.waitUntil(
+      (async () => {
+        try {
+          const db = await openDb()
+          const tx = db.transaction(STORE, 'readonly')
+          const req = tx.objectStore(STORE).get('pending-call')
+          req.onsuccess = () => {
+            const val = req.result
+            if (val && Date.now() - val.ts < 30 * 1000) {
+              ;(event.source as Client)?.postMessage({ type: 'nochat:pending-call', call: val })
+            } else if (val) {
+              // 过期了，清掉
+              const tx2 = db.transaction(STORE, 'readwrite')
+              tx2.objectStore(STORE).delete('pending-call')
+            }
+          }
+        } catch { /* noop */ }
+      })()
+    )
+  }
+})

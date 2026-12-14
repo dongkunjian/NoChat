@@ -267,4 +267,11 @@ export const ru = {
   'notify.meetMessage': "Новое сообщение во Встречах",
   'notify.accepted': "Ваш запрос в друзья принят",
   'meet.chat.imageAlt': "Изображение",
+  'call.retry': "Позвонить снова",
+  'call.bookCall': "Написать сообщение",
+  'me.push.title': "Оповещения о звонках",
+  'me.push.on': "Вкл",
+  'me.push.off': "Выкл",
+  'me.push.gateway': "Push-сервер",
+  'me.push.test': "Тест",
 } satisfies Record<MessageKey, string>

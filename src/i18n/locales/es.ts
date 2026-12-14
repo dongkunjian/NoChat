@@ -268,4 +268,11 @@ export const es = {
   'notify.meetMessage': "Un mensaje nuevo en Encuentros",
   'notify.accepted': "Aceptaron tu solicitud de amistad",
   'meet.chat.imageAlt': "Imagen",
+  'call.retry': "Llamar de nuevo",
+  'call.bookCall': "Enviar mensaje",
+  'me.push.title': "Alertas de llamada",
+  'me.push.on': "Activado",
+  'me.push.off': "Desactivado",
+  'me.push.gateway': "Servidor push",
+  'me.push.test': "Probar",
 } satisfies Record<MessageKey, string>

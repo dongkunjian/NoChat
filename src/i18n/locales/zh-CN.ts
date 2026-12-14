@@ -1284,4 +1284,11 @@ export const zhCN = {
   'notify.meetMessage': "遇见里有一条新消息",
   'notify.accepted': "对方通过了你的好友请求",
   'meet.chat.imageAlt': "图片",
+  'call.retry': "重拨",
+  'call.bookCall': "发消息预约通话",
+  'me.push.title': "来电通知",
+  'me.push.on': "已开启",
+  'me.push.off': "未开启",
+  'me.push.gateway': "推送服务器",
+  'me.push.test': "测试",
 } as const

@@ -12,6 +12,7 @@ import { useI18n } from '../i18n/composables/useI18n'
 import {
   callAvailable, startOutgoing, setMuted, setSpeaker, endCall, reset,
   onState, onLocalStream, onRemoteStream, getState, getLocalStream, getRemoteStream,
+  prewarmIce,
   type CallState,
 } from '../core/call'
 
@@ -53,13 +54,47 @@ const clock = computed(() => {
 
 const statusText = computed(() => {
   switch (status.value) {
-    case 'connecting': return '正在接通…'
+    case 'connecting': return '正在呼叫…'
     case 'connected': return '已接通'
-    case 'ended': return '通话已结束'
+    case 'ended': return isIncoming.value ? '通话已结束' : '对方未接听'
     case 'error': return '通话未接通'
     default: return '准备中…'
   }
 })
+
+/** 层 0：主叫等待时的诚实提示 + 超时后的预约建议。 */
+const connectingHint = computed(() => {
+  if (status.value !== 'connecting') return ''
+  if (connectSeconds.value <= 3) return '正在等待对方接听…'
+  if (connectSeconds.value <= 10) return '对方可能需要几秒收到来电通知'
+  return '对方可能不在手机旁，稍后会看到未接来电'
+})
+
+/** 主叫超时后显示：预约通话 + 重拨。 */
+const showRetry = computed(() => !isIncoming.value && (status.value === 'ended' || status.value === 'error'))
+
+const connectSeconds = ref(0)
+let connectTimer: number | undefined
+function startConnectClock() {
+  connectSeconds.value = 0
+  if (connectTimer) clearInterval(connectTimer)
+  connectTimer = window.setInterval(() => { connectSeconds.value++ }, 1000)
+}
+function stopConnectClock() {
+  if (connectTimer) { clearInterval(connectTimer); connectTimer = undefined }
+  connectSeconds.value = 0
+}
+
+/** 重拨：发完 offer 回到等待（保留媒体，重建 pc）。 */
+function retry() {
+  status.value = 'connecting'
+  void doStartOutgoing()
+}
+
+function sendBookMsg() {
+  router.replace({ path: '/chat/' + convId.value })
+  setTimeout(() => { window.dispatchEvent(new CustomEvent('nochat:book-call', { detail: { peer: convId.value, video: isVideo.value } })) }, 350)
+}
 
 function flash(msg: string) {
   toast.value = msg
@@ -72,6 +107,8 @@ function stopTimer() {
 
 function applyState(s: CallState) {
   status.value = s
+  if (s === 'connecting') startConnectClock()
+  else stopConnectClock()
   if (s === 'connected' && !startedAt) {
     startedAt = Date.now()
     seconds.value = 0
@@ -120,6 +157,7 @@ function backToChat() { hangup() }
 
 onMounted(async () => {
   await store.refresh().catch(() => { /* 离线也能看到名字 */ })
+  prewarmIce() // 层 0：通话页进入即预热候选
 
   // 挂全局 handler（单例会话，主叫/被叫共用）
   offState = onState(applyState)
@@ -136,15 +174,21 @@ onMounted(async () => {
   // 主叫：校验对端 + 能力，然后发起
   if (!peer.value) { applyState('error'); return }
   if (!callAvailable()) { applyState('error'); flash('当前环境不支持通话'); return }
-  const xpub = peer.value.profile?.xpub || ''
-  if (!xpub) { applyState('error'); flash('对方还没有可用的加密名片，无法通话'); return }
-  const ok = await startOutgoing({ video: isVideo.value, peer: { edPub: peer.value.pubkey, xPub: xpub } })
-  if (!ok) flash('通话发起失败，请检查转话站与麦克风权限')
-  requestAnimationFrame(bindStreams)
+  void doStartOutgoing()
 })
+
+async function doStartOutgoing() {
+  const xpub = peer.value?.profile?.xpub || ''
+  if (!xpub) { applyState('error'); flash('对方还没公开加密公钥')
+    return
+  }
+  const ok = await startOutgoing({ video: isVideo.value, peer: { edPub: convId.value, xPub: xpub } })
+  if (!ok) { applyState('error'); return }
+}
 
 onUnmounted(() => {
   stopTimer()
+  stopConnectClock()
   offState?.(); offLocal?.(); offRemote?.()
   // 通话页卸载即挂断（除非是被叫还没接听就退回——那种情况 App.vue 会清浮层）
   if (getState() === 'connecting' || getState() === 'connected') endCall()
@@ -264,6 +308,10 @@ onUnmounted(() => {
 .call__stat { margin-top: 10px; font-size: 14px; color: var(--muted); }
 .call__stat.is-connected { color: var(--primary); }
 .call__stat.is-error, .call__stat.is-ended { color: var(--danger); }
+.call__hint { margin-top: 6px; font-size: 12px; color: var(--text-tertiary); }
+.call__retry { display: flex; gap: 12px; margin-top: 20px; }
+.call__retry-btn { min-width: 112px; height: 40px; border: 1px solid var(--border-strong); border-radius: 20px; background: var(--surface); color: var(--text-secondary); font-size: 14px; cursor: pointer; }
+.call__retry-btn--primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
 .call__acts {
   flex: 0 0 104px; height: 104px;
   display: flex; align-items: center; justify-content: center; gap: 26px;

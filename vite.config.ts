@@ -34,6 +34,10 @@ export default defineConfig({
       // autoUpdate：新版本 SW 自动激活，老用户下次打开就是新版（不会被旧缓存卡住）。
       // 安装到桌面的提示仍由应用内 doInstall() 自行控制，不冲突。
       registerType: 'autoUpdate',
+      // 2026-12-14 Web Push：切换 injectManifest，自写 src/sw.ts 处理推送与通知点击。
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       // manifest 换全新文件名：破 Chromium 已装 PWA 对旧 manifest 的缓存，
       // 让系统重新读取图标地址（否则桌面一直显示旧 logo）。
       manifestFilename: 'nc-manifest-v5.webmanifest',
@@ -56,14 +60,12 @@ export default defineConfig({
           { src: 'nc-maskable-v5.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
-      workbox: {
+      // injectManifest 模式：预缓存清单选项挂在 injectManifest 键（不是 workbox）。
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // 离线种子 nochat-seed.html 随全球区域数据涨到 2.67MB，超过 workbox 默认
-        // 2MiB precache 上限会让构建直接失败。种子是断网自救的核心资产，必须预缓存。
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        // 相对路径，适配 GitHub Pages 子路径部署（/NoChat/）。
-        // 用绝对路径 '/index.html' 会错误指向站点根，导致子路径离线导航失效。
-        navigateFallback: 'index.html'
+        // nochat-seed.html 是 2.6MB 的离线种子分发文件，不是运行时资源，不进 precache。
+        // （此前用 maximumFileSizeToCacheInBytes 提限放它进 precache，injectManifest 后改为直接排除。）
+        globIgnores: ['**/nochat-seed.html']
       }
     })
   ],
