@@ -23,6 +23,16 @@ export const MEET_PRIVACY_SEEN_KEY = 'meet-privacy-seen'
 export const MEET_CARD_TTL = 24 * 60 * 60 * 1000
 export const MEET_CHAT_TTL = 7 * 24 * 60 * 60 * 1000
 export const MEET_HELLO_MAX = 50
+/**
+ * MEET-35：遇见图片仍是「一条 DM 事件塞整张图」，这里 3MiB 是 wire 硬上限，
+ * 必须与接收端 receiveMeetMessage 的校验保持同值，改它等于改协议口径——不改。
+ */
+export const MEET_IMAGE_EVENT_MAX_BYTES = 3 * 1024 * 1024
+/** 发送端压缩预算：比硬上限低很多，给加密/JSON/签名留余量，也照顾手机流量与中继限速。 */
+export const MEET_IMAGE_TARGET_BYTES = 512 * 1024
+/** 投递失败待重试队列（只存本机 kv，不上行、不进协议）。 */
+export const MEET_OUTBOX_KEY = 'meet-outbox'
+export const MEET_OUTBOX_MAX = 20
 
 export type HelloState = 'none' | 'sent' | 'replied'
 export type MeetStatus = 'never' | 'offline' | 'online' | 'expired' | 'revoked'
@@ -529,11 +539,20 @@ export async function listMeetChats(): Promise<MeetChat[]> {
     .sort((a, b) => b.lastTs - a.lastTs)
 }
 
+/** 发送进度：压缩由 UI 报（image.ts 的 onProgress），这里只报投递/重试/完成。 */
+export type MeetSendPhase = 'compress' | 'upload' | 'retry' | 'done'
+export interface MeetSendProgress { phase: MeetSendPhase; percent: number; attempt?: number }
+export interface MeetSendOptions {
+  type?: MeetChatMessageType
+  media?: MeetChatMedia
+  onProgress?: (p: MeetSendProgress) => void
+}
+
 /** 首次发消息时才建会话：只打开页面不算“正在聊”。 */
 export async function sendMeetMessage(
   tempPub: string,
   text = '',
-  opts: { type?: MeetChatMessageType; media?: MeetChatMedia } = {}
+  opts: MeetSendOptions = {}
 ): Promise<MeetChatMessage | null> {
   const id = await getMeetIdentity()
   if (!id) return null
@@ -543,8 +562,8 @@ export async function sendMeetMessage(
   if (type === 'image') {
     const media = opts.media
     if (!media || !/^image\//.test(media.mime) || !media.dataUrl.startsWith('data:image/')) return null
-    // 与普通聊天同一口径：本地压缩后仍超 3MB 就拒绝，避免中继事件过大。
-    if (media.dataUrl.length > 3 * 1024 * 1024) return null
+    // 与普通聊天同一口径：本地压缩后仍超 3MiB 就拒绝，避免中继事件过大（= 接收端同值校验）。
+    if (media.dataUrl.length > MEET_IMAGE_EVENT_MAX_BYTES) return null
   }
   const profile = await getMeetProfile(tempPub)
   const existing = await getMeetChat(tempPub)
@@ -571,11 +590,16 @@ export async function sendMeetMessage(
   const content = await encryptFor(xpub, JSON.stringify(payload))
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.DM,
     [[TAGS.recipient, tempPub], [TAGS.version, '1']], content)
+  opts.onProgress?.({ phase: 'upload', percent: 10 })
   const sent = relay.publish(ev)
   const msg: MeetChatMessage = {
     id: ev.id, from: 'me', type, media: type === 'image' ? opts.media : undefined,
     text: value, ts: now, status: sent ? 'sent' : 'failed'
   }
+  // 失败留一条待重试记录：重投时用同一个已签名事件（id 不变），接收端按 id 去重不会多出气泡。
+  if (sent) await dropOutbox(ev.id)
+  else await putOutbox({ msgId: ev.id, tempPub, ev, ts: now, attempts: 1 })
+  opts.onProgress?.({ phase: 'done', percent: 100, attempt: 1 })
   chat.messages.push(msg)
   chat.lastTs = now
   chat.unread = 0
@@ -605,7 +629,7 @@ export async function receiveMeetMessage(ev: WireEvent): Promise<MeetChatMessage
     const media = type === 'image' && payload.media
       && /^image\//.test(String(payload.media.mime))
       && String(payload.media.dataUrl || '').startsWith('data:image/')
-      && payload.media.dataUrl.length <= 3 * 1024 * 1024
+      && payload.media.dataUrl.length <= MEET_IMAGE_EVENT_MAX_BYTES
       ? { mime: String(payload.media.mime), dataUrl: String(payload.media.dataUrl) }
       : undefined
     if (type === 'image' && !media) return null
@@ -634,18 +658,112 @@ export async function receiveMeetMessage(ev: WireEvent): Promise<MeetChatMessage
   } catch { return null }
 }
 
+/** 待重试记录：只存本机 kv（含已签名事件），不上行、不新增事件号，重投用同一个 event id。 */
+export interface MeetOutboxEntry {
+  msgId: string
+  tempPub: string
+  ev: WireEvent
+  ts: number
+  attempts: number
+}
+
+async function loadOutbox(): Promise<Record<string, MeetOutboxEntry>> {
+  const raw = await getKV<unknown>(MEET_OUTBOX_KEY)
+  if (!raw || typeof raw !== 'object') return {}
+  const out: Record<string, MeetOutboxEntry> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const e = v as Partial<MeetOutboxEntry> | null
+    if (e && typeof e.msgId === 'string' && typeof e.tempPub === 'string' && e.ev && typeof (e.ev as WireEvent).id === 'string') {
+      out[k] = { msgId: e.msgId, tempPub: e.tempPub, ev: e.ev as WireEvent, ts: Number(e.ts) || 0, attempts: Number(e.attempts) || 0 }
+    }
+  }
+  return out
+}
+
+async function saveOutbox(outbox: Record<string, MeetOutboxEntry>): Promise<void> {
+  const cutoff = Date.now() - MEET_CHAT_TTL
+  const list = Object.values(outbox).filter(e => e.ts >= cutoff).sort((a, b) => b.ts - a.ts).slice(0, MEET_OUTBOX_MAX)
+  await setKV(MEET_OUTBOX_KEY, Object.fromEntries(list.map(e => [e.msgId, e])))
+}
+
+async function putOutbox(entry: MeetOutboxEntry): Promise<void> {
+  const outbox = await loadOutbox()
+  outbox[entry.msgId] = entry
+  await saveOutbox(outbox)
+}
+
+async function dropOutbox(msgId: string): Promise<void> {
+  const outbox = await loadOutbox()
+  if (!outbox[msgId]) return
+  delete outbox[msgId]
+  await saveOutbox(outbox)
+}
+
+/** 待重试列表（最近优先），供 UI 判断哪些消息可以点「重试」。 */
+export async function listMeetOutbox(): Promise<MeetOutboxEntry[]> {
+  return Object.values(await loadOutbox()).sort((a, b) => b.ts - a.ts)
+}
+
+async function patchMessageStatus(tempPub: string, msgId: string, status: MeetChatMessage['status']): Promise<void> {
+  const chat = await getMeetChat(tempPub)
+  if (!chat) return
+  const i = chat.messages.findIndex(m => m.id === msgId)
+  if (i < 0 || chat.messages[i].status === status) return
+  chat.messages[i] = { ...chat.messages[i], status }
+  await saveChat(chat)
+}
+
+/**
+ * 手动重投一条失败消息（MEET-35「失败重试」）：
+ * 取回当初那份已签名事件原样重发——event id 不变，接收端 receiveMeetMessage 按 id 去重，
+ * 因此即使上一次其实已到达中继，也不会在对方那里多出一个气泡。
+ */
+export async function retryMeetMessage(
+  tempPub: string,
+  msgId: string,
+  opts: { onProgress?: (p: MeetSendProgress) => void } = {}
+): Promise<'sent' | 'failed' | 'missing'> {
+  if (!tempPub || !msgId) return 'missing'
+  const outbox = await loadOutbox()
+  const entry = outbox[msgId]
+  if (!entry || entry.tempPub !== tempPub) return 'missing'
+  const attempt = entry.attempts + 1
+  opts.onProgress?.({ phase: 'retry', percent: 20, attempt })
+  let ok = false
+  try { ok = relay.publish(entry.ev) } catch { ok = false }
+  if (ok) {
+    await dropOutbox(msgId)
+    await patchMessageStatus(tempPub, msgId, 'sent')
+    opts.onProgress?.({ phase: 'done', percent: 100, attempt })
+    return 'sent'
+  }
+  outbox[msgId] = { ...entry, attempts: attempt, ts: Date.now() }
+  await saveOutbox(outbox)
+  await patchMessageStatus(tempPub, msgId, 'failed')
+  opts.onProgress?.({ phase: 'retry', percent: 100, attempt })
+  return 'failed'
+}
+
 export async function markChatSeen(tempPub: string): Promise<void> {
   const chat = await getMeetChat(tempPub)
   if (!chat || !chat.unread) return
   await saveChat({ ...chat, unread: 0 })
 }
 
+async function dropOutboxForPeer(tempPub: string): Promise<void> {
+  const outbox = await loadOutbox()
+  const kept = Object.fromEntries(Object.entries(outbox).filter(([, e]) => e.tempPub !== tempPub))
+  if (Object.keys(kept).length !== Object.keys(outbox).length) await saveOutbox(kept)
+}
+
 export async function endMeetChat(tempPub: string): Promise<void> {
   await delKV(await chatKey(tempPub))
+  await dropOutboxForPeer(tempPub)
 }
 export async function forgetMeetPerson(tempPub: string): Promise<void> {
   await muteMeetPerson(tempPub)
   await delKV(await chatKey(tempPub))
+  await dropOutboxForPeer(tempPub)
   const list = await loadHellos()
   await saveHellos(list.filter(h => h.fromPub !== tempPub))
 }
@@ -674,6 +792,12 @@ export async function pruneExpired(now = Date.now()): Promise<{ cards: number; c
   const hellos = await loadHellos()
   const trimmed = hellos.filter(h => h.handled || now - h.ts < MEET_CHAT_TTL)
   if (trimmed.length !== hellos.length) await saveHellos(trimmed)
+
+  // 待重试队列同样跟会话走：会话没了或超过 7 天就清掉，避免 kv 里攒着大图密文。
+  const outbox = await loadOutbox()
+  const livePeers = new Set((await listMeetChats()).map(c => c.tempPub))
+  const keptOutbox = Object.entries(outbox).filter(([, e]) => now - e.ts < MEET_CHAT_TTL && livePeers.has(e.tempPub))
+  if (keptOutbox.length !== Object.keys(outbox).length) await saveOutbox(Object.fromEntries(keptOutbox))
 
   const my = await getMyMeetCard()
   const pending = (await listNewHellos()).length

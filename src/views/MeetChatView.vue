@@ -4,8 +4,9 @@ import NcIcon from '../components/NcIcon.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
-import { compressImage } from '../core/image'
+import { compressImageToBudget } from '../core/image'
 import { relay } from '../core/relay'
+import { retryMeetMessage, MEET_IMAGE_TARGET_BYTES } from '../core/meet'
 import type { MeetProfile } from '../core/meet'
 import { useI18n } from '../i18n/composables/useI18n'
 
@@ -25,6 +26,10 @@ const confirmAction = ref<'' | 'end' | 'forget'>('')
 const listEl = ref<HTMLElement | null>(null)
 const showEmoji = ref(false)
 const imageInput = ref<HTMLInputElement | null>(null)
+// MEET-35：图片发送进度（本地压缩 % + 投递中），失败气泡可点「重试」。
+const imgPercent = ref(0)
+const imgPhase = ref<'' | 'compress' | 'upload'>('')
+const retrying = ref('')
 const EMOJIS = ['😀','😂','🥹','😍','🤔','😎','😭','😡','👍','👎','👏','🙏','💪','❤️','✨','🎉','🔥','🌹','☕','🍺','🐶','🐱','🌈','🚀']
 
 const chat = computed(() => store.meetChats.find(c => c.tempPub === tempPub.value) || null)
@@ -93,14 +98,39 @@ async function onImage(e: Event) {
   input.value = ''
   if (!file || busy.value) return
   busy.value = true
+  imgPercent.value = 0
+  imgPhase.value = 'compress'
   try {
-    const { dataUrl, mime } = await compressImage(file)
+    // 先按预算自适应压缩（本地，不上传）；压到最小一档仍超预算就明确拒绝，不再发出去必然失败的大包。
+    const { dataUrl, mime, overBudget } = await compressImageToBudget(file, {
+      maxEdge: 1280, quality: 0.72, budgetBytes: MEET_IMAGE_TARGET_BYTES,
+      onProgress: p => { imgPercent.value = Math.round(p * 0.7) }
+    })
+    if (overBudget) { flash('图片太大，压到最小仍超过上限'); return }
+    imgPhase.value = 'upload'
+    imgPercent.value = 70
     const msg = await store.meetSendMessage(tempPub.value, '', { type: 'image', media: { mime, dataUrl } })
+    imgPercent.value = 100
     if (!msg) { flash(t('meet.chat.sendFail')); return }
     await scrollBottom()
-    if (msg.status === 'failed') flash(t('meet.chat.sendFail'))
+    if (msg.status === 'failed') flash('发送失败，可点气泡上的重试')
   } catch { flash(t('meet.chat.sendFail')) }
-  finally { busy.value = false }
+  finally { busy.value = false; imgPhase.value = ''; imgPercent.value = 0 }
+}
+
+/** 失败重投：复用当初那份已签名事件，event id 不变，对方不会看到重复气泡。 */
+async function retry(msgId: string) {
+  if (busy.value || retrying.value) return
+  retrying.value = msgId
+  try {
+    const r = await retryMeetMessage(tempPub.value, msgId)
+    await store.meetRefresh()
+    if (r === 'sent') flash('已重新发送')
+    else if (r === 'missing') flash('这条消息没有待重试记录')
+    else flash('还是发不出去，检查一下网络')
+    await scrollBottom()
+  } catch { flash(t('meet.chat.sendFail')) }
+  finally { retrying.value = '' }
 }
 
 async function addFriend() {
@@ -171,11 +201,22 @@ async function doConfirm() {
           </span>
           <span class="nc-meet-bubble__meta">
             {{ timeOf(m.ts) }}<template v-if="m.status === 'failed'"> · {{ t('meet.chat.failed') }}</template>
+            <button
+              v-if="m.from === 'me' && m.status === 'failed'"
+              type="button"
+              class="nc-meet-bubble__retry"
+              :disabled="!!retrying"
+              @click="retry(m.id)"
+            >{{ retrying === m.id ? '重试中…' : '重试' }}</button>
           </span>
         </div>
       </div>
 
       <div class="nc-meet-chat__compose">
+        <div v-if="imgPhase" class="nc-meet-chat__progress">
+          <span class="nc-meet-chat__progress-label">{{ imgPhase === 'compress' ? `压缩中 ${imgPercent}%` : '发送中…' }}</span>
+          <span class="nc-meet-chat__progress-track"><i :style="{ width: imgPercent + '%' }"></i></span>
+        </div>
         <div class="nc-meet-chat__row">
           <button type="button" class="nc-icon-btn" :aria-label="t('aria.emoji')" @click="showEmoji = !showEmoji">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.1 2.1 1.7 3.5 1.7s2.6-.6 3.5-1.7"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>
@@ -230,11 +271,17 @@ async function doConfirm() {
 .nc-meet-bubble { max-width: 78%; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; font-size: var(--font-md); line-height: 1.45; word-break: break-word; }
 .nc-meet-bubble.is-me { align-self: flex-end; background: var(--bubble-self); color: var(--bubble-self-ink); }
 .nc-meet-bubble.is-them { align-self: flex-start; background: var(--bubble-other); color: var(--bubble-other-ink); border: 1px solid var(--bubble-other-line); }
-.nc-meet-bubble__meta { font-size: 10px; opacity: .65; align-self: flex-end; }
+.nc-meet-bubble__meta { font-size: 10px; opacity: .65; align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; }
+.nc-meet-bubble__retry { padding: 0 6px; min-height: 18px; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: inherit; font-size: 10px; line-height: 16px; cursor: pointer; opacity: .9; }
+.nc-meet-bubble__retry:disabled { opacity: .5; cursor: default; }
 .nc-meet-bubble__emoji { font-size: 36px; line-height: 1.2; }
 .nc-meet-bubble__image { max-width: 100%; }
 .nc-meet-bubble__image img { display: block; max-width: min(240px, 100%); max-height: 240px; border-radius: 8px; object-fit: cover; }
 .nc-meet-chat__compose { flex: none; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--row-line); background: var(--surface); }
+.nc-meet-chat__progress { display: flex; align-items: center; gap: var(--space-2); padding: 2px 0 var(--space-2); }
+.nc-meet-chat__progress-label { flex: none; color: var(--text-tertiary); font-size: var(--font-xs); }
+.nc-meet-chat__progress-track { flex: 1; height: 3px; border-radius: 2px; background: var(--surface-tint); overflow: hidden; }
+.nc-meet-chat__progress-track i { display: block; height: 100%; background: var(--primary); transition: width .15s linear; }
 .nc-meet-chat__row { display: flex; align-items: center; gap: var(--space-2); }
 .nc-meet-chat__row .nc-input { flex: 1; min-width: 0; }
 .nc-meet-chat__emoji { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; margin-top: var(--space-2); padding: var(--space-2); border: 1px solid var(--row-line); border-radius: var(--radius-sm); background: var(--surface-tint); }
