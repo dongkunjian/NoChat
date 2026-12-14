@@ -1,33 +1,167 @@
 {
   "domesticTemplate": "wss://relay-cn1.nochat.example",
   "presets": [
-    ["wss://relay-cn1.nochat.example", "cn", "", false, 1],
-    ["wss://relay.siamstr.com", "cn", "", true, 2],
-    ["wss://relay.nostr.wirednet.jp", "cn", "", true, 3],
-    ["wss://relay.minibolt.info", "global", "", true, 4],
-    ["wss://relay.highlighter.com", "global", "", true, 5],
-    ["wss://relay.nostr.net", "global", "", true, 6],
-    ["wss://relay.nostr.info", "global", "", true, 7],
-    ["wss://nostr.mom", "global", "", true, 8],
-    ["wss://relay.ditto.pub", "global", "", true, 9],
-    ["wss://relay.nostr.com", "global", "", true, 9],
-    ["wss://relay.coinos.io", "global", "", true, 9],
-    ["wss://relay.nostr.bg", "global", "", true, 9],
-    ["wss://nostr-pub.wellorder.net", "global", "", true, 9],
-    ["wss://nos.lol", "global", "", true, 10],
-    ["wss://relay.damus.io", "global", "", false, 11],
-    ["wss://relay.nostr.band", "global", "", false, 12],
-    ["wss://offchain.pub", "global", "", false, 13],
-    ["wss://nostr.wine", "global", "", false, 14],
-    ["wss://nostr.bitcoiner.social", "global", "", false, 15],
-    ["wss://relay.snort.social", "global", "", true, 16],
-    ["wss://relay.primal.net", "global", "", true, 17]
+    [
+      "wss://relay.siamstr.com",
+      "cn",
+      "",
+      true,
+      1
+    ],
+    [
+      "wss://relay.coinos.io",
+      "global",
+      "",
+      true,
+      2
+    ],
+    [
+      "wss://relay.nostr.info",
+      "global",
+      "",
+      true,
+      3
+    ],
+    [
+      "wss://relay.ditto.pub",
+      "global",
+      "",
+      true,
+      4
+    ],
+    [
+      "wss://relay.nostr.net",
+      "global",
+      "",
+      true,
+      5
+    ],
+    [
+      "wss://relay.highlighter.com",
+      "global",
+      "",
+      true,
+      6
+    ],
+    [
+      "wss://relay.minibolt.info",
+      "global",
+      "",
+      true,
+      7
+    ],
+    [
+      "wss://relay.nostr.wirednet.jp",
+      "cn",
+      "",
+      true,
+      8
+    ],
+    [
+      "wss://nostr.mom",
+      "global",
+      "",
+      false,
+      9
+    ],
+    [
+      "wss://relay.nostr.com",
+      "global",
+      "",
+      false,
+      10
+    ],
+    [
+      "wss://relay.nostr.bg",
+      "global",
+      "",
+      false,
+      11
+    ],
+    [
+      "wss://nostr-pub.wellorder.net",
+      "global",
+      "",
+      false,
+      12
+    ],
+    [
+      "wss://nos.lol",
+      "global",
+      "",
+      false,
+      13
+    ],
+    [
+      "wss://relay.damus.io",
+      "global",
+      "",
+      false,
+      14
+    ],
+    [
+      "wss://relay.nostr.band",
+      "global",
+      "",
+      false,
+      15
+    ],
+    [
+      "wss://offchain.pub",
+      "global",
+      "",
+      false,
+      16
+    ],
+    [
+      "wss://nostr.wine",
+      "global",
+      "",
+      false,
+      17
+    ],
+    [
+      "wss://nostr.bitcoiner.social",
+      "global",
+      "",
+      false,
+      18
+    ],
+    [
+      "wss://relay.snort.social",
+      "global",
+      "",
+      false,
+      19
+    ],
+    [
+      "wss://relay.primal.net",
+      "global",
+      "",
+      false,
+      20
+    ],
+    [
+      "wss://relay-cn1.nochat.example",
+      "cn",
+      "",
+      false,
+      21
+    ]
   ],
   "legacy": [
-    "wss://relay.nostr.info", "wss://relay.damus.io", "wss://nos.lol",
-    "wss://relay.nostr.band", "wss://nostr.wine",
-    "wss://relay.nostr.net", "wss://relay.f7z.io", "wss://offchain.pub",
-    "wss://nostr.bitcoiner.social", "wss://relay.snort.social",
-    "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.nostr.bg"
+    "wss://relay.nostr.info",
+    "wss://relay.damus.io",
+    "wss://nos.lol",
+    "wss://relay.nostr.band",
+    "wss://nostr.wine",
+    "wss://relay.nostr.net",
+    "wss://relay.f7z.io",
+    "wss://offchain.pub",
+    "wss://nostr.bitcoiner.social",
+    "wss://relay.snort.social",
+    "wss://relay.primal.net",
+    "wss://nostr.mom",
+    "wss://relay.nostr.bg"
   ]
 }

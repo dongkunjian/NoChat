@@ -94,7 +94,8 @@ describe('默认中继池 · 真实公开中继扩充', () => {
   })
 
   it('nextRelay 依次遍历所有节点后返回 null（连接失败自动切下一个）', () => {
-    const all = pool.map(r => r.url)
+    // 2026-12-14 按可达性重排池后：占位符不再在队首，断言必须与顺序无关（nextRelay 跳过 .example）
+    const all = pool.map(r => r.url).filter(u => !u.includes('.example'))
     const tried: string[] = []
     const seen = new Set<string>()
     let current = all[0]

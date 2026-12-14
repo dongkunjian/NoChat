@@ -1,0 +1,145 @@
+{
+  "at": "2026-12-14T04:52:15.689Z",
+  "results": [
+    {
+      "url": "wss://relay.siamstr.com",
+      "ws": true,
+      "eose": true,
+      "ms": 656,
+      "err": ""
+    },
+    {
+      "url": "wss://relay.coinos.io",
+      "ws": true,
+      "eose": true,
+      "ms": 1273,
+      "err": ""
+    },
+    {
+      "url": "wss://relay.nostr.info",
+      "ws": true,
+      "eose": true,
+      "ms": 1333,
+      "err": ""
+    },
+    {
+      "url": "wss://relay.ditto.pub",
+      "ws": true,
+      "eose": true,
+      "ms": 1372,
+      "err": ""
+    },
+    {
+      "url": "wss://relay.nostr.net",
+      "ws": true,
+      "eose": true,
+      "ms": 2801,
+      "err": ""
+    },
+    {
+      "url": "wss://relay.highlighter.com",
+      "ws": true,
+      "eose": true,
+      "ms": 3471,
+      "err": ""
+    },
+    {
+      "url": "wss://relay.minibolt.info",
+      "ws": true,
+      "eose": true,
+      "ms": 3651,
+      "err": "读错误"
+    },
+    {
+      "url": "wss://relay.nostr.wirednet.jp",
+      "ws": true,
+      "eose": true,
+      "ms": 3700,
+      "err": ""
+    },
+    {
+      "url": "wss://relay.nostr.com",
+      "ws": false,
+      "eose": false,
+      "ms": 10464,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://nostr.bitcoiner.social",
+      "ws": false,
+      "eose": false,
+      "ms": 10610,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://nostr-pub.wellorder.net",
+      "ws": false,
+      "eose": false,
+      "ms": 10630,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://relay.nostr.bg",
+      "ws": false,
+      "eose": false,
+      "ms": 10681,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://nos.lol",
+      "ws": false,
+      "eose": false,
+      "ms": 10687,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://relay.primal.net",
+      "ws": false,
+      "eose": false,
+      "ms": 10693,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://nostr.mom",
+      "ws": false,
+      "eose": false,
+      "ms": 10711,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://relay.snort.social",
+      "ws": false,
+      "eose": false,
+      "ms": 10727,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://relay.damus.io",
+      "ws": false,
+      "eose": false,
+      "ms": 10738,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://relay.nostr.band",
+      "ws": false,
+      "eose": false,
+      "ms": 10746,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://nostr.wine",
+      "ws": false,
+      "eose": false,
+      "ms": 10783,
+      "err": "握手失败"
+    },
+    {
+      "url": "wss://offchain.pub",
+      "ws": false,
+      "eose": false,
+      "ms": 10798,
+      "err": "握手失败"
+    }
+  ]
+}
