@@ -87,5 +87,8 @@ describe('PWA 安装元数据与缓存修复静态守卫', () => {
     expect(v).toMatch(/一键安装到这台电脑/)
     expect(v).toMatch(/不会创建新身份/)
   })
+  it('应用启动时注册 beforeinstallprompt 监听', () => {
+    expect(read('src/bootstrap.ts')).toMatch(/startInstallWatch\(\)/)
+  })
 })
 

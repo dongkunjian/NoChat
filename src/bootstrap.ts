@@ -4,10 +4,12 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import { runCacheGuard } from './core/cache-guard'
+import { startInstallWatch } from './core/install'
 import router from './router'
 import './styles/theme.css'
 import { i18n } from './i18n' // i18n 挂载：唯一一处入口修改，视图模板不动
 
+startInstallWatch()
 createApp(App).use(createPinia()).use(router).use(i18n).mount('#app')
 
 // 层 1：注册 Service Worker（Web Push 必需；injectManifest 模式下需手动注册）。
