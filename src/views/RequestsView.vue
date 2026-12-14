@@ -15,14 +15,21 @@ const { t } = useI18n()
 const toast = ref('')
 const busyPub = ref('')
 const mutuals = ref<Record<string, Contact[]>>({})
-const tab = ref<'requests' | 'intros'>(String(route.query.tab || '') === 'intros' ? 'intros' : 'requests')
-const unreadReq = computed(() => store.unreadRequests || 0)
-const unreadIntro = computed(() => store.unreadIntros || 0)
+function tabFromQuery(value: unknown): 'requests' | 'intros' {
+  return value === 'intro' || value === 'intros' ? 'intros' : 'requests'
+}
+const tab = ref<'requests' | 'intros'>(tabFromQuery(route.query.tab))
 const readIntroIds = computed(() => store.introsRead || [])
 const confirmClear = ref(false)
 
 const list = computed(() => [...store.requests].sort((a, b) => b.ts - a.ts))
 const introList = computed(() => [...store.intros].sort((a, b) => b.ts - a.ts))
+const requestsTabLabel = computed(() => list.value.length
+  ? `${t('requests.tab.requests')} ${list.value.length}`
+  : t('requests.tab.requests'))
+const introsTabLabel = computed(() => introList.value.length
+  ? `${t('intro.tab')} ${introList.value.length}`
+  : t('intro.tab'))
 
 function displayName(c: Contact): string {
   return c.profile?.displayName || c.remark || c.pubkey
@@ -49,6 +56,10 @@ function openMutual(pub: string) {
 }
 
 onMounted(() => { void selectTab(tab.value) })
+watch(() => route.query.tab, value => {
+  const next = tabFromQuery(value)
+  if (next !== tab.value) void selectTab(next)
+})
 
 function flash(msg: string) {
   toast.value = msg
@@ -126,13 +137,13 @@ async function ignore(r: FriendRequest) {
         class="nc-tabs__item"
         :class="{ 'is-on': tab === 'requests' }"
         @click="selectTab('requests')"
-      >{{ t('requests.tab.requests') }}<span v-if="unreadReq" class="nc-tabs__n">{{ unreadReq }}</span></button>
+      >{{ requestsTabLabel }}</button>
       <button
         type="button"
         class="nc-tabs__item"
         :class="{ 'is-on': tab === 'intros' }"
         @click="selectTab('intros')"
-      >{{ t('intro.tab') }}<span v-if="unreadIntro" class="nc-tabs__n">{{ unreadIntro }}</span></button>
+      >{{ introsTabLabel }}</button>
     </div>
 
     <div class="nc-page__body nc-page__scroll">

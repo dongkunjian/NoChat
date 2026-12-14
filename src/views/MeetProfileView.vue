@@ -97,7 +97,7 @@ async function hidePerson() {
       </div>
 
       <div v-else-if="!profile" class="nc-meet-profile__gone">
-        <p class="nc-meet-profile__gone-title">{{ t('meet.profile.expiredTitle') }}</p>
+        <p class="nc-meet-profile__expiry">{{ t('meet.profile.expiredTitle') }}</p>
         <button class="nc-btn nc-btn--ghost" @click="router.replace('/meet')">{{ t('meet.profile.backSquare') }}</button>
       </div>
 
@@ -107,7 +107,7 @@ async function hidePerson() {
       </div>
 
       <div v-else-if="profile.expired" class="nc-meet-profile__gone">
-        <p class="nc-meet-profile__gone-title">{{ t('meet.profile.expiredTitle') }}</p>
+        <p class="nc-meet-profile__expiry">{{ t('meet.profile.expiredTitle') }}</p>
         <button class="nc-btn nc-btn--ghost" @click="router.replace('/meet')">{{ t('meet.profile.backSquare') }}</button>
       </div>
 
@@ -168,6 +168,7 @@ async function hidePerson() {
 .nc-meet-profile__hint { margin: var(--space-2) 0 0; text-align: center; color: var(--text-tertiary); font-size: 11px; }
 .nc-meet-profile__gone { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-8) 0; }
 .nc-meet-profile__gone-title { margin: 0; color: var(--text-secondary); font-size: var(--font-md); }
+.nc-meet-profile__expiry { width: 100%; margin: 0; padding: 8px 12px; border-top: 1px solid var(--row-line); border-bottom: 1px solid var(--row-line); border-radius: 0; background: var(--surface-tint); color: var(--text-secondary); font-size: 12px; line-height: 1.5; text-align: center; }
 .nc-meet-profile__skeleton { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-6) 0; }
 .nc-meet-profile__sk-avatar { width: 96px; height: 96px; border-radius: 20px; background: var(--surface-tint); }
 .nc-meet-profile__sk-line { width: 60%; height: 14px; border-radius: 7px; background: var(--surface-tint); }

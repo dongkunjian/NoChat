@@ -6,6 +6,8 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { relay } from '../core/relay'
 import { areaShort } from '../core/meet-regions'
+import { getKV, setKV } from '../core/db'
+import MeetPrivacyModal from '../components/MeetPrivacyModal.vue'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
@@ -15,6 +17,7 @@ const { t } = useI18n()
 const loading = ref(true)
 const refreshing = ref(false)
 const tipOpen = ref(false)
+const privacyOpen = ref(false)
 const toast = ref('')
 const scrollEl = ref<HTMLElement | null>(null)
 let touchY = 0
@@ -31,8 +34,15 @@ function flash(msg: string) {
 }
 
 async function load() {
+  try { privacyOpen.value = (await getKV<string>('meet:privacy-ack')) !== '1' }
+  catch { privacyOpen.value = true }
   await store.meetRefresh()
   tipOpen.value = !(await store.meetTipSeen())
+}
+
+function acknowledgePrivacy() {
+  privacyOpen.value = false
+  void setKV('meet:privacy-ack', '1').catch(() => {})
 }
 
 onMounted(async () => {
@@ -150,6 +160,8 @@ function hello(tempPub: string, alias: string) {
 
       <p class="nc-meet-square__footer">{{ t('meet.square.footer') }}</p>
     </div>
+
+    <MeetPrivacyModal v-if="privacyOpen" @acknowledge="acknowledgePrivacy" />
 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>

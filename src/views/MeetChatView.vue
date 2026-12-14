@@ -144,14 +144,14 @@ async function doConfirm() {
     <div class="nc-meet-chat__tip">{{ t('meet.chat.tip') }}</div>
     <div v-if="offline" class="nc-meet-chat__net">{{ t('meet.chat.network') }}</div>
     <div v-if="profile?.revoked" class="nc-meet-chat__status">{{ t('meet.chat.cardRevoked') }}</div>
-    <div v-else-if="expiredProfile" class="nc-meet-chat__status">{{ t('meet.chat.cardExpired') }}</div>
+    <div v-else-if="expiredProfile" class="nc-meet-chat__status nc-meet-chat__expiry">{{ t('meet.chat.cardExpired') }}</div>
 
     <div v-if="loading" class="nc-meet-chat__loading">
       <span class="nc-spinner"></span>{{ t('common.loading') }}
     </div>
 
     <div v-else-if="gone" class="nc-meet-chat__gone">
-      <p>{{ t('meet.chat.expired') }}</p>
+      <p class="nc-meet-chat__expiry">{{ t('meet.chat.expired') }}</p>
       <button class="nc-btn nc-btn--ghost" @click="router.replace('/meet')">{{ t('meet.chat.backSquare') }}</button>
     </div>
 
@@ -222,6 +222,7 @@ async function doConfirm() {
 .nc-meet-chat__tip { flex: none; padding: 6px var(--space-4); background: #fff4e5; color: #8a5a00; font-size: var(--font-xs); text-align: center; }
 .nc-meet-chat__net { flex: none; padding: 5px var(--space-4); background: var(--danger-soft); color: var(--danger-ink); font-size: var(--font-xs); text-align: center; }
 .nc-meet-chat__status { flex: none; padding: 5px var(--space-4); background: var(--surface-tint); color: var(--text-tertiary); font-size: var(--font-xs); text-align: center; }
+.nc-meet-chat__expiry { width: 100%; margin: 0; padding: 7px var(--space-4); border-top: 1px solid var(--row-line); border-bottom: 1px solid var(--row-line); border-radius: 0; background: var(--surface-tint); color: var(--text-secondary); font-size: 12px; line-height: 1.5; text-align: center; }
 .nc-meet-chat__loading { display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-8) 0; color: var(--text-tertiary); }
 .nc-meet-chat__gone { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-8) 0; color: var(--text-secondary); }
 .nc-meet-chat__messages { flex: 1; overflow-y: auto; padding: var(--space-4); background: var(--chat-bg); display: flex; flex-direction: column; gap: var(--space-3); }

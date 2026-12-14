@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { compressImage } from '../core/image'
 import { getProfile } from '../core/db'
-import type { Message } from '../core/types'
+import type { Contact, Message } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
 import {
   translateText, makeTranslationRecord, checkNeverTranslate,
@@ -121,15 +121,20 @@ const title = computed(() => isSelf.value
   ? t('home.self')
   : (peer.value ? (peer.value.remark || peer.value.profile?.displayName || t('common.unnamedFriend')) : t('common.unnamedFriend')))
 
-const mutualCount = ref(0)
+const mutuals = ref<Contact[]>([])
 const isGroup = computed(() => (store.groupList || []).some(g => g.id === id.value))
 const showMutual = computed(() => !isSelf.value && !isGroup.value && !!peer.value)
 
 async function loadMutualCount() {
-  if (!showMutual.value) { mutualCount.value = 0; return }
-  try { mutualCount.value = (await store.mutualOf(id.value)).length }
-  catch { mutualCount.value = 0 }
+  if (!showMutual.value) { mutuals.value = []; return }
+  try { mutuals.value = await store.mutualOf(id.value) }
+  catch { mutuals.value = [] }
 }
+
+function contactName(c: Contact): string {
+  return c.profile?.displayName || c.remark || c.pubkey
+}
+const mutualNames = computed(() => mutuals.value.slice(0, 3).map(contactName).join('、'))
 
 watch(
   () => `${id.value}|${showMutual.value}|${(store.contactList || []).map(c => c.pubkey).join(',')}`,
@@ -339,9 +344,9 @@ onUnmounted(() => {
       </button>
     </header>
 
-    <button v-if="showMutual" type="button" class="nc-mutual-bar" @click="openMutual">
+    <button v-if="showMutual && mutuals.length" type="button" class="nc-mutual-bar" @click="openMutual">
       <NcIcon name="users" :size="14" />
-      <span>{{ t('mutual.chatBar', { n: mutualCount }) }}</span>
+      <span>{{ t('mutual.chatBar', { n: mutuals.length }) }}：{{ mutualNames }}{{ mutuals.length > 3 ? t('mutual.more') : '' }}</span>
       <NcIcon name="chevron-right" :size="14" />
     </button>
 
@@ -498,5 +503,6 @@ onUnmounted(() => {
   background: var(--surface-tint); color: var(--text-secondary);
   font-size: var(--font-xs); cursor: pointer;
 }
+.nc-mutual-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 
