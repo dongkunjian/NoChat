@@ -13,6 +13,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { doInstall, getInstallState } from '../core/install'
 import { detectInstallGuide, type InstallGuide } from '../core/install-guide'
+import { VERSION } from '../core/update'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
@@ -65,30 +66,49 @@ function goRecover() { router.push('/recovery') }
     <img class="install__logo" :src="logoSrc" alt="NoChat" />
 
     <template v-if="desktopMode">
-      <h2 class="install__h2">在这台电脑 / 平板上使用 NoChat</h2>
-      <p class="install__tag">电脑和平板不单独创建身份。下面两种方式互相独立，请按你的情况选一个。</p>
-
-      <div class="install__card">
-        <h3>方式一 · 手机上已有 NoChat</h3>
-        <p>用手机上的 NoChat 扫描二维码，把这台电脑加到你的账号里，聊天记录随身份同步。</p>
-        <button class="nc-btn nc-btn--primary nc-btn--block" @click="router.push('/add-device')">用手机扫码登录这台电脑</button>
-        <button class="install__link" style="margin-top:8px" @click="router.push('/recovery')">已有 12 个词，直接恢复</button>
+      <div class="pcw">
+        <header class="pcw__bar">
+          <img class="pcw__bar-logo" :src="logoSrc" alt="NoChat" />
+          <span>NoChat</span>
+        </header>
+        <div class="pcw__body">
+          <aside class="pcw__brand">
+            <img class="pcw__logo" :src="logoSrc" alt="NoChat" />
+            <h1>NoChat</h1>
+            <p v-for="line in ['分布式中继 无官方服务器','数据存本地 安全自己决定','永远不封号 去中心化设计','人人可维护 代码永远开源']" :key="line" class="pcw__manifesto">{{ line }}</p>
+            <div class="pcw__rule"></div>
+            <p class="pcw__brand-note">12 词身份码只在本机校验</p>
+            <p class="pcw__brand-note">v{{ VERSION }} · 开源客户端 · 无账号体系</p>
+          </aside>
+          <main class="pcw__main">
+            <h2>这台电脑还没有身份</h2>
+            <p class="pcw__sub">请选择一种接入方式</p>
+            <div class="pcw__cards">
+              <section class="pcw-card">
+                <div class="pcw-card__icon"><NcIcon name="qr-code" :size="28" /></div>
+                <h3>用手机扫码接入</h3>
+                <p>手机出身份，电脑出登录码；手机扫码并核对 12 词身份码后才接入。</p>
+                <button class="pcw-card__btn pcw-card__btn--primary" @click="router.push('/add-device')">扫码 / 出登录码</button>
+              </section>
+              <section class="pcw-card">
+                <div class="pcw-card__icon"><NcIcon name="key-round" :size="28" /></div>
+                <h3>输入身份码</h3>
+                <p>用之前保存的 12 个词接入；通讯录会同步，聊天记录不会。</p>
+                <button class="pcw-card__btn" @click="router.push('/recovery')">输入身份码</button>
+              </section>
+            </div>
+            <div class="pcw__install">
+              <template v-if="installed || guide.kind === 'installed'">已安装到这台电脑 · PWA</template>
+              <template v-else-if="guide.canOneTap"><button class="install__link" :disabled="busy" @click="installNow">{{ busy ? '安装中…' : '安装 NoChat 到这台电脑（PWA）' }}</button></template>
+              <template v-else-if="guide.kind === 'desktop-chromium'">安装到电脑：点地址栏右侧安装图标，或浏览器菜单 →「安装 NoChat」</template>
+              <template v-else>当前浏览器不支持安装 PWA；建议用 Chrome / Edge 打开，或直接在本页使用</template>
+            </div>
+            <p class="pcw__note">聊天记录不会同步到电脑，历史消息仍留在手机</p>
+          </main>
+        </div>
       </div>
-
-      <div class="install__card">
-        <h3>方式二 · 把 NoChat 安装到这台电脑</h3>
-        <template v-if="installed || guide.kind === 'installed'">
-          <p>已安装到这台电脑。请用手机上的 NoChat 扫码登录。</p>
-          <button class="nc-btn nc-btn--secondary nc-btn--block" @click="router.push('/add-device')">用手机扫码登录</button>
-        </template>
-        <template v-else-if="guide.canOneTap">
-          <p>把 NoChat 作为桌面应用安装（PWA），不占浏览器标签、离线也能打开。</p>
-          <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="busy" @click="installNow">{{ busy ? '安装中…' : '一键安装到这台电脑' }}</button>
-        </template>
-        <template v-else-if="guide.kind === 'desktop-chromium'">
-          <p>点地址栏右侧的安装图标，或浏览器菜单 →「安装 NoChat」。</p>
-        </template>
-        <template v-else>
+    </template>
+    <template v-else>
           <p>当前浏览器不支持安装 PWA，请改用 Chrome / Edge 打开后再安装；也可以直接在本页使用，无需安装。</p>
         </template>
         <p class="install__hint">安装 PWA 只把应用装到电脑，不会创建新身份；装好后仍需用手机扫码登录。</p>
@@ -164,4 +184,43 @@ function goRecover() { router.push('/recovery') }
 .install__links { margin-top: auto; padding-top: 28px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-tertiary); }
 .install__link { background: none; border: none; padding: 6px; font-size: 13px; color: var(--primary); font-family: inherit; cursor: pointer; }
 .install__sep { color: var(--text-tertiary); }
+
+/* PC 欢迎页，按 FigCraft NC-329 / 平板 NC-317 自适应 */
+.pcw { width:100%; flex:1; display:flex; flex-direction:column; background:#fff; color:#111318; text-align:left; }
+.pcw__bar { height:38px; flex:none; display:flex; align-items:center; gap:8px; padding:0 16px; border-bottom:1px solid #e5e5e5; font-size:13px; font-weight:600; color:#111318; }
+.pcw__bar-logo { width:18px; height:18px; border-radius:4px; }
+.pcw__body { flex:1; min-height:0; display:flex; }
+.pcw__brand { width:420px; flex:none; padding:54px 48px 32px; background:#f7f7f7; border-right:1px solid #e5e5e5; display:flex; flex-direction:column; }
+.pcw__logo { width:64px; height:64px; border-radius:14px; display:block; }
+.pcw__brand h1 { margin:22px 0 0; font-size:40px; line-height:1.1; font-weight:700; }
+.pcw__manifesto { margin:10px 0 0; font-size:13px; color:#7e858f; }
+.pcw__rule { height:1px; background:#e5e5e5; margin:28px 0 16px; }
+.pcw__brand-note { margin:4px 0 0; font-size:12px; color:#7e858f; }
+.pcw__main { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; padding:88px 48px 32px; background:#fff; }
+.pcw__main h2 { margin:0; font-size:28px; line-height:1.2; font-weight:700; text-align:center; }
+.pcw__sub { margin:12px 0 0; font-size:14px; color:#5f6772; }
+.pcw__cards { display:grid; grid-template-columns:repeat(2, minmax(0, 400px)); gap:40px; margin-top:40px; width:100%; justify-content:center; }
+.pcw-card { min-height:320px; padding:30px 24px 24px; background:#ededed; border-radius:14px; display:flex; flex-direction:column; }
+.pcw-card__icon { width:56px; height:56px; border-radius:12px; background:#2f6fed; color:#fff; display:flex; align-items:center; justify-content:center; }
+.pcw-card h3 { margin:20px 0 0; font-size:18px; font-weight:600; color:#111318; }
+.pcw-card p { margin:10px 0 0; flex:1; font-size:13px; line-height:1.7; color:#5f6772; }
+.pcw-card__btn { height:46px; width:100%; border:0; border-radius:10px; background:#ededed; color:#111318; font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+.pcw-card__btn--primary { background:#2f6fed; color:#fff; }
+.pcw__install { margin-top:18px; min-height:20px; font-size:12px; color:#7e858f; text-align:center; }
+.pcw__install .install__link { font-size:13px; }
+.pcw__note { margin:26px 0 0; font-size:12px; color:#7e858f; text-align:center; }
+@media (max-width: 1023px) {
+  .pcw__brand { width:220px; padding:32px 24px; }
+  .pcw__brand h1 { font-size:28px; }
+  .pcw__brand .pcw__manifesto:nth-of-type(n+4), .pcw__brand .pcw__rule, .pcw__brand .pcw__brand-note { display:none; }
+  .pcw__main { padding:48px 24px 24px; }
+  .pcw__cards { gap:16px; margin-top:28px; }
+  .pcw-card { padding:20px 16px; min-height:0; }
+}
+@media (max-width: 760px) {
+  .pcw__brand { display:none; }
+  .pcw__main { padding:32px 16px 20px; }
+  .pcw__main h2 { font-size:22px; }
+  .pcw__cards { grid-template-columns:1fr; gap:14px; margin-top:22px; max-width:400px; }
+}
 </style>

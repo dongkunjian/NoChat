@@ -81,11 +81,11 @@ describe('PWA 安装元数据与缓存修复静态守卫', () => {
   })
   it('PC 首次页同时有手机扫码登录与安装 PWA 两个独立入口', () => {
     const v = read('src/views/InstallView.vue')
-    expect(v).toMatch(/方式一 · 手机上已有 NoChat/)
-    expect(v).toMatch(/用手机扫码登录这台电脑/)
-    expect(v).toMatch(/方式二 · 把 NoChat 安装到这台电脑/)
-    expect(v).toMatch(/一键安装到这台电脑/)
-    expect(v).toMatch(/不会创建新身份/)
+    expect(v).toMatch(/这台电脑还没有身份/)
+    expect(v).toMatch(/用手机扫码接入/)
+    expect(v).toMatch(/扫码 \/ 出登录码/)
+    expect(v).toMatch(/输入身份码/)
+    expect(v).toMatch(/安装 NoChat 到这台电脑/)
   })
   it('应用启动时注册 beforeinstallprompt 监听', () => {
     expect(read('src/bootstrap.ts')).toMatch(/startInstallWatch\(\)/)
