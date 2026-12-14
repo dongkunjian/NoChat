@@ -13,6 +13,7 @@ import {
   onIncoming, onEnded, acceptIncoming, rejectIncoming, endCall, getState, prewarmIce,
   type IncomingCall,
 } from './core/call'
+import { callkeepAvailable, onCallAnswered, onCallRejected } from './core/callkeep'
 import MessagesView from './views/MessagesView.vue'
 import ContactsView from './views/ContactsView.vue'
 import CircleView from './views/CircleView.vue'
@@ -224,6 +225,15 @@ function onBookCall(e: Event) {
 
 onMounted(async () => {
   window.addEventListener('nochat:book-call', onBookCall as EventListener)
+  // 层 2：安卓壳——系统级来电界面的接听/拒接动作，直接驱动 WebRTC。
+  if (callkeepAvailable()) {
+    void onCallAnswered(async () => {
+      // 用户在系统界面点了接听：走标准接听（acceptIncoming 会停原生铃声）。
+      const ok = await acceptIncoming()
+      if (ok) router.replace({ path: '/call/' + (incoming.value?.fromPub || ''), query: incoming.value?.video ? { video: '1', incoming: '1' } : { incoming: '1' } })
+    })
+    void onCallRejected(() => { rejectIncoming() })
+  }
   navigator.serviceWorker?.addEventListener('message', onPushMessage as unknown as EventListener)
   prewarmIce() // 层 0：启动即预热 ICE，将来电时更快接通
   document.addEventListener('keydown', onRoleButtonKey)

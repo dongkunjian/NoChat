@@ -25,6 +25,7 @@ import { EVENT_KIND, TAGS, firstTag } from './types'
 import type { WireEvent } from './types'
 import { relay } from './relay'
 import { randomUuid } from './capabilities'
+import { callkeepReportIncoming, callkeepAvailable } from './callkeep'
 
 export type CallState = 'idle' | 'connecting' | 'connected' | 'ended' | 'error'
 
@@ -238,6 +239,8 @@ async function handleCallSignal(ev: WireEvent): Promise<boolean> {
     // 层 0：被叫视角记一条未接来电（用户可能直接关 App / 没看到通知）。
     // 接听成功后 clearMissedCall 会清掉。
     void saveMissedCall({ sid: sig.sid, peerPub: ev.pub, peerName: ev.pub.slice(0, 8), video: !!sig.video, ts: ev.created_at * 1000, direction: 'in' })
+    // 层 2：安卓原生壳 → 弹系统级来电界面（PWA 里此调用自动跳过，走 Web 浮层兜底）。
+    if (callkeepAvailable()) void callkeepReportIncoming({ sid: sig.sid, fromName: ev.pub.slice(0, 8), video: !!sig.video })
     // 只弹来电，不自动接听——用户决定
     incomingHandler?.({ sid: sig.sid, fromPub: ev.pub, fromXPub: sig.fromXPub || '', video: !!sig.video })
     return true
@@ -324,6 +327,7 @@ export async function startOutgoing(opts: { video: boolean; peer: CallPeer }): P
 /** 被叫接听（App.vue 来电浮层点接听调用）：建媒体 + 回 answer。 */
 export async function acceptIncoming(): Promise<boolean> {
   installIncoming()
+  void import('./callkeep').then(m => m.callkeepStopRinging())
   if (!peer || !pendingOfferSdp) { setState('error'); return false }
   setState('connecting')
   const id = await getIdentity()
@@ -358,6 +362,7 @@ export async function acceptIncoming(): Promise<boolean> {
 
 /** 被叫拒接（App.vue 来电浮层点拒接调用）。 */
 export function rejectIncoming(): void {
+  void import('./callkeep').then(m => m.callkeepStopRinging())
   void publishSignal({ t: 'bye', sid: mySession }).catch(() => {})
   setState('ended')
   endedHandler?.()
