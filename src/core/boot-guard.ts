@@ -9,12 +9,13 @@
  *  · main.ts 在动态 import 主应用之前调用 runBootGuard()；被拦设备根本不会去解析 App 等重模块。
  *
  * 判定口径（与 docs/兼容性矩阵.md 一致）：
- *  · 必需能力：Promise、Symbol、Map、Set、TextEncoder/TextDecoder、
+ *  · 必需能力：Promise、Symbol、Map、Set、TextEncoder/TextDecoder、BigInt、
  *    crypto.getRandomValues、crypto.subtle、indexedDB。
  *  · 缺任何一项 → 显示友好提示页，不加载主应用。
  *
- * 这是诚实兜底：能跑就跑（iOS 12/13 在完成 ES5 曲线替换后已可跑），
- * 真缺能力的设备给明确升级提示，绝不白屏。
+ * 2026-12-15：签名改成 secp256k1（BIP340，@noble/curves 需要 BigInt）才能被公网 Nostr 中继接受，
+ * 所以 BigInt 从"非必需"变成必需能力 → iOS 13 及以下（无 BigInt）会看到升级提示，不再白屏。
+ * 这是诚实兜底：真缺能力的设备给明确升级提示，绝不白屏。
  */
 
 declare const document: any
@@ -44,6 +45,8 @@ export function detectMissingCapabilities(): string[] {
   has('Set', function () { return typeof Set === 'function' })
   has('TextEncoder', function () { return typeof TextEncoder === 'function' })
   has('TextDecoder', function () { return typeof TextDecoder === 'function' })
+  // 事件签名用 secp256k1/@noble（依赖 BigInt）；缺它时给升级提示页，别让主模块解析时报错白屏
+  has('BigInt', function () { return typeof BigInt === 'function' })
   has('crypto.getRandomValues', function () {
     return typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'
   })

@@ -17,14 +17,14 @@ function codeOnly(src: string): string {
 }
 
 describe('启动守卫 · 静态契约（防止退回白屏）', () => {
-  it('守卫不得把 BigInt 列为必需能力（应用已零 BigInt，否则会误拦 iOS 12/13）', () => {
+  it('守卫必须把 BigInt 列为必需能力（2026-12-15 签名改 secp256k1 后缺它必崩，须拦下给升级提示）', () => {
     const src = read(GUARD_PATH)
-    expect(src).not.toContain("has('BigInt'")
+    expect(src).toContain("has('BigInt'")
   })
 
   it('boot-guard.ts 检测了关键能力', () => {
     const src = read(GUARD_PATH)
-    for (const cap of ['Promise', 'Symbol', 'Map', 'Set', 'TextEncoder', 'TextDecoder', 'crypto', 'indexedDB']) {
+    for (const cap of ['Promise', 'Symbol', 'Map', 'Set', 'TextEncoder', 'TextDecoder', 'BigInt', 'crypto', 'indexedDB']) {
       expect(src, '缺少 ' + cap + ' 检测').toContain(cap)
     }
   })

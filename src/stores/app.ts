@@ -150,6 +150,12 @@ export const useAppStore = defineStore('app', () => {
       return
     }
     if (id) {
+      // 2026-12-15 曲线升级：老身份（Ed25519 公钥）按同一份 12 词种子重算 secp256k1 公钥，
+      // 否则发出去的事件会被公网中继以 bad pubkey 拒收。NC号 随公钥变化。
+      try {
+        const m = await identity.migrateIdentityCurve()
+        if (m.changed && m.newPub) id = { ...id, edPubHex: m.newPub }
+      } catch { /* 迁移失败不拦启动：发布会被中继拒收，UI 如实显示发送失败 */ }
       myPub.value = id.edPubHex
       recoveryConfirmed.value = id.recoveryConfirmed
       // NC号 v2：号码是身份公钥的密码学指纹，无本地状态，随时确定性重建。

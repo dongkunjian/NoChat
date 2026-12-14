@@ -12,6 +12,27 @@ import { defaultRelays } from './config'
 
 type Handler = (ev: WireEvent) => void
 
+// ---- NIP-01 线格式适配（2026-12-15 架构修复）----
+// 公网 Nostr 中继只认标准事件：字段必须叫 pubkey，签名是 secp256k1 BIP340（见 crypto.ts 的签名改造）。
+// 客户端内部与本地库沿用短名 pub（03 协议既定命名），只在 WebSocket 收发这一层做映射。
+// 事件 id 算法两边一致：[0, pubkey, created_at, kind, tags, content] 的 sha256 —— 映射不改变校验结果。
+export function toWireEvent(ev: WireEvent): Record<string, unknown> {
+  return {
+    id: ev.id, pubkey: ev.pub, created_at: ev.created_at, kind: ev.kind,
+    tags: ev.tags, content: ev.content, sig: ev.sig
+  }
+}
+
+/** 把中继送来的事件归一成内部形状：兼容 NIP-01（pubkey）与老格式/自建转话站（pub）。 */
+export function fromWireEvent(raw: Record<string, unknown>): WireEvent | null {
+  if (!raw || typeof raw !== 'object') return null
+  const pub: unknown = raw.pub ?? raw.pubkey
+  if (typeof pub !== 'string' || !pub) return null
+  const ev = { ...raw, pub } as unknown as WireEvent
+  if (typeof ev.id !== 'string' || typeof ev.sig !== 'string' || !Array.isArray(ev.tags)) return null
+  return ev
+}
+
 /**
  * 发布回执状态（03 §2.6.1 四级规则 C-10）。
  * - delivered：中继回了 `["OK",id,true]` —— 已发送（**不是**已送达对方）。
@@ -690,8 +711,11 @@ export class RelayClient {
   }
 
   private async accept(ev: WireEvent) {
-    if (!(await verifyEvent(ev))) return
-    this.handlers.forEach(h => h(ev))
+    // 线上是 NIP-01 形状（`pubkey`），客户端内部统一用 `pub`（历史命名）。这里做一次归一。
+    const norm = fromWireEvent(ev as unknown as Record<string, unknown>)
+    if (!norm) return
+    if (!(await verifyEvent(norm))) return
+    this.handlers.forEach(h => h(norm))
   }
 
   /**
@@ -745,7 +769,7 @@ export class RelayClient {
       const message = this.hasConnection() ? 'all relays quarantined' : 'no relay online'
       return Promise.resolve({ id: ev.id, status: 'failed', message })
     }
-    const msg = JSON.stringify(['EVENT', ev])
+    const msg = JSON.stringify(['EVENT', toWireEvent(ev)])
     const sentToTargets = targets.map(x => x.url)
     return new Promise<AckResult>(resolve => {
       const timer = setTimeout(() => {
@@ -781,7 +805,7 @@ export class RelayClient {
   }
 
   publish(ev: WireEvent): boolean {
-    const msg = JSON.stringify(['EVENT', ev])
+    const msg = JSON.stringify(['EVENT', toWireEvent(ev)])
     let sent = false
     for (const { url, ws } of this.selectTargets()) {
       try { ws.send(msg); sent = true } catch { this.recordFailure(url) }

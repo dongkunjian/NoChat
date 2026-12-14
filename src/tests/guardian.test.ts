@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { ed25519PublicKey, x25519PublicKey } from '../core/curve-es5'
+﻿import { describe, it, expect, beforeEach } from 'vitest'
+import { schnorr } from '@noble/curves/secp256k1.js'
+import { x25519PublicKey } from '../core/curve-es5'
 import { decryptFrom, encryptFor, fromB64, sha256Hex, toB64, toHex } from '../core/crypto'
 import { buildSignedEvent, parseShardTag } from '../core/events'
 import { EVENT_KIND, TAGS, firstTag, type Contact, type IdentityKeys, type Profile, type WireEvent } from '../core/types'
@@ -68,7 +69,7 @@ function makeId(n: number): IdentityKeys {
     seedHex: toHex(new Uint8Array(12).fill(n)),
     edSeedHex: toHex(ed),
     xSeedHex: toHex(x),
-    edPubHex: toHex(ed25519PublicKey(ed)),
+    edPubHex: toHex(schnorr.getPublicKey(ed)), // 2026-12-15：身份公钥改为 x-only secp256k1
     xPubHex: toHex(x25519PublicKey(x))
   }
 }

@@ -1,22 +1,26 @@
-// WebCrypto 密码学封装（Ed25519/X25519 走纯 ES5 实现，HKDF 走 WebCrypto HMAC）。
+// WebCrypto 密码学封装。
 // 身份种子(12B) --HKDF--> edSeed(32B) + xSeed(32B)
-//   Ed25519: 签名 + 身份 ID（edPub）
-//   X25519 : 密钥协商（xPub 随签名资料发布）
+//   签名 + 身份 ID（edPub）: secp256k1 Schnorr（BIP340，x-only 32B 公钥）
+//   X25519 : 密钥协商（xPub 随签名资料发布），纯 ES5 实现（core/curve-es5.ts）
 // 消息加密：临时 X25519 + 接收方长期 xPub --> AES-GCM（前向保密）
 // 私钥/种子只在本模块与 IndexedDB 流转，绝不出设备。
 //
-// 2026-12-12 真机修复：iOS 15.7 Safari 的 WebCrypto 不支持 Ed25519/X25519，
-// importKey 直接抛 NotSupportedError: The operation is not supported，
-// 导致点「打开 NoChat」创建身份失败（老板 iPhone 15.7.3 真机反馈）。
+// 2026-12-15 架构修复（P0）：公网 Nostr 中继只认 NIP-01 —— secp256k1 BIP340 签名 + `pubkey` 字段。
+// 我们原来用 Ed25519 签名（字段还叫 pub），线上实证被所有主网中继 OK false 拒收
+// （取证：f-nochat/outputs/P0-传输层不兼容-取证与整改方案-20261215.md）。
+// 现在签名曲线换成 secp256k1：事件 id 仍 = sha256([0,pubkey,created_at,kind,tags,content])，
+// 签名针对这条 32B id（NIP-01 原样），所以公网中继可以验证通过。
+// 代价：@noble/curves 需要 BigInt → 运行门槛 iOS 14+ / 现代浏览器；iOS 12/13 由 boot-guard 提示系统过旧（不再白屏）。
+// 字段名 edSeedHex/edPubHex 是历史命名（沿用以免牵动 700 个用例与本地数据），实际是 secp256k1 私钥种子/x-only 公钥。
 //
-// 2026-12-13 iOS 12/13 修复：@noble/curves v2 在模块顶层用 BigInt(...) 初始化常量，
-// 老 Safari 一解析就 ReferenceError 白屏。改用两处自带实现：
-//   · Ed25519/X25519 → core/curve-es5.ts（tweetnacl，纯 ES5、无 BigInt，字节级一致）
-//   · HKDF-SHA256    → core/hkdf.ts（只依赖 WebCrypto HMAC-SHA256，iOS 11+ 可用）
-// AES-GCM / SHA-256 仍用 WebCrypto（iOS 12 支持）。
-// 与旧 noble 产物逐字节一致：crypto-noble.test.ts / handoff-crypto.test.ts 是硬基线。
+// 2026-12-12 真机修复：iOS 15.7 Safari 的 WebCrypto 不支持 Ed25519/X25519，改纯 JS 实现（保留）。
+// 2026-12-13 iOS 12/13 修复：@noble/curves v2 在模块顶层用 BigInt(...) 初始化常量 → 当时把 Ed25519/X25519 换
+// 成 core/curve-es5.ts（tweetnacl，纯 ES5）。2026-12-15 签名改回 noble 的 secp256k1（需 BigInt），
+// X25519/HKDF 仍走 curve-es5 + hkdf.ts，AES-GCM / SHA-256 仍用 WebCrypto。
 
-import { ed25519PublicKey, ed25519Sign, ed25519Verify, x25519PublicKey, x25519SharedSecret } from './curve-es5'
+import { schnorr } from '@noble/curves/secp256k1.js'
+import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
+import { x25519PublicKey, x25519SharedSecret } from './curve-es5'
 import { hkdfSha256 } from './hkdf'
 
 const enc = new TextEncoder()
@@ -62,11 +66,22 @@ function hkdf(seed: Uint8Array, info: string, len = 32): Promise<Uint8Array> {
 export type { IdentityKeys } from './types'
 import type { IdentityKeys } from './types'
 
+// secp256k1 群阶 n（十六进制，定长 64 位小写）。私钥必须是 [1, n-1] 的标量。
+// 定长 hex 的字典序 = 数值序，直接用字符串比较，不引入 BigInt 字面量。
+const SECP_N_HEX = 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
+function secpScalar(seedBytes: Uint8Array): Uint8Array {
+  const h = toHex(seedBytes)
+  // 概率 ~2^-128 落到区间外：退回 sha256(种子 || 0x01) 再取，保证任何 seed 都能建身份
+  if (h === '00'.repeat(32) || h >= SECP_N_HEX) return nobleSha256(new Uint8Array([...seedBytes, 1]))
+  return seedBytes
+}
+
 export async function deriveIdentity(seed: Uint8Array): Promise<IdentityKeys> {
   if (seed.length !== 12) throw new Error('seed must be 12 bytes')
-  const edSeed = await hkdf(seed, 'ed25519', 32)
+  // info 串沿用 'ed25519'：12 词 → 32B 私钥种子的派生结果与历史版本保持不变（x25519 侧也依赖同一份 seed 派生规则）
+  const edSeed = secpScalar(await hkdf(seed, 'ed25519', 32))
   const xSeed = await hkdf(seed, 'x25519', 32)
-  const edPub = ed25519PublicKey(edSeed)
+  const edPub = schnorr.getPublicKey(edSeed)   // x-only 32B，NIP-01 的 pubkey 就是它
   const xPub = x25519PublicKey(xSeed)
   return {
     seedHex: toHex(seed),
@@ -77,13 +92,21 @@ export async function deriveIdentity(seed: Uint8Array): Promise<IdentityKeys> {
   }
 }
 
-// 从任意 32B Ed25519 私钥种子导出公钥（设备控制权这类独立密钥用）。
+// 从任意 32B 私钥种子导出 x-only 公钥（设备控制权这类独立密钥用）。
 export async function pubFromEdSeed(edSeedHex: string): Promise<string> {
-  return toHex(ed25519PublicKey(fromHex(edSeedHex)))
+  return toHex(schnorr.getPublicKey(secpScalar(fromHex(edSeedHex))))
+}
+
+// 签名消息：64 位 hex（= 事件 id，NIP-01 要求签 32B id 本身）按字节签；
+// 其余（资料规范串 / 设备控制串等非事件载荷）先 sha256 成 32B 再签。
+// 这样公网中继验证事件签名时，算法与 NIP-01 完全一致。
+async function sigMsg(data: string): Promise<Uint8Array> {
+  if (/^[0-9a-f]{64}$/.test(data)) return fromHex(data)
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(data)))
 }
 
 export async function sign(edSeedHex: string, data: string): Promise<string> {
-  return toHex(ed25519Sign(enc.encode(data), fromHex(edSeedHex)))
+  return toHex(schnorr.sign(await sigMsg(data), secpScalar(fromHex(edSeedHex))))
 }
 
 function b64urlToHex(b64url: string): string {
@@ -96,8 +119,8 @@ function b64urlFromHex(hex: string): string {
 
 export async function verify(edPubHex: string, sigHex: string, data: string): Promise<boolean> {
   try {
-    // 与 WebCrypto Ed25519 的严格校验行为一致（拒绝非规范签名 / S+L 变造）。
-    return ed25519Verify(fromHex(sigHex), enc.encode(data), fromHex(edPubHex))
+    // BIP340 校验（x-only 公钥 + 64B 签名）；非法长度/非规范签名一律 false
+    return schnorr.verify(fromHex(sigHex), await sigMsg(data), fromHex(edPubHex))
   } catch {
     return false
   }
