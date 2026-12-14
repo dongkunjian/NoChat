@@ -328,4 +328,8 @@ export const es = {
   'video.feed.empty': "Aún no hay vídeos públicos",
   'video.author.count': "{n} vídeos",
   'video.author.empty': "Este autor aún no tiene vídeos públicos",
+  'video.follow.off': "Seguir",
+  'video.follow.on': "Siguiendo",
+  'video.feed.all': "Todo",
+  'video.feed.following': "Siguiendo",
 } satisfies Record<MessageKey, string>

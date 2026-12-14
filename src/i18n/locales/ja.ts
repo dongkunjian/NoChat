@@ -327,4 +327,8 @@ export const ja = {
   'video.feed.empty': "公開動画はまだありません",
   'video.author.count': "{n} 本の動画",
   'video.author.empty': "この作者の公開動画はまだありません",
+  'video.follow.off': "フォロー",
+  'video.follow.on': "フォロー中",
+  'video.feed.all': "すべて",
+  'video.feed.following': "フォロー中",
 } satisfies Record<MessageKey, string>

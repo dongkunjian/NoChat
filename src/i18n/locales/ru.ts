@@ -327,4 +327,8 @@ export const ru = {
   'video.feed.empty': "Публичных видео пока нет",
   'video.author.count': "Видео: {n}",
   'video.author.empty': "У этого автора пока нет публичных видео",
+  'video.follow.off': "Подписаться",
+  'video.follow.on': "Вы подписаны",
+  'video.feed.all': "Все",
+  'video.feed.following': "Подписки",
 } satisfies Record<MessageKey, string>

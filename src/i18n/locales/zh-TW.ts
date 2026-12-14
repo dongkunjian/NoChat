@@ -1347,4 +1347,8 @@ export const zhTW = {
   'video.feed.empty': "還沒有公開影片",
   'video.author.count': "{n} 個影片",
   'video.author.empty': "這個作者還沒有公開影片",
+  'video.follow.off': "關注",
+  'video.follow.on': "已關注",
+  'video.feed.all': "全部",
+  'video.feed.following': "關注",
 } satisfies Record<MessageKey, string>

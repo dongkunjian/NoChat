@@ -1344,4 +1344,8 @@ export const zhCN = {
   'video.feed.empty': "还没有公开视频",
   'video.author.count': "{n} 个视频",
   'video.author.empty': "这个作者还没有公开视频",
+  'video.follow.off': "关注",
+  'video.follow.on': "已关注",
+  'video.feed.all': "全部",
+  'video.feed.following': "关注",
 } as const

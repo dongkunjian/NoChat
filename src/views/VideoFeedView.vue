@@ -5,6 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { fetchPublicVideos, publishCircleVideoLink, type CircleVideo } from '../core/circle-video'
+import { listFollows } from '../core/video-follows'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
@@ -14,6 +15,8 @@ const { t } = useI18n()
 const videos = ref<CircleVideo[]>([])
 const loading = ref(true)
 const toast = ref('')
+const tab = ref<'all' | 'follow'>('all')
+const follows = ref<string[]>([])
 
 function flash(msg: string) {
   toast.value = msg
@@ -28,6 +31,7 @@ function avatarOf(pub: string): string {
 }
 async function load() {
   loading.value = true
+  follows.value = await listFollows()
   try { videos.value = await fetchPublicVideos({ ttlMs: 3000 }) }
   finally { loading.value = false }
 }
@@ -42,6 +46,8 @@ async function publish() {
     flash(t('circle.video.posted'))
   } catch { flash(t('circle.video.failed')) }
 }
+const shown = computed(() => tab.value === 'follow' ? videos.value.filter(v => follows.value.includes(v.author)) : videos.value)
+
 onMounted(async () => { try { await store.refresh() } catch { /* offline */ }; await load() })
 </script>
 
@@ -55,11 +61,15 @@ onMounted(async () => { try { await store.refresh() } catch { /* offline */ }; a
       </button>
     </header>
 
+    <div class="v-tabs">
+      <button type="button" :class="{ 'is-on': tab === 'all' }" @click="tab = 'all'">{{ t('video.feed.all') }}</button>
+      <button type="button" :class="{ 'is-on': tab === 'follow' }" @click="tab = 'follow'">{{ t('video.feed.following') }}</button>
+    </div>
     <div class="nc-page__body nc-page__scroll v-feed">
       <div v-if="loading" class="v-empty">{{ t('common.loading') }}</div>
       <div v-else-if="!videos.length" class="v-empty">{{ t('video.feed.empty') }}</div>
       <div v-else class="v-grid">
-        <article v-for="v in videos" :key="v.q" class="v-card">
+        <article v-for="v in shown" :key="v.q" class="v-card">
           <video v-if="v.remoteUrl" :src="v.remoteUrl" controls preload="metadata" playsinline></video>
           <div class="v-card__body">
             <button type="button" class="v-card__author" @click="router.push('/v/' + v.author)">
@@ -77,6 +87,9 @@ onMounted(async () => { try { await store.refresh() } catch { /* offline */ }; a
 </template>
 
 <style scoped>
+.v-tabs { display: flex; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--row-line); background: var(--surface); }
+.v-tabs button { height: 40px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-secondary); font-size: 14px; cursor: pointer; }
+.v-tabs button.is-on { border-bottom-color: var(--primary); color: var(--text); font-weight: 600; }
 .v-feed { padding: 12px; }
 .v-empty { padding: 48px 0; text-align: center; color: var(--text-tertiary); font-size: 13px; }
 .v-grid { display: flex; flex-direction: column; gap: 12px; }

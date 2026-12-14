@@ -327,4 +327,8 @@ export const ko = {
   'video.feed.empty': "아직 공개 동영상이 없습니다",
   'video.author.count': "동영상 {n}개",
   'video.author.empty': "이 작성자의 공개 동영상이 없습니다",
+  'video.follow.off': "팔로우",
+  'video.follow.on': "팔로잉",
+  'video.feed.all': "전체",
+  'video.feed.following': "팔로잉",
 } satisfies Record<MessageKey, string>
