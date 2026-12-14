@@ -1,7 +1,7 @@
 {
-  "version": "0.6.8",
+  "version": "0.6.9",
   "protocol": 1,
-  "notes": "本版为 0.6.7 之后的收口（2026-12-15）。一、删除 4 条占位死路由（/identity/restore、/add-friend/search、/add-friend/send、/add-friend/pending）：加好友只剩「面对面扫码 + NC号」两路，恢复入口只走 /recovery；旧书签由保留的兼容重定向兜底。二、i18n 硬编码收口：群公告编辑提示、我的资料 NC号 行、我的二维码 aria/alt 等改走语言包，非中文界面不再漏中文。三、退群确认弹层按设计定稿（310×216、圆角 14、危险色 #E5484D），去掉「正在退出…」临时文案。协议不变(protocol=1)，向后兼容。",
+  "notes": "本版修 0.6.8 死路由清理留下的一处漏改（2026-12-15）。身份入口页「已有身份」按钮原先还指向已删除的 /identity/restore，点下去会被通配兜底弹回落地页；现改为直达找回页 /recovery（输入 12 词身份码接入）。其余同 0.6.8（4 条占位死路由已删、i18n 硬编码收口、退群弹层 310×216 定稿）。协议不变(protocol=1)，向后兼容。",
   "downloads": [
     "https://mynochat.github.io/NoChat/"
   ],
