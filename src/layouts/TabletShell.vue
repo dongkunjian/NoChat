@@ -66,7 +66,4 @@ const logoSrc = (window as unknown as { __NC_LOGO__?: string }).__NC_LOGO__
   flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column;
   background: var(--bg-subtle); overflow: hidden;
 }
-/* 两栏以上没有「上一页」：隐藏详情页返回箭头（与桌面口径一致） */
-.nc-tab-shell__main :deep(.nc-header .nc-icon-btn[aria-label="返回"]),
-.nc-tab-shell__main :deep(.nc-topbar .nc-icon-btn[aria-label="返回"]) { display: none; }
 </style>

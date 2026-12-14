@@ -263,6 +263,26 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
         </div>
       </div>
 
+      <!-- 设置总入口 / 账号安全 / 隐私 / 设备：审计发现手机端原先无入口 -->
+      <div class="nc-cellgrp nc-u-mt-3">
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings')">
+          <span class="nc-cell__label">设置</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
+        </div>
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/account/security')">
+          <span class="nc-cell__label">账号与安全</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
+        </div>
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/privacy')">
+          <span class="nc-cell__label">隐私</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
+        </div>
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/devices')">
+          <span class="nc-cell__label">我的设备</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
+        </div>
+      </div>
+
       <!-- 分组二：设置与工具 -->
       <div class="nc-cellgrp">
         <!-- v1.1：遇见主入口；一行三态 + 未读蓝角标，收件箱不在这一行 -->

@@ -18,6 +18,14 @@ const { isPc, isTablet } = useLayout()
 
 const pane = computed(() => resolvePane(route.path, !!route.query.c))
 const title = computed(() => String((route.meta as Record<string, unknown>).title || ''))
+const quickTabs = [
+  { path: '/messages', label: '消息', key: 'messages', icon: 'message-square' },
+  { path: '/contacts', label: '通讯录', key: 'contacts', icon: 'users' },
+  { path: '/circle', label: '圈子', key: 'circles', icon: 'circle' },
+  { path: '/meet', label: '遇见', key: 'meet', icon: 'compass' },
+  { path: '/me', label: '我', key: 'me', icon: 'user' },
+] as const
+
 const tabs = [
   { path: '/messages', label: '消息', key: 'messages' },
   { path: '/contacts', label: '通讯录', key: 'contacts' },
@@ -26,6 +34,10 @@ const tabs = [
 ] as const
 
 function tabActive(key: string): boolean {
+  return pane.value.section === key
+}
+function quickActive(key: string) {
+  if (key === 'me' && route.path.startsWith('/settings')) return false
   return pane.value.section === key
 }
 function goTab(path: string) {
@@ -43,6 +55,17 @@ function goTab(path: string) {
 
   <TabletShell v-else-if="isTablet" :title="title">
     <template #top>
+      <nav class="nc-tab-quick" aria-label="平板主导航">
+        <button v-for="item in quickTabs" :key="item.path" type="button" class="nc-tab-quick__btn"
+          :class="{ 'is-on': quickActive(item.key) }" :aria-label="item.label" :title="item.label" @click="goTab(item.path)">
+          <svg v-if="item.icon === 'circle'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg v-else-if="item.icon === 'compass'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m15.4 8.6-2 4.8-4.8 2 2-4.8 4.8-2Z"/></svg>
+          <NcIcon v-else :name="item.icon" :size="18" />
+        </button>
+        <button type="button" class="nc-tab-quick__btn" :class="{ 'is-on': route.path.startsWith('/settings') }" aria-label="设置" title="设置" @click="goTab('/settings')">
+          <NcIcon name="settings" :size="18" />
+        </button>
+      </nav>
       <button type="button" class="nc-tab-topbtn" aria-label="搜索" title="搜索" @click="goTab('/search')">
         <NcIcon name="search" :size="20" />
       </button>
@@ -76,4 +99,8 @@ function goTab(path: string) {
   background: var(--surface); color: var(--text-secondary); cursor: pointer;
 }
 .nc-tab-topbtn:hover { border-color: var(--brand-line); color: var(--primary); }
+.nc-tab-quick { display: flex; align-items: center; gap: 2px; margin-right: 6px; }
+.nc-tab-quick__btn { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.nc-tab-quick__btn:hover { background: var(--search-bg); color: var(--text); }
+.nc-tab-quick__btn.is-on { background: var(--primary-soft); color: var(--primary); }
 </style>
