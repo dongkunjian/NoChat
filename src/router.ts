@@ -66,12 +66,11 @@ function landingRoute(): string {
 
 // 路由总表：与 docs/dev-spec/02-前端架构规格.md §3.2（59 条）逐条对齐。
 //
-// 现状（第二波 ui 交付接入后）：
-//   · 52 条已经落到真实组件（首波 18 条 + 本波接入的 34 个新建视图）。
-//   · 其余 7 条仍用 redirect 落到最接近的既有屏，并带 meta.pending = '待交付组件名'：
-//     identity-restore / contacts-groups / my-profile / add-friend-search /
-//     add-friend-send / add-friend-pending / group-leave。
-//     这几条第二波没有产出同名视图，保留"先有契约"的兜底，避免页面上任何跳转 404。
+// 现状（2026-12-15 0.6.8）：
+//   · 老板裁：4 条占位死路由已删（identity-restore / add-friend-search /
+//     add-friend-send / add-friend-pending），加好友只剩「面对面扫码 + NC号」两路，
+//     恢复入口只走 /recovery。
+//   · 只剩 1 条 pending：group-leave（弹层已在 GroupInfoView 内实现，路由仅作旧链接兜底）。
 //   · 契约铁律：接组件只换 component 字段，path / name / query 一律不动（02 篇 §3.2 权威表）。
 //   · 未占路由的多余视图：FriendScanResultView 是 FriendScanView 的内嵌子组件（同页三态）；
 //     ClaimView 与 NcEditView 是同一屏（/settings/nc）的两份实现，本次接较新的 NcEditView。
@@ -108,8 +107,7 @@ export const ROUTE_SPECS: RouteSpec[] = [
   // 安装/更新入口（2026-12-14）：手机浏览器里无身份时先来这，别直接把人推到「创建身份」。
   { name: 'install', path: '/install', shell: 'B', component: () => import('./views/InstallView.vue') },
   { name: 'identity-create', path: '/identity/create', shell: 'O', component: () => import('./views/IdentityCreateView.vue') },
-  // 第二波没有产出 IdentityRestoreView：恢复入口仍由 recovery 页承担（identity-restore 只做路径别名）
-  { name: 'identity-restore', path: '/identity/restore', shell: 'O', redirectTo: '/recovery', pending: 'IdentityRestoreView' },
+  // 恢复入口只由 recovery 页承担；老板 2026-12-15 裁：/identity/restore 死路由已删。
   { name: 'identity-input', path: '/identity/input', shell: 'O', component: () => import('./views/IdentityInputView.vue') },
   // 设备登录码页：PC/平板无身份时的唯一登录形态（全屏出码）；?s=&x= 时=手机批准端。
   { name: 'add-device', path: '/add-device', shell: 'B', component: () => import('./views/AddDeviceView.vue') },
@@ -151,14 +149,7 @@ export const ROUTE_SPECS: RouteSpec[] = [
   // 老板 2026-12-12：12-加好友汇聚页废除（第三方必屏蔽邀请链接，加好友只剩
   // 面对面扫码 + NC号两条路）。老链接兜底重定向到 NC号加人页。
   { name: 'add-friend', path: '/add-friend', shell: 'M', redirectTo: '/add-friend/no' },
-  // AddFriendNoView 自己把「输入NC号 → 查找结果 → 发送申请 → 已发出」串成一页三态，
-  // 所以 add-friend-search / add-friend-send 这两条没有独立组件，仍按 02 篇保留路径别名。
   { name: 'add-friend-no', path: '/add-friend/no', shell: 'M', component: () => import('./views/AddFriendNoView.vue') },
-  // 老链接别名：search/send 落到 NC号加人页（12-加好友汇聚页已废除）。
-  { name: 'add-friend-search', path: '/add-friend/search', shell: 'M', redirectTo: to => ({ path: '/add-friend/no', query: to.query.nc ? { nc: String(to.query.nc) } : {} }), pending: 'FriendSearchView' },
-  { name: 'add-friend-send', path: '/add-friend/send', shell: 'M', redirectTo: '/add-friend/no', pending: 'FriendAddView' },
-  // 等待同意 / 对方视角由 FriendProfileView 的 pending 态承担（见 01 篇 S21），列表页落回 /requests
-  { name: 'add-friend-pending', path: '/add-friend/pending', shell: 'M', redirectTo: '/requests', pending: 'FriendPendingView' },
   { name: 'add-friend-scan', path: '/add-friend/scan', shell: 'M', component: () => import('./views/FriendScanView.vue') },
   { name: 'requests', path: '/requests', shell: 'M', component: () => import('./views/RequestsView.vue') },
 
@@ -254,9 +245,6 @@ export const ROUTE_TITLES: Record<string, string> = {
 
   'add-friend': '加好友',
   'add-friend-no': '加好友',
-  'add-friend-search': '按NC号查找',
-  'add-friend-send': '发送好友请求',
-  'add-friend-pending': '等待通过',
   'add-friend-scan': '扫一扫',
   requests: '新的朋友',
 

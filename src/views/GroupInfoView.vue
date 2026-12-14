@@ -188,7 +188,6 @@ onUnmounted(() => { window.removeEventListener('keydown', onKeydown) })
       <div class="nc-sheet g-leave">
         <div class="g-leave__title">{{ t('group.leave.title') }}</div>
         <p class="g-leave__desc">{{ t('group.leave.desc1') }}<br />{{ t('group.leave.desc2') }}</p>
-        <p v-if="leaving" class="g-leave__desc">正在退出…</p>
         <div class="g-leave__btns">
           <button class="g-leave__btn" :disabled="leaving" @click="closeLeave">{{ t('group.leave.cancel') }}</button>
           <button class="g-leave__btn g-leave__btn--danger" :disabled="leaving" @click="confirmLeave">{{ t('group.leave.confirm') }}</button>
@@ -245,14 +244,14 @@ onUnmounted(() => { window.removeEventListener('keydown', onKeydown) })
 }
 .g-menu-danger { color: var(--danger); }
 
-/* 退群确认弹层 */
-.g-leave { width: min(330px, calc(100vw - 48px)); padding: 20px 18px 16px; text-align: center; }
+/* 退群确认弹层（NC-412）：居中 310×216、圆角 14、遮罩用 .nc-overlay */
+.g-leave { width: min(310px, calc(100vw - 48px)); min-height: 216px; padding: 28px 20px 20px; border-radius: 14px; text-align: center; display: flex; flex-direction: column; }
 .g-leave__title { font-size: 17px; font-weight: 700; color: var(--text); }
 .g-leave__desc { margin: 10px 0 0; font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
-.g-leave__btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.g-leave__btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; padding-top: 20px; }
 .g-leave__btn { min-height: 44px; border: 0; border-radius: 10px; background: var(--bg-subtle); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .g-leave__btn:disabled { opacity: .5; cursor: default; }
-.g-leave__btn--danger { background: var(--danger); color: #fff; }
+.g-leave__btn--danger { background: #E5484D; color: #fff; }
 
 /* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
 .nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }

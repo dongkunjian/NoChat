@@ -56,7 +56,7 @@ onMounted(() => {
         </span>
         <div class="nc-profile-hero__meta">
           <div class="nc-profile-hero__name">{{ displayName || t('me.title') }}</div>
-          <div class="nc-profile-hero__id">{{ displayNC ? `NC号：${displayNC}` : '' }}</div>
+          <div class="nc-profile-hero__id">{{ displayNC ? t('qr.ncLabel', { nc: displayNC }) : '' }}</div>
         </div>
       </div>
 

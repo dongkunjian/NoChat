@@ -99,11 +99,11 @@ onMounted(build)
 <template>
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
-      <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
+      <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.back()">
         <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('me.myQr') }}</span>
-      <button class="nc-icon-btn" aria-label="扫一扫" @click="router.push('/add-friend/scan')">
+      <button class="nc-icon-btn" :aria-label="t('aria.scan')" @click="router.push('/add-friend/scan')">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M4 12v7a1 1 0 0 0 1 1h7" /><path d="M20 12V5a1 1 0 0 0-1-1h-7" />
           <path d="M8 8h8v8H8z" opacity=".55" />
@@ -126,7 +126,7 @@ onMounted(build)
 
       <!-- 画布 .qr-card：纯白卡 + 186 码 -->
       <div class="q-card">
-        <img v-if="qr" :src="qr" alt="我的二维码" />
+        <img v-if="qr" :src="qr" :alt="t('me.myQr')" />
         <div v-else class="q-card__ph" aria-hidden="true">
           <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" />

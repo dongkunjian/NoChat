@@ -6,11 +6,12 @@ import router from '../router'
 // 路由契约测试。
 // 老板 2026-12-12 定案：欢迎页、锁屏三兄弟（lock/unlock/logout）、identity-scan、
 // me-phrase-reveal 全部废除；加好友汇聚页改成直接落 NC号页。
-// 原始 59 条契约 − 6 条废除 + settings-font 字体页 = 55 条；
-// 名字与路径不能重，兼容重定向不挤进契约里。
-describe('路由总表 · 68 条契约', () => {
-  it('恰好 68 条（55 条原契约 + 社交 9 页 + 视频号 3 页 + 安装入口 1 页）', () => {
-    expect(ROUTE_SPECS.length).toBe(68)
+// 老板 2026-12-15 定案：4 条占位死路由再废除（identity-restore / add-friend-search /
+// add-friend-send / add-friend-pending），只留 group-leave 一条 redirect 兜底。
+// 68 − 4 = 64 条；名字与路径不能重，兼容重定向不挤进契约里。
+describe('路由总表 · 64 条契约', () => {
+  it('恰好 64 条（68 − 4 条废弃占位）', () => {
+    expect(ROUTE_SPECS.length).toBe(64)
   })
 
   it('废除路由确实不存在（welcome/lock/unlock/logout/identity-scan/me-phrase-reveal）', () => {
@@ -115,17 +116,11 @@ describe('实际注册的路由表', () => {
     expect(routes.some(r => String(r.path).includes(':pathMatch'))).toBe(true)
   })
 
-  it('5 条 pending 的兜底落点都指向真实已注册路由（不留隐形白屏）', () => {
+  it('唯一 pending（group-leave）的兜底落点指向真实已注册路由（不留隐形白屏）', () => {
     const registeredPaths = new Set(routes.map(r => String(r.path)))
     const pending = ROUTE_SPECS.filter(s => s.pending)
-    expect(pending).toHaveLength(5)
-    expect(pending.map(s => s.name)).toEqual([
-      'identity-restore',
-      'add-friend-search',
-      'add-friend-send',
-      'add-friend-pending',
-      'group-leave'
-    ])
+    expect(pending).toHaveLength(1)
+    expect(pending.map(s => s.name)).toEqual(['group-leave'])
     for (const s of pending) {
       expect(typeof s.redirectTo, `${s.name} 必须有兜底落点`).toBeTruthy()
       if (typeof s.redirectTo === 'string') {
@@ -133,9 +128,18 @@ describe('实际注册的路由表', () => {
         expect(registeredPaths.has(s.redirectTo), `${s.name} → ${s.redirectTo} 不存在`).toBe(true)
       }
     }
-    // 函数型 redirect（add-friend-search）的目标 /add-friend/no 必须在表内
-    expect(registeredPaths.has('/add-friend/no')).toBe(true)
     expect(registeredPaths.has('/group/:gid')).toBe(true)
+  })
+
+  it('4 条废弃占位死路由确实不存在（identity-restore / add-friend/search|send|pending）', () => {
+    const names = new Set(ROUTE_SPECS.map(s => s.name))
+    for (const dead of ['identity-restore', 'add-friend-search', 'add-friend-send', 'add-friend-pending']) {
+      expect(names.has(dead), `${dead} 应已废除`).toBe(false)
+    }
+    const paths = new Set(ROUTE_SPECS.map(s => s.path))
+    for (const deadPath of ['/identity/restore', '/add-friend/search', '/add-friend/send', '/add-friend/pending']) {
+      expect(paths.has(deadPath), `${deadPath} 应已废除`).toBe(false)
+    }
   })
 
   it('contacts-groups / my-profile 已从兜底升级为真实组件（画布独立屏，不许回退）', () => {
