@@ -20,6 +20,7 @@ import { useRouter } from 'vue-router'
 import { useQrScanner } from '../core/qrScan'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import jsQR from '../core/vendor/jsQR.esm.js'
 
 const router = useRouter()
 const store = useAppStore()
@@ -37,6 +38,11 @@ let restarting = false
 /** 上一次因验签失败被拒的码：同一个坏码一直举在镜头前时只提示一次，别反复闪 */
 let lastFailText = ''
 let hold: ReturnType<typeof setTimeout> | null = null
+/** 相册识码：选图后本地解码，不依赖相机；失败只提示，不跳转。 */
+const albumInput = ref<HTMLInputElement | null>(null)
+const albumBusy = ref(false)
+const albumTip = ref('')
+let albumTipTimer: ReturnType<typeof setTimeout> | null = null
 
 const { state, start, stop } = useQrScanner({ video: videoEl, onCode })
 
@@ -46,7 +52,7 @@ const camError = computed(
 )
 /** 只有真在扫的时候才画扫描线，别在相机没开时假装在扫 */
 const lineVisible = computed(
-  () => phase.value === 'scan' && (state.value === 'starting' || state.value === 'scanning')
+  () => phase.value === 'scan' && !albumBusy.value && (state.value === 'starting' || state.value === 'scanning')
 )
 
 function clearHold() {
@@ -138,6 +144,106 @@ function retry() {
   void resume()
 }
 
+function clearAlbumTip() {
+  if (albumTipTimer) { clearTimeout(albumTipTimer); albumTipTimer = null }
+  albumTip.value = ''
+}
+
+function flashAlbumTip(msg: string) {
+  clearAlbumTip()
+  albumTip.value = msg
+  albumTipTimer = setTimeout(() => { albumTip.value = ''; albumTipTimer = null }, 2400)
+}
+
+function pickAlbum() {
+  if (albumBusy.value) return
+  albumInput.value?.click()
+}
+
+async function loadAlbumImage(file: File): Promise<{
+  source: CanvasImageSource
+  width: number
+  height: number
+  release: () => void
+}> {
+  const create = (globalThis as { createImageBitmap?: (blob: Blob) => Promise<ImageBitmap> }).createImageBitmap
+  if (typeof create === 'function') {
+    try {
+      const bitmap = await create(file)
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        release: () => { try { bitmap.close() } catch { /* 已释放 */ } }
+      }
+    } catch { /* 老浏览器 / 格式不支持，走 Image 兜底 */ }
+  }
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error('image decode failed'))
+      img.src = url
+    })
+    return {
+      source: img,
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      release: () => URL.revokeObjectURL(url)
+    }
+  } catch (err) {
+    URL.revokeObjectURL(url)
+    throw err
+  }
+}
+
+/** 大图先缩到长边 1280，再取像素交给本地 jsQR，避免手机内存峰值。 */
+async function decodeQrFromImage(file: File): Promise<string> {
+  const image = await loadAlbumImage(file)
+  try {
+    if (!image.width || !image.height) return ''
+    const scale = Math.min(1, 1280 / Math.max(image.width, image.height))
+    const w = Math.max(1, Math.round(image.width * scale))
+    const h = Math.max(1, Math.round(image.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return ''
+    ctx.drawImage(image.source, 0, 0, w, h)
+    const frame = ctx.getImageData(0, 0, w, h)
+    return String(jsQR(frame.data, w, h, { inversionAttempts: 'attemptBoth' })?.data || '')
+  } finally {
+    image.release()
+  }
+}
+
+async function onAlbumFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0] || null
+  input.value = ''
+  if (!file || albumBusy.value) return
+  albumBusy.value = true
+  clearAlbumTip()
+  // 先停相机，避免相册解码和相机抽帧同时抢 CPU / 同时交码。
+  stop()
+  try {
+    const text = await decodeQrFromImage(file)
+    if (!text) {
+      flashAlbumTip('这张图里没有二维码')
+      void resume()
+      return
+    }
+    await onCode(text)
+  } catch {
+    flashAlbumTip('这张图里没有二维码')
+    void resume()
+  } finally {
+    albumBusy.value = false
+  }
+}
+
 async function onCode(raw: string) {
   if (busy.value || phase.value !== 'scan') return
   const text = String(raw || '').trim()
@@ -196,6 +302,7 @@ async function onCode(raw: string) {
 onMounted(() => { void resume() })
 onUnmounted(() => {
   clearHold()
+  clearAlbumTip()
   stop()
 })
 </script>
@@ -204,6 +311,14 @@ onUnmounted(() => {
   <!-- 全屏相机：fixed inset:0 盖住整个视口（含底部 tabbar），z-index 高于现有最高层 80 -->
   <div class="nc-scan" @click="retry">
     <video ref="videoEl" class="nc-scan__video" playsinline muted></video>
+    <!-- 从相册选择：不依赖相机，本地解码；按钮区域高度 >= 40px，无阴影/渐变 -->
+    <div v-if="phase === 'scan'" class="nc-scan__album" @click.stop>
+      <input ref="albumInput" class="nc-scan__file" type="file" accept="image/*" @change="onAlbumFile" />
+      <p v-if="albumTip" class="nc-scan__album-tip" role="status">{{ albumTip }}</p>
+      <button type="button" class="nc-scan__album-btn" :disabled="albumBusy" @click.stop="pickAlbum">
+        {{ albumBusy ? '识别中…' : '从相册选择' }}
+      </button>
+    </div>
 
     <!-- 取景框：只有四角 + 一条扫描线，一个字都没有 -->
     <div v-if="phase === 'scan'" class="nc-scan__frame" aria-hidden="true">
@@ -300,7 +415,7 @@ onUnmounted(() => {
 .nc-scan__err {
   position: absolute;
   left: 50%;
-  bottom: calc(48px + var(--safe-bottom));
+  bottom: calc(96px + var(--safe-bottom));
   transform: translateX(-50%);
   max-width: min(84vw, 420px);
   margin: 0;
@@ -340,6 +455,44 @@ onUnmounted(() => {
   font-size: var(--font-md);
   font-weight: 600;
   text-align: center;
+}
+
+/* 相册识码入口：底部居中药丸按钮，纯色半透明底 + 描边，不加阴影/渐变 */
+.nc-scan__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.nc-scan__album {
+  position: absolute;
+  left: 50%;
+  bottom: calc(30px + var(--safe-bottom));
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.nc-scan__album-btn {
+  min-width: 132px;
+  height: 44px;
+  padding: 0 20px;
+  border: 1px solid rgba(255, 255, 255, .62);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .46);
+  color: #fff;
+  font-size: var(--font-sm);
+  font-weight: 500;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+.nc-scan__album-btn:disabled { opacity: .6; }
+.nc-scan__album-tip {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .62);
+  color: #fff;
+  font-size: var(--font-sm);
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .nc-scan-view { background: #000; color: #fff; }

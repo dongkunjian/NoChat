@@ -6,6 +6,7 @@ import VideoTooLargeDialog from '../components/VideoTooLargeDialog.vue'
 import VideoPlayerFull from '../components/VideoPlayerFull.vue'
 import VideoSkeleton from '../components/VideoSkeleton.vue'
 import PostVideoCard from '../components/PostVideoCard.vue'
+import { captureVideoCover } from '../core/video-cover'
 import VEntryCard from '../components/VEntryCard.vue'
 // 圈子 · 动态列表（画布 #circle / #circle-empty，01 篇 S34 / S73）
 //
@@ -101,6 +102,22 @@ const pendingVideos = computed(() =>
 )
 
 const playerSrc = computed(() => selectedVideo.value?.localUrl || selectedVideo.value?.remoteUrl || '')
+/** 每个视频的首帧封面（q → jpeg dataURL）；截不到就不放，卡片继续显示深色块。 */
+const videoCovers = ref<Record<string, string>>({})
+let coverRun = 0
+
+async function loadVideoCovers() {
+  const run = ++coverRun
+  for (const v of videos.value) {
+    if (run !== coverRun) return
+    if (videoCovers.value[v.q]) continue
+    const src = v.localUrl || v.remoteUrl || ''
+    if (!src) continue
+    const cover = await captureVideoCover(src)
+    if (run !== coverRun) return
+    if (cover) videoCovers.value = { ...videoCovers.value, [v.q]: cover }
+  }
+}
 
 function flashVideo(msg: string) {
   videoToast.value = msg
@@ -127,6 +144,7 @@ async function loadVideos() {
     const byQ = new Map<string, CircleVideo>()
     for (const v of [...local, ...remote]) byQ.set(v.q, v)
     videos.value = Array.from(byQ.values()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 20)
+    void loadVideoCovers()
   } catch { /* 离线时本机视频照常显示 */ }
 }
 
@@ -278,6 +296,7 @@ onMounted(async () => {
           :key="v.q"
           :caption="v.caption || t('circle.video.title')"
           :duration-sec="v.durationSec"
+          :poster="videoCovers[v.q] || ''"
           @open="openPlayer(v)"
           @like="openPlayer(v)"
           @comment="openPlayer(v)"
@@ -480,4 +499,3 @@ onMounted(async () => {
 .c-videos { display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 0; }
 .c-ventry { padding: 12px 12px 0; }
 </style>
-
