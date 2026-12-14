@@ -84,7 +84,17 @@
 - 圈子页新增「视频链接」按钮（粘贴 https 链接）；时长/文案可选。
 - 测试增至 8 项：链接清单无分片、wire 无明文文案、回读 remoteUrl、非法 URL 拒绝。
 
+## 追加：视频号 MVP（本次完成）
+
+- 视频清单新增 `visibility:'public'` 与公开明文 `caption`；公开视频无信封、仅签名可验。
+- `publishCircleVideoLink({visibility:'public'})`：发布公开视频（仅外部链接模式）。
+- `fetchPublicVideos()` / `fetchAuthorVideos(pub)`：公开 feed 与作者主页数据。
+- 新增 `VideoFeedView`（/v，全部/关注筛选、发布公开链接）与 `VideoAuthorView`（/v/:pub，作者主页）。
+- 新增 `core/video-follows.ts`：本地关注列表（关注/取关，幂等）。
+- 测试：circle-video 10 项、video-follows 2 项、routes 66 条契约、i18n 全过。
+- 入口：圈子页顶部「视频号」按钮。
+
 ## 仍未完成（前单 P1/P2 大项）
 
-- 视频号 public feed / 关注 / 作者主页（长视频链接桥已完成，流式 AES 分段解密播放未做）。
+- 视频号流式 AES 分段解密播放（当前公开视频直接播放外部 URL；加密分片流式播放未做）。
 - 用户互助转话站生产化（需真机打洞成功率验证 + 数据通道承载设计）。
