@@ -6,6 +6,7 @@ import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
 import { getTurnConfig, saveTurnConfig, clearTurnConfig, testTurnConnection, type TurnConfig } from '../core/call-turn'
+import { isP2PRelayEnabled, setP2PRelayEnabled, runP2PRelayPoC } from '../core/p2p-relay-poc'
 import { probeNetworkVersion } from '../core/version-beacon'
 import { relay } from '../core/relay'
 import { useI18n } from '../i18n/composables/useI18n'
@@ -54,6 +55,25 @@ const turnUsername = ref('')
 const turnCredential = ref('')
 const turnTesting = ref(false)
 const turnTestResult = ref('')
+// P3：用户互助转话站（实验，默认关）
+const p2pOn = ref(false)
+const p2pTesting = ref(false)
+const p2pResult = ref('')
+
+async function loadP2P() { p2pOn.value = await isP2PRelayEnabled() }
+async function toggleP2P() {
+  p2pOn.value = !p2pOn.value
+  await setP2PRelayEnabled(p2pOn.value)
+}
+async function testP2P() {
+  if (p2pTesting.value) return
+  p2pTesting.value = true
+  p2pResult.value = ''
+  try {
+    const r = await runP2PRelayPoC(5000)
+    p2pResult.value = r.ok ? t('me.p2p.testOk', { ms: r.elapsedMs || 0 }) : t('me.p2p.testFail')
+  } finally { p2pTesting.value = false }
+}
 
 async function loadTurnConfig() {
   const c = await getTurnConfig()
@@ -196,6 +216,7 @@ onMounted(() => {
   refreshNotifyState()
   void loadPushGateway()
   void loadTurnConfig()
+  void loadP2P()
   autoEnableNotify()
   loadMyProfile()
   relayTimer = setInterval(() => { relayStatus.value = relay.getStatus(); relayCounts.value = relay.getStatusCounts() }, 2000)
@@ -291,6 +312,20 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
           <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
         <!-- P0-2：通话 TURN 中继 -->
+        <!-- P3：用户互助转话站（opt-in，救命备份） -->
+        <div class="nc-cell nc-push-cell">
+          <span class="nc-cell__label">{{ t('me.p2p.title') }}</span>
+          <span class="nc-cell__value">{{ p2pOn ? t('me.p2p.on') : t('me.p2p.off') }}</span>
+          <button class="nc-push-switch" :class="{ 'is-on': p2pOn }" :aria-label="t('me.p2p.title')" @click="toggleP2P"><span class="nc-push-switch__dot"></span></button>
+        </div>
+        <div v-if="p2pOn" class="nc-turn-detail">
+          <p class="nc-turn-hint">{{ t('me.p2p.warn') }}</p>
+          <div class="nc-turn-actions">
+            <button class="nc-btn nc-btn--primary nc-btn--sm" :disabled="p2pTesting" @click="testP2P">{{ p2pTesting ? t('common.loading') : t('me.p2p.test') }}</button>
+          </div>
+          <p v-if="p2pResult" class="nc-turn-result">{{ p2pResult }}</p>
+        </div>
+
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/network')">
           <span class="nc-cell__label">{{ t('call.turn.title') }}</span>
           <span class="nc-cell__value">{{ turnUrls ? t('call.turn.on') : t('call.turn.off') }}</span>

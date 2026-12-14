@@ -36,6 +36,8 @@ export const LEGACY_ORIGIN = 'https://dongkunjian.github.io/NoChat/'
  * region='cn' 表示「境内可达」的候选节点（每个用户都可自建，无官方节点、无 ICP 门槛）；
  * verified 表示最近一次人工/自动实测是否通过，UI 只把 verified 的排前面，但都保留。
  */
+import { loadRelaySeed } from './relay-seed.generated'
+
 export type MirrorRegion = 'cn' | 'global'
 
 export interface MirrorInfo {
@@ -178,7 +180,7 @@ export const APP_ORIGIN = DEFAULT_ORIGIN
 /** 境内节点的示例地址与可选展示信息（ICP 有则显示，没有照常用，绝不作为启用门槛）。 */
 export const DOMESTIC_RELAY = {
   /** 示例：wss://relay.<你的域名>；人人可自建，无官方节点 */
-  url: 'wss://relay-cn1.nochat.example',
+  url: loadRelaySeed().domesticTemplate,
   /** 可选展示信息：某些境内节点可填备案号供查看，空串完全不影响启用与连接 */
   icp: ''
 }
@@ -230,28 +232,12 @@ export const MIN_DOMESTIC_RELAYS = 1
  *   ⚠️ relays.diggoo.com（CF Workers 自建样例，REQ/EVENT 要求 NIP-42 AUTH，匿名加好友走不通）
  *      已由实测全通的 wss://relay.nostr.wirednet.jp 替换；自建路线仍可由用户按样例部署，不依赖预置节点。
  */
-export const RELAY_PRESETS: RelayPreset[] = [
-  // 境内 / 近场优先（region=cn）：自建模板保留首位（不进运行时连接池，见 db.ts）
-  { url: DOMESTIC_RELAY.url, region: 'cn', icp: DOMESTIC_RELAY.icp, verified: false, enabled: true, priority: 1 },
-  // 2026-12-13 本机（国内网络）实测：WSS 握手 1.6s + REQ 回 EVENT 1.6s + EVENT 发布路径开放，泰国华人社区中继
-  { url: 'wss://relay.siamstr.com', region: 'cn', icp: '', verified: true, enabled: true, priority: 2 },
-  // 2026-12-13 复测新增：日本近场社区中继，WSS 握手 + REQ 回帧 + EVENT OK:true 三测全通过（替换 AUTH 挡住的 diggoo）
-  { url: 'wss://relay.nostr.wirednet.jp', region: 'cn', icp: '', verified: true, enabled: true, priority: 3 },
-  // —— 全球实测可用（2026-12-13 国内网络三测通过，verified=true）——
-  { url: 'wss://relay.minibolt.info', region: 'global', icp: '', verified: true, enabled: true, priority: 4 },
-  { url: 'wss://relay.highlighter.com', region: 'global', icp: '', verified: true, enabled: true, priority: 5 },
-  { url: 'wss://relay.nostr.net', region: 'global', icp: '', verified: true, enabled: true, priority: 6 },
-  { url: 'wss://relay.nostr.info', region: 'global', icp: '', verified: true, enabled: true, priority: 7 },
-  // —— 全球兜底：2026-12-13 实测被墙（握手黑洞）或未实测，verified=false，留着做失效兜底与海外用户 ——
-  { url: 'wss://nos.lol', region: 'global', icp: '', verified: false, enabled: true, priority: 10 },
-  { url: 'wss://relay.damus.io', region: 'global', icp: '', verified: false, enabled: true, priority: 11 },
-  { url: 'wss://relay.nostr.band', region: 'global', icp: '', verified: false, enabled: true, priority: 12 },
-  { url: 'wss://offchain.pub', region: 'global', icp: '', verified: false, enabled: true, priority: 13 },
-  { url: 'wss://nostr.wine', region: 'global', icp: '', verified: false, enabled: true, priority: 14 },
-  { url: 'wss://nostr.bitcoiner.social', region: 'global', icp: '', verified: false, enabled: true, priority: 15 },
-  { url: 'wss://relay.snort.social', region: 'global', icp: '', verified: false, enabled: true, priority: 16 },
-  { url: 'wss://relay.primal.net', region: 'global', icp: '', verified: false, enabled: true, priority: 17 }
-]
+export const RELAY_PRESETS: RelayPreset[] = loadRelaySeed().presets.map(
+  ([url, region, icp, verified, priority]) => ({
+    url, region, icp, verified, enabled: true, priority
+  })
+)
+
 /** 实际启用的默认池（≥MIN_RELAY_POOL 条）。用户添加的中继由 store 另行并入。 */
 export function defaultRelays(): RelayPreset[] {
   return RELAY_PRESETS.filter(r => r.enabled)

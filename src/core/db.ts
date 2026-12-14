@@ -1,8 +1,9 @@
 // IndexedDB 本地存储（idb）。所有密钥、通讯录、群、消息密文只存本机。
 // 身份码只恢复 identity / contacts / groups / relays；messages 不进身份码。
 import { openDB, DBSchema, IDBPDatabase } from 'idb'
-import { sha256Hex } from './crypto'
+import { sha256Hex, encryptSym, decryptSym, toB64 } from './crypto'
 import { defaultRelays } from './config'
+import { loadRelaySeed } from './relay-seed.generated'
 import type { IdentityKeys, Contact, Group, Message, RelayConfig, Profile, FriendRequest, DeviceInfo, SyncOp } from './types'
 
 export interface StoredIdentity extends IdentityKeys {
@@ -279,27 +280,98 @@ export const DEFAULT_RELAYS: RelayConfig[] = defaultRelays()
 // 注意必须包含 db 旧默认里的 relay.nostr.info（早期漏在集合外，导致老用户迁移不触发）。
 // 2026-12-13 补全：把 12-11 版 13 条默认池（net/f7z/offchain/bitcoiner/snort/primal/mom/bg）也并入，
 // 否则那批老用户不会被迁移，拿不到新前置的国内可达节点（siamstr 等）。
-const LEGACY_DEFAULTS = new Set([
-  'wss://relay.nostr.info', 'wss://relay.damus.io', 'wss://nos.lol',
-  'wss://relay.nostr.band', 'wss://nostr.wine',
-  'wss://relay.nostr.net', 'wss://relay.f7z.io', 'wss://offchain.pub',
-  'wss://nostr.bitcoiner.social', 'wss://relay.snort.social',
-  'wss://relay.primal.net', 'wss://nostr.mom', 'wss://relay.nostr.bg'
-])
+const LEGACY_DEFAULTS = new Set(loadRelaySeed().legacy)
+
+// --- 加密中继库（P1：所有中继地址 AES-GCM 加密存 kv，不落明文） ---
+// 密钥首启生成，存同库不同键（kv），对外 UI 只暴露条数。
+const RELAY_VAULT_KEY = 'relay-vault-key'
+const RELAY_VAULT_DATA = 'relay-vault'
+
+async function relayVaultKey(): Promise<string> {
+  const d = await db()
+  const saved = await d.get('kv', RELAY_VAULT_KEY)
+  if (typeof saved === 'string' && saved) return saved
+  const key = toB64(crypto.getRandomValues(new Uint8Array(32)))
+  await d.put('kv', key, RELAY_VAULT_KEY)
+  return key
+}
+
+async function readRelayVault(): Promise<RelayConfig[] | null> {
+  const d = await db()
+  const cipher = await d.get('kv', RELAY_VAULT_DATA)
+  if (typeof cipher !== 'string' || !cipher) return null
+  try {
+    const json = await decryptSym(await relayVaultKey(), cipher)
+    const list = JSON.parse(json) as RelayConfig[]
+    if (!Array.isArray(list)) return null
+    return list.filter(r => r && typeof r.url === 'string' && /^wss?:\/\//.test(r.url))
+      .map(r => ({ url: r.url, enabled: r.enabled !== false }))
+  } catch { return null }
+}
+
+async function writeRelayVault(list: RelayConfig[]): Promise<void> {
+  const d = await db()
+  const cipher = await encryptSym(await relayVaultKey(), JSON.stringify(list))
+  await d.put('kv', cipher, RELAY_VAULT_DATA)
+  // 删掉旧明文 store（迁移后不再使用）
+  const tx = d.transaction('relays', 'readwrite')
+  await tx.store.clear()
+  await tx.done
+}
+
+/**
+ * 首次迁移：旧明文 relays store → 加密 vault，然后清明文。
+ * 库里全是旧默认（用户没手动改过）→ 合并进新的可达默认，确保老用户也能连上。
+ */
+export async function migrateRelaysToVault(): Promise<RelayConfig[]> {
+  const existing = await readRelayVault()
+  if (existing && existing.length) return existing
+  const d = await db()
+  const plain = await d.getAll('relays')
+  let list: RelayConfig[]
+  if (!plain.length) {
+    list = DEFAULT_RELAYS.map(r => ({ ...r }))
+  } else {
+    const urls = new Set(plain.map(r => r.url))
+    const onlyLegacy = plain.every(r => LEGACY_DEFAULTS.has(r.url))
+    list = plain.map(r => ({ url: r.url, enabled: r.enabled !== false }))
+    if (onlyLegacy) {
+      for (const r of DEFAULT_RELAYS) if (!urls.has(r.url)) list.push({ ...r })
+    }
+  }
+  await writeRelayVault(list)
+  return list
+}
 
 export async function listRelays(): Promise<RelayConfig[]> {
-  const d = await db()
-  const all = await d.getAll('relays')
-  if (!all.length) return DEFAULT_RELAYS
-  // 迁移：库里全是旧默认（用户没手动改过）→ 合并进新的可达默认，确保老用户也能连上
-  const urls = new Set(all.map(r => r.url))
-  const onlyLegacy = all.every(r => LEGACY_DEFAULTS.has(r.url))
-  if (onlyLegacy) {
-    for (const r of DEFAULT_RELAYS) if (!urls.has(r.url)) { await putRelay(r); all.push(r) }
-  }
-  return all
+  return (await readRelayVault()) || (await migrateRelaysToVault())
 }
-export async function putRelay(r: RelayConfig) { (await db()).put('relays', r) }
+
+export async function putRelay(r: RelayConfig) {
+  const list = await listRelays()
+  const next = list.filter(x => x.url !== r.url)
+  next.push({ url: r.url, enabled: r.enabled !== false })
+  await writeRelayVault(next)
+}
+
+export async function delRelay(url: string) {
+  const list = await listRelays()
+  await writeRelayVault(list.filter(x => x.url !== url))
+}
+
+/** UI 只读：已配置转话站条数（不解密暴露地址）。 */
+export async function relayVaultCount(): Promise<number> {
+  return (await listRelays()).filter(r => r.enabled).length
+}
+
+/** 彻底清空加密中继库（测试/恢复默认用）。下次 listRelays 会重新迁移默认池。 */
+export async function clearRelayVault(): Promise<void> {
+  const d = await db()
+  await d.delete('kv', RELAY_VAULT_DATA)
+  const tx = d.transaction('relays', 'readwrite')
+  await tx.store.clear()
+  await tx.done
+}
 
 // --- friend requests (收件箱，存 kv，不进身份码) ---
 const REQ_KEY = 'friend-requests'
