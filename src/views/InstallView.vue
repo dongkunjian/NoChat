@@ -88,19 +88,19 @@ function goRecover() { router.push('/recovery') }
                 <div class="pcw-card__icon"><NcIcon name="qr-code" :size="28" /></div>
                 <h3>用手机扫码接入</h3>
                 <p>手机出身份，电脑出登录码；手机扫码并核对 12 词身份码后才接入。</p>
-                <button class="pcw-card__btn pcw-card__btn--primary" @click="router.push('/add-device')">扫码 / 出登录码</button>
+                <button class="pcw-card__btn pcw-card__btn--primary" @click="router.push('/add-device?role=new')">扫码 / 出登录码</button>
               </section>
               <section class="pcw-card">
                 <div class="pcw-card__icon"><NcIcon name="key-round" :size="28" /></div>
                 <h3>输入身份码</h3>
                 <p>用之前保存的 12 个词接入；通讯录会同步，聊天记录不会。</p>
-                <button class="pcw-card__btn" @click="router.push('/recovery')">输入身份码</button>
+                <button class="pcw-card__btn" @click="router.push('/identity/input')">输入身份码</button>
               </section>
             </div>
             <div class="pcw__install">
               <template v-if="installed || guide.kind === 'installed'">已安装到这台电脑 · PWA</template>
               <template v-else-if="guide.canOneTap"><button class="install__link" :disabled="busy" @click="installNow">{{ busy ? '安装中…' : '安装 NoChat 到这台电脑（PWA）' }}</button></template>
-              <template v-else-if="guide.kind === 'desktop-chromium'">安装到电脑：点地址栏右侧安装图标，或浏览器菜单 →「安装 NoChat」</template>
+              <template v-else-if="guide.kind === 'desktop-chromium'">Chrome：点地址栏右侧「安装」图标，或 ⋮ →「投放、保存和分享」→「将页面安装为应用」；Edge：⋯ →「应用」→「将此站点作为应用安装」</template>
               <template v-else>当前浏览器不支持安装 PWA；建议用 Chrome / Edge 打开，或直接在本页使用</template>
             </div>
             <p class="pcw__note">聊天记录不会同步到电脑，历史消息仍留在手机</p>
@@ -152,6 +152,7 @@ function goRecover() { router.push('/recovery') }
   padding: 96px 24px 32px; background: var(--bg); text-align: center;
 }
 .install--desktop { position: fixed; inset: 0; padding: 0; display: block; overflow: auto; background: #fff; text-align: left; z-index: 40; }
+.install--desktop .pcw { height: 100%; min-height: 100%; }
 .install__logo { width: 70px; height: 70px; border-radius: 16px; flex: none; }
 .install__h2 { margin: 30px 0 0; font-size: 22px; line-height: 29px; font-weight: 700; color: var(--text); }
 .install__tag { margin: 9px 0 0; max-width: 308px; font-size: 14px; line-height: 22px; color: var(--text-secondary); }

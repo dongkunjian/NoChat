@@ -365,6 +365,12 @@ onMounted(async () => {
     await beginApprove()
     return
   }
+  // PC/平板欢迎页「扫码 / 出登录码」显式带 role=new：无论本机是否有缓存身份，都显示新设备二维码。
+  if (route.query.role === 'new') {
+    role.value = 'new'
+    await beginClaim()
+    return
+  }
   // 默认方向：本机已有身份（老设备）→ 打开相机扫对方二维码；
   // 本机还没有身份（新设备 / 无身份的 PC 入口）→ 显示自己的二维码。
   const id = await getIdentity()
@@ -379,6 +385,14 @@ onMounted(async () => {
 })
 
 // 同组件复用：SPA 内 query 变化不重跑 onMounted，这里显式响应（真实扫码是全新加载，走不到这，但保险）
+watch(() => route.query.role, async (r) => {
+  if (r === 'new' && role.value !== 'new') {
+    stopScan()
+    role.value = 'new'
+    await beginClaim()
+  }
+})
+
 watch(isApprove, async (yes) => {
   cancelWait?.(); cancelWait = null
   stopTick()

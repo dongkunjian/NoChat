@@ -86,6 +86,14 @@ describe('PWA 安装元数据与缓存修复静态守卫', () => {
     expect(v).toMatch(/扫码 \/ 出登录码/)
     expect(v).toMatch(/输入身份码/)
     expect(v).toMatch(/安装 NoChat 到这台电脑/)
+    expect(v).toMatch(/\/add-device\?role=new/)
+    expect(v).toMatch(/\/identity\/input/)
+    expect(v).toMatch(/将页面安装为应用/)
+    expect(v).toMatch(/将此站点作为应用安装/)
+  })
+  it('扫码入口强制新设备出码；输入身份码直达 /identity/input', () => {
+    expect(read('src/views/AddDeviceView.vue')).toMatch(/route\.query\.role === 'new'/)
+    expect(read('src/views/InstallView.vue')).toMatch(/identity\/input/)
   })
   it('应用启动时注册 beforeinstallprompt 监听', () => {
     expect(read('src/bootstrap.ts')).toMatch(/startInstallWatch\(\)/)
