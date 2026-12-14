@@ -25,6 +25,7 @@ import { prepareHandoff, waitForHandoffOffer } from '../core/handoff'
 import { useQrScanner } from '../core/qrScan'
 import type { HandoffApproval, HandoffOffer } from '../core/handoff'
 import { useI18n } from '../i18n/composables/useI18n'
+import { VERSION } from '../core/update'
 
 const route = useRoute()
 const router = useRouter()
@@ -202,6 +203,11 @@ async function beginClaim() {
     expired.value = false
     role.value = 'new'
     startCountdown(Date.now() + TTL_MS)
+    // 0.6.10 修（2026-12-15 跨端 E2E 抓到的 P0）：登录码页本机还没有身份，
+    // store.init() 只在「有身份」时才 configureRelay()、startListening() 也没跑过，
+    // 于是 relay 从未连接 → 手机批准发出的交接载荷没人订阅，PC 永远停在「等批准」。
+    // 这里先把中继配起来并连上（configure 内部即建连）；等 restore 后 init() 会按真实身份重配。
+    try { store.configureRelay() } catch { /* 中继配置失败时订阅循环仍会重试 */ }
     cancelWait?.()
     cancelWait = waitForHandoffOffer(
       claim.sessionId,
@@ -634,7 +640,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
             不是我的设备
           </button>
 
-          <p class="nc-dev-foot">v0.4.0 · 开源客户端 · 无账号体系</p>
+          <p class="nc-dev-foot">{{ VERSION }} · 开源客户端 · 无账号体系</p>
         </div>
       </template>
 
