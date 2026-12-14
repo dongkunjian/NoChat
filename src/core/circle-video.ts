@@ -320,7 +320,12 @@ export async function getLocalVideoBlob(q: string): Promise<Blob | undefined> {
 }
 
 /** 从 relay 拉通讯录作者的短视频清单，逐条拼回并解密。 */
-export async function fetchCircleVideos(opts: { ttlMs?: number; sinceSec?: number } = {}): Promise<CircleVideo[]> {
+export async function fetchCircleVideos(opts: {
+  ttlMs?: number
+  sinceSec?: number
+  /** 每收到一个合法分片回调一次（用于骨架进度）；不改变收片与解密语义。 */
+  onProgress?: (p: { q: string; received: number; total: number; bytes: number }) => void
+} = {}): Promise<CircleVideo[]> {
   const id = await getIdentity()
   if (!id) return []
   const ttlMs = opts.ttlMs ?? 5000
@@ -348,14 +353,15 @@ export async function fetchCircleVideos(opts: { ttlMs?: number; sinceSec?: numbe
     try {
       const ok = await verify(m.author, m.sig, manifestCanonical(m))
       if (!ok) continue
-      const v = await assembleVideo(m, ttlMs)
+      const v = await assembleVideo(m, ttlMs, opts.onProgress)
       if (v) out.push(v)
     } catch { /* 单条失败不影响其它 */ }
   }
   return out
 }
 
-async function assembleVideo(m: CircleVideoManifest, ttlMs: number): Promise<CircleVideo | null> {
+async function assembleVideo(m: CircleVideoManifest, ttlMs: number,
+  onProgress?: (p: { q: string; received: number; total: number; bytes: number }) => void): Promise<CircleVideo | null> {
   const id = await getIdentity()
   if (!id) return null
   // P2 公开视频：无信封、无需 postKey，签名已在 fetch 时校验。
@@ -385,6 +391,8 @@ async function assembleVideo(m: CircleVideoManifest, ttlMs: number): Promise<Cir
     }
   }
   const chunkContents: Array<string | undefined> = new Array(m.chunkCount)
+  let received = 0
+  let receivedBytes = 0
   const off = relay.queryOnce(
     [{ kinds: [EVENT_KIND.CIRCLE_VIDEO_CHUNK], '#q': [m.q] }],
     `circle-video-chunks-${m.q}`,
@@ -395,7 +403,13 @@ async function assembleVideo(m: CircleVideoManifest, ttlMs: number): Promise<Cir
       const h = firstTag(ev.tags, TAGS.hash)
       if (!s || s.total !== m.chunkCount || s.index >= m.chunkCount) return
       if (h && h !== m.chunkHashes[s.index]) return
-      if (!chunkContents[s.index]) chunkContents[s.index] = ev.content
+      if (!chunkContents[s.index]) {
+        chunkContents[s.index] = ev.content
+        received++
+        // 用清单总大小按片数折算明文进度（密文 base64 会虚高，不能直接展示给用户）。
+        receivedBytes = Math.round((m.size * received) / m.chunkCount)
+        onProgress?.({ q: m.q, received, total: m.chunkCount, bytes: receivedBytes })
+      }
     },
     ttlMs
   )

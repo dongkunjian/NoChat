@@ -8,7 +8,7 @@ import NcIcon from '../components/NcIcon.vue'
 // 数据口径：core/circle.ts 已落地 1018 索引 + 1019 碎片 + RS(5,8) + E2E 加密后发布；
 // 本机 `nochat-circle-posts` 只做「发表后即时回显」缓存，发表必须同时走 core 发布。
 // 中继回执只代表「某中继收下」，不谎报「已分发到分发点」。
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
@@ -29,6 +29,17 @@ const toast = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const canPublish = computed(() => !!text.value.trim() || imgs.value.length > 0)
+
+// 视频号分享面板「转圈子」：读一次性草稿（标题 + 短链），读完即删，避免下次误带。
+onMounted(() => {
+  try {
+    const raw = sessionStorage.getItem('nochat_circle_draft')
+    if (!raw) return
+    sessionStorage.removeItem('nochat_circle_draft')
+    const draft = JSON.parse(raw) as { text?: unknown }
+    if (draft && typeof draft.text === 'string' && draft.text.trim()) text.value = draft.text
+  } catch { /* 草稿损坏/无 sessionStorage：忽略 */ }
+})
 
 function flash(msg: string) {
   toast.value = msg

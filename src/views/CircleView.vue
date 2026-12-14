@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import NcIcon from '../components/NcIcon.vue'
 import NcEmptyState from '../components/NcEmptyState.vue'
+import VideoPickerSheet from '../components/VideoPickerSheet.vue'
+import VideoTooLargeDialog from '../components/VideoTooLargeDialog.vue'
+import VideoPlayerFull from '../components/VideoPlayerFull.vue'
+import VideoSkeleton from '../components/VideoSkeleton.vue'
+import PostVideoCard from '../components/PostVideoCard.vue'
+import VEntryCard from '../components/VEntryCard.vue'
 // 圈子 · 动态列表（画布 #circle / #circle-empty，01 篇 S34 / S73）
 //
 // 画布口径：顶栏 54「圈子」+ 右侧相机按钮；封面 210（渐变山景 SVG，我的头像 62 压在封面右下）；
@@ -78,9 +84,23 @@ async function mergeFromCore(): Promise<void> {
 const mine = ref<CirclePost[]>([])
 // P0-3：圈子短视频
 const videos = ref<CircleVideo[]>([])
-const videoInput = ref<HTMLInputElement | null>(null)
 const videoBusy = ref(false)
 const videoToast = ref('')
+const pickerVisible = ref(false)
+const pickerMode = ref<'menu' | 'link' | 'gallery'>('menu')
+const tooLarge = ref<{ name: string; size: number } | null>(null)
+const selectedVideo = ref<CircleVideo | null>(null)
+const likedVideos = ref<Set<string>>(new Set())
+/** fetchCircleVideos 回调报上来的收片进度（只展示真实片数，不伪造总数）。 */
+const videoProgress = ref<Record<string, { received: number; total: number; bytes: number }>>({})
+
+const pendingVideos = computed(() =>
+  Object.entries(videoProgress.value)
+    .filter(([q, p]) => p.received < p.total && !videos.value.some(x => x.q === q))
+    .map(([q, p]) => ({ q, received: p.received, total: p.total, bytes: p.bytes }))
+)
+
+const playerSrc = computed(() => selectedVideo.value?.localUrl || selectedVideo.value?.remoteUrl || '')
 
 function flashVideo(msg: string) {
   videoToast.value = msg
@@ -88,6 +108,7 @@ function flashVideo(msg: string) {
 }
 
 async function loadVideos() {
+  videoProgress.value = {}
   try {
     const local = await readLocalVideos()
     // 刷新后 object URL 失效，用本地 blob 重新生成
@@ -97,52 +118,77 @@ async function loadVideos() {
         if (blob) v.localUrl = URL.createObjectURL(blob)
       }
     }
-    const remote = await fetchCircleVideos({ ttlMs: 2500 })
+    const remote = await fetchCircleVideos({
+      ttlMs: 2500,
+      onProgress: p => {
+        videoProgress.value = { ...videoProgress.value, [p.q]: { received: p.received, total: p.total, bytes: p.bytes } }
+      }
+    })
     const byQ = new Map<string, CircleVideo>()
     for (const v of [...local, ...remote]) byQ.set(v.q, v)
     videos.value = Array.from(byQ.values()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 20)
   } catch { /* 离线时本机视频照常显示 */ }
 }
 
-async function addVideoLink() {
-  const url = window.prompt(t('circle.video.linkPrompt'))
-  if (!url) return
-  if (!/^https?:\/\//i.test(url.trim())) { flashVideo(t('circle.video.linkInvalid')); return }
+function openVideoPicker(mode: 'menu' | 'link' | 'gallery' = 'menu') {
+  pickerMode.value = mode
+  pickerVisible.value = true
+}
+
+/** 面板交回来的本机视频：先查 15MB（超限只弹窗，不进分片），再发布。 */
+async function publishPicked(blob: Blob, durationSec: number) {
+  pickerVisible.value = false
+  if (!blob || blob.size <= 0) return
+  if (durationSec > 60) { flashVideo('视频超过 60 秒，请先在相册里剪短'); return }
+  if (blob.size > VIDEO_MAX_BYTES) {
+    const name = blob instanceof File ? blob.name : '这个视频'
+    tooLarge.value = { name, size: blob.size }
+    return
+  }
+  if (videoBusy.value) return
   videoBusy.value = true
   try {
-    await publishCircleVideoLink({ url: url.trim(), mime: 'video/mp4' })
+    await publishCircleVideo(blob, { durationSec, caption: '' })
+    await loadVideos()
+    flashVideo(t('circle.video.posted'))
+  } catch (err) {
+    flashVideo(err instanceof Error && /too large/.test(err.message) ? t('circle.video.tooLarge') : t('circle.video.failed'))
+  } finally { videoBusy.value = false }
+}
+
+/** 面板链接模式：外部存储桥，不经过分片。 */
+async function publishLink(url: string) {
+  pickerVisible.value = false
+  if (videoBusy.value) return
+  videoBusy.value = true
+  try {
+    await publishCircleVideoLink({ url, mime: 'video/mp4' })
     await loadVideos()
     flashVideo(t('circle.video.posted'))
   } catch { flashVideo(t('circle.video.failed')) }
   finally { videoBusy.value = false }
 }
 
-async function onVideoFile(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file || videoBusy.value) return
-  if (file.size > VIDEO_MAX_BYTES) { flashVideo(t('circle.video.tooLarge')); return }
-  videoBusy.value = true
-  try {
-    // 时长：用临时 video 读元数据（失败按 0 处理）
-    let durationSec = 0
-    try {
-      durationSec = await new Promise<number>(resolve => {
-        const url = URL.createObjectURL(file)
-        const el = document.createElement('video')
-        el.preload = 'metadata'
-        el.onloadedmetadata = () => { URL.revokeObjectURL(url); resolve(Math.round(el.duration || 0)) }
-        el.onerror = () => { URL.revokeObjectURL(url); resolve(0) }
-        el.src = url
-      })
-    } catch { durationSec = 0 }
-    await publishCircleVideo(file, { durationSec, caption: '' })
-    await loadVideos()
-    flashVideo(t('circle.video.posted'))
-  } catch (err) {
-    flashVideo(err instanceof Error && /too large/.test(err.message) ? t('circle.video.tooLarge') : t('circle.video.failed'))
-  } finally { videoBusy.value = false }
+function replaceTooLargeVideo() {
+  tooLarge.value = null
+  openVideoPicker('gallery')
+}
+
+/** P0 没有剪辑能力：如实引导去系统相册裁剪，不假装能剪。 */
+function trimTooLargeVideo() {
+  tooLarge.value = null
+  flashVideo('请先在相册里把视频剪到 60 秒内，再重新选择')
+}
+
+function openPlayer(v: CircleVideo) { selectedVideo.value = v }
+function closePlayer() { selectedVideo.value = null }
+function likePlayer() {
+  const v = selectedVideo.value
+  if (!v) return
+  const next = new Set(likedVideos.value)
+  if (next.has(v.q)) next.delete(v.q)
+  else next.add(v.q)
+  likedVideos.value = next
 }
 
 /** 画布封面右下角那张头像：自己有头像用头像，否则用内置 logo（与 App / 欢迎页同一路径约定）。 */
@@ -184,13 +230,12 @@ onMounted(async () => {
       </button>
       <span class="c-feedtop__title">{{ t('home.tab.circle') }}</span>
       <div class="c-feedtop__acts">
-        <button class="nc-icon-btn c-feedtop__cam" :aria-label="t('circle.video.link')" @click="addVideoLink">
+        <button class="nc-icon-btn c-feedtop__cam" :aria-label="t('circle.video.link')" @click="openVideoPicker('link')">
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
         </button>
-        <label class="nc-icon-btn c-feedtop__cam" :aria-label="t('circle.video.post')">
+        <button class="nc-icon-btn c-feedtop__cam" :aria-label="t('circle.video.post')" @click="openVideoPicker('menu')">
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/></svg>
-          <input ref="videoInput" type="file" accept="video/*" class="nc-u-hidden" @change="onVideoFile" />
-        </label>
+        </button>
         <button class="nc-icon-btn c-feedtop__cam" :aria-label="t('video.feed.title')" @click="router.push('/v')">
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/></svg>
         </button>
@@ -201,6 +246,9 @@ onMounted(async () => {
     </header>
 
     <div class="c-feedscroll">
+      <!-- P1-06 视频号入口卡：在发视频/发帖入口下方、帖子列表上方 -->
+      <div class="c-ventry"><VEntryCard /></div>
+
       <!-- 画布 .cover：平涂山景，不使用渐变 -->
       <div class="c-cover">
         <svg class="c-cover__art" viewBox="0 0 390 210" preserveAspectRatio="none" aria-hidden="true">
@@ -216,16 +264,25 @@ onMounted(async () => {
         </span>
       </div>
 
-      <!-- P0-3：圈子短视频 -->
-      <div v-if="videos.length" class="c-videos">
-        <div v-for="v in videos" :key="v.q" class="c-video-card">
-          <video v-if="v.localUrl || v.remoteUrl" :src="v.localUrl || v.remoteUrl" controls preload="metadata" playsinline></video>
-          <div v-else class="c-video-card__ph">{{ t('circle.video.loading') }}</div>
-          <div class="c-video-card__meta">
-            <span class="c-video-card__dur">{{ Math.round(v.durationSec) }}s</span>
-            <span v-if="v.caption" class="c-video-card__cap">{{ v.caption }}</span>
-          </div>
-        </div>
+      <!-- P0-3：圈子短视频：收片中的走骨架（真实进度），收齐的走视频卡 -->
+      <div v-if="videos.length || pendingVideos.length" class="c-videos">
+        <VideoSkeleton
+          v-for="p in pendingVideos"
+          :key="'sk-' + p.q"
+          :received="p.received"
+          :total="p.total"
+          :bytes="p.bytes"
+        />
+        <PostVideoCard
+          v-for="v in videos"
+          :key="v.q"
+          :caption="v.caption || t('circle.video.title')"
+          :duration-sec="v.durationSec"
+          @open="openPlayer(v)"
+          @like="openPlayer(v)"
+          @comment="openPlayer(v)"
+          @share="openPlayer(v)"
+        />
       </div>
 
       <!-- 有内容：画布 .feedlist（padding 34 12 12） -->
@@ -313,6 +370,31 @@ onMounted(async () => {
         @action="goPost"
       />
     </div>
+    <div v-if="videoToast" class="nc-toast" role="status">{{ videoToast }}</div>
+    <VideoPickerSheet
+      v-if="pickerVisible"
+      :initial-mode="pickerMode"
+      @publish="publishPicked"
+      @link="publishLink"
+      @close="pickerVisible = false"
+    />
+    <VideoTooLargeDialog
+      v-if="tooLarge"
+      :file-name="tooLarge.name"
+      :size-bytes="tooLarge.size"
+      @replace="replaceTooLargeVideo"
+      @trim="trimTooLargeVideo"
+      @close="tooLarge = null"
+    />
+    <VideoPlayerFull
+      v-if="selectedVideo && playerSrc"
+      :src="playerSrc"
+      :duration-sec="selectedVideo.durationSec"
+      :caption="selectedVideo.caption"
+      :liked="likedVideos.has(selectedVideo.q)"
+      @close="closePlayer"
+      @like="likePlayer"
+    />
   </section>
 </template>
 
@@ -391,13 +473,11 @@ onMounted(async () => {
 
 .nc-circle-card { border: 1px solid var(--border); border-radius: 12px; }
 
-/* 批次2视觉接线 */.c-feedtop__acts { display: flex; align-items: center; gap: 2px; }
+/* 批次2视觉接线 */
+.c-feedtop__acts { display: flex; align-items: center; gap: 2px; }
+/* 顶栏按钮在 acts 里按横排走，不叠在同一位置 */
+.c-feedtop__acts .c-feedtop__cam { position: static; }
 .c-videos { display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 0; }
-.c-video-card { border: 1px solid var(--row-line); border-radius: 10px; overflow: hidden; background: var(--surface); }
-.c-video-card video { display: block; width: 100%; max-height: 360px; background: #000; }
-.c-video-card__ph { display: flex; align-items: center; justify-content: center; height: 160px; color: var(--text-tertiary); font-size: 13px; background: var(--surface-tint); }
-.c-video-card__meta { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
-.c-video-card__dur { font-size: 11px; color: var(--text-tertiary); }
-.c-video-card__cap { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-ventry { padding: 12px 12px 0; }
 </style>
 

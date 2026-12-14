@@ -8,9 +8,9 @@ import router from '../router'
 // me-phrase-reveal 全部废除；加好友汇聚页改成直接落 NC号页。
 // 原始 59 条契约 − 6 条废除 + settings-font 字体页 = 55 条；
 // 名字与路径不能重，兼容重定向不挤进契约里。
-describe('路由总表 · 66 条契约', () => {
-  it('恰好 66 条（55 条原契约 + 社交 9 页 + 视频号 2 页）', () => {
-    expect(ROUTE_SPECS.length).toBe(66)
+describe('路由总表 · 67 条契约', () => {
+  it('恰好 67 条（55 条原契约 + 社交 9 页 + 视频号 3 页）', () => {
+    expect(ROUTE_SPECS.length).toBe(67)
   })
 
   it('废除路由确实不存在（welcome/lock/unlock/logout/identity-scan/me-phrase-reveal）', () => {

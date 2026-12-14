@@ -396,6 +396,8 @@ export async function setCircleLike(q: string, act: 'like' | 'unlike'): Promise<
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.CIRCLE_LIKE,
     [[TAGS.query, q], [TAGS.version, '1']], content)
   relay.publish(ev)
+  // 离线/无回环时也要记住自己的点赞：直接走一次本机接收，保证刷新后状态不丢。
+  try { await receiveCircleEvent(ev) } catch { /* 本机落盘失败不阻断发布 */ }
   return ev
 }
 
@@ -450,4 +452,46 @@ export async function receiveCircleEvent(ev: WireEvent): Promise<boolean> {
     return true
   }
   return false
+}
+
+// ---------- 视频号公开视频：明文评论（P1） ----------
+// 只用于 public 视频：不依赖 postKey，内容明文可被任何拿到清单的人读取；
+// 事件仍走 buildSignedEvent 签名，作者身份可验证。现有 1020 加密评论逻辑不受影响。
+
+const PUBLIC_VIDEO_COMMENTS_KEY = 'video:comments:'
+
+export interface PublicVideoComment {
+  id: string
+  q: string
+  from: string
+  text: string
+  ts: number
+  public: true
+}
+
+/** 给公开视频写一条明文评论：签名事件上中继 + 本机 KV 保留最近 200 条。 */
+export async function addPublicVideoComment(q: string, text: string): Promise<WireEvent | null> {
+  const id = await getIdentity()
+  const body = String(text || '').trim().slice(0, 500)
+  if (!id || !q || !body) return null
+  const ts = Date.now()
+  const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.CIRCLE_COMMENT,
+    [[TAGS.query, q], [TAGS.version, '1']],
+    JSON.stringify({ q, from: id.edPubHex, text: body, ts, public: true }))
+  const row: PublicVideoComment = { id: ev.id, q, from: id.edPubHex, text: body, ts, public: true }
+  const key = PUBLIC_VIDEO_COMMENTS_KEY + q
+  const list = (await getKV<PublicVideoComment[]>(key)) || []
+  const next = [...list.filter(c => c.id !== row.id), row]
+    .sort((a, b) => a.ts - b.ts)
+    .slice(-200)
+  await setKV(key, next)
+  relay.publish(ev)
+  return ev
+}
+
+/** 读某条公开视频的明文评论，按时间倒序（最新在前）。 */
+export async function listPublicVideoComments(q: string): Promise<PublicVideoComment[]> {
+  if (!q) return []
+  const list = (await getKV<PublicVideoComment[]>(PUBLIC_VIDEO_COMMENTS_KEY + q)) || []
+  return [...list].sort((a, b) => b.ts - a.ts)
 }

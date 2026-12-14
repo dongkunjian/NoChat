@@ -9,6 +9,8 @@ import {
   publishCircleVideo, publishCircleVideoLink, fetchCircleVideos, fetchPublicVideos, fetchAuthorVideos, readLocalVideos, getLocalVideoBlob,
   VIDEO_MAX_BYTES, VIDEO_CHUNK_BYTES, localVideoKey
 } from '../core/circle-video'
+import { addPublicVideoComment, listPublicVideoComments, setCircleLike } from '../core/circle'
+import { getKV } from '../core/db'
 
 async function useIdentity(id: IdentityKeys): Promise<void> {
   await saveIdentity({ ...id, recoveryConfirmed: true, createdAt: Date.now() })
@@ -142,14 +144,36 @@ describe('P0-3 圈子短视频', () => {
     await expect(publishCircleVideoLink({ url: '' })).rejects.toThrow(/invalid video url/)
   })
 
-  it('回读拼装：从 relay 重放清单+分片，能解出同一视频', async () => {
+  it('回读拼装：从 relay 重放清单+分片，能解出同一视频，进度回调递增到收齐', async () => {
     const blob = makeBlob(100 * 1024)
     const r = await publishCircleVideo(blob, { durationSec: 5, caption: '回读' })
-    const videos = await fetchCircleVideos({ ttlMs: 20 })
+    const progress: Array<{ q: string; received: number; total: number; bytes: number }> = []
+    const videos = await fetchCircleVideos({ ttlMs: 20, onProgress: p => progress.push(p) })
+    expect(progress.length).toBeGreaterThan(0)
+    expect(progress.every(p => p.q === r.q && p.total === 3)).toBe(true)
+    expect(progress[progress.length - 1].received).toBe(3)
+    expect(progress[progress.length - 1].bytes).toBe(100 * 1024)
     const got = videos.find(v => v.q === r.q)
     expect(got).toBeTruthy()
     expect(got!.caption).toBe('回读')
     expect(got!.size).toBe(100 * 1024)
     expect(got!.durationSec).toBe(5)
+  })
+
+  it('点赞落本机：setCircleLike 后刷新仍能读到', async () => {
+    const q = 'l'.repeat(32)
+    expect(await setCircleLike(q, 'like')).toBeTruthy()
+    const rows = await getKV<Array<{ q: string; act: string }>>('circle:likes')
+    expect(rows?.some(r => r.q === q && r.act === 'like')).toBe(true)
+  })
+
+  it('公开视频评论：明文发布、本机可读、按时间倒序', async () => {
+    const q = 'p'.repeat(32)
+    expect(await addPublicVideoComment(q, '第一条')).toBeTruthy()
+    await new Promise(r => setTimeout(r, 2))
+    expect(await addPublicVideoComment(q, '第二条')).toBeTruthy()
+    const list = await listPublicVideoComments(q)
+    expect(list.map(c => c.text).slice(0, 2)).toEqual(['第二条', '第一条'])
+    expect(list.every(c => c.public === true && c.q === q)).toBe(true)
   })
 })
