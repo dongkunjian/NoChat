@@ -316,4 +316,5 @@ export const de = {
   'me.p2p.test': "Lokaler Selbsttest",
   'me.p2p.testOk': "Lokaler Test bestanden ({ms} ms). Für Produktion sind ≥60 % im Feldtest nötig.",
   'me.p2p.testFail': "Lokaler Selbsttest fehlgeschlagen",
+  'fork.mirrorNote': "Dies ist ein Community-Spiegel, kein offizieller Einstieg. Für Updates und Sicherheit gelten der Quellcode und die Spiegel, denen du vertraust.",
 } satisfies Record<MessageKey, string>

@@ -316,4 +316,5 @@ export const ja = {
   'me.p2p.test': "ローカル接続セルフテスト",
   'me.p2p.testOk': "ローカルテスト成功（{ms}ms）。本番化には実機で60%以上の成功率が必要です。",
   'me.p2p.testFail': "ローカルテスト失敗",
+  'fork.mirrorNote': "これはコミュニティのミラーであり、公式入口ではありません。更新と安全性はソースコードと信頼できるミラーを基準にしてください。",
 } satisfies Record<MessageKey, string>

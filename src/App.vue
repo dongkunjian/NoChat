@@ -8,6 +8,7 @@ import { applyTheme, watchSystemTheme } from './core/theme'
 import { applyFontScale } from './core/font-size'
 import { deviceType } from './core/device'
 import { resolveLanding } from './router'
+import { DEFAULT_ORIGIN, LEGACY_ORIGIN } from './core/config'
 import { useI18n } from './i18n/composables/useI18n'
 import {
   onIncoming, onEnded, acceptIncoming, rejectIncoming, endCall, getState, prewarmIce,
@@ -30,6 +31,18 @@ const isPhone = deviceType() === 'phone'
 // manifest 安装图标仍保留 PNG（iOS/安卓加桌面强制要位图，SVG 会丢图标），不走页面加载路径。
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-logo-vector.svg')
 const myAvatar = ref('')
+// Fork 治理：非官方域名显示社区镜像提示（不改功能，只做诚实告知）。
+const mirrorNotice = ref(false)
+try {
+  const host = location.host
+  const official = [DEFAULT_ORIGIN, LEGACY_ORIGIN].some(u => { try { return new URL(u).host === host } catch { return false } })
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) || location.protocol === 'file:'
+  if (!official && !local && !sessionStorage.getItem('nochat-mirror-notice-dismissed')) mirrorNotice.value = true
+} catch { /* 无 location 环境忽略 */ }
+function dismissMirrorNotice() {
+  mirrorNotice.value = false
+  try { sessionStorage.setItem('nochat-mirror-notice-dismissed', '1') } catch { /* noop */ }
+}
 
 const booting = ref(true)
 const phrase = ref('')
@@ -486,6 +499,11 @@ function onRoleButtonKey(e: KeyboardEvent) {
     </nav>
   </div>
 
+  <div v-if="mirrorNotice" class="nc-mirror-note" role="status">
+    <span class="nc-mirror-note__text">{{ t('fork.mirrorNote') }}</span>
+    <button type="button" class="nc-mirror-note__x" :aria-label="t('aria.close')" @click="dismissMirrorNotice">×</button>
+  </div>
+
   <div v-if="store.banner" class="nc-social-banner" role="status" @click="openBanner">
     <span class="nc-social-banner__text">{{ store.banner.text }}</span>
     <button type="button" class="nc-social-banner__x" :aria-label="t('aria.close')" @click.stop="store.clearBanner()">×</button>
@@ -558,6 +576,9 @@ function onRoleButtonKey(e: KeyboardEvent) {
 .nc-incoming__accept { background: var(--primary); color: var(--on-primary); }
 .nc-call-fade-enter-active, .nc-call-fade-leave-active { transition: opacity 0.2s; }
 .nc-call-fade-enter-from, .nc-call-fade-leave-to { opacity: 0; }
+.nc-mirror-note { position: fixed; top: 0; left: 0; right: 0; z-index: 259; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #fff8e5; color: #7a5b00; font-size: 12px; }
+.nc-mirror-note__text { flex: 1; min-width: 0; }
+.nc-mirror-note__x { border: 0; background: transparent; color: #7a5b00; font-size: 18px; cursor: pointer; }
 .nc-social-banner {
   position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
   z-index: 260; display: flex; align-items: center; gap: var(--space-3);

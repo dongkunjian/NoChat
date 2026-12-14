@@ -1336,4 +1336,5 @@ export const zhTW = {
   'me.p2p.test': "本機連通自檢",
   'me.p2p.testOk': "本機自檢通過（{ms}ms）；跨網路成功率需真機群測≥60%才准生產化",
   'me.p2p.testFail': "本機自檢未通過",
+  'fork.mirrorNote': "這是社群鏡像站點，不是官方入口；更新與安全請以原始碼和你信任的鏡像為準。",
 } satisfies Record<MessageKey, string>

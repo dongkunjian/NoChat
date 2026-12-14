@@ -1333,4 +1333,5 @@ export const zhCN = {
   'me.p2p.test': "本机连通自检",
   'me.p2p.testOk': "本机自检通过（{ms}ms）；跨网络成功率需真机群测≥60%才准生产化",
   'me.p2p.testFail': "本机自检未通过",
+  'fork.mirrorNote': "这是社区镜像站点，不是官方入口；更新与安全请以源码和你信任的镜像为准。",
 } as const

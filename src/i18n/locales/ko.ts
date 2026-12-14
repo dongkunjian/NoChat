@@ -316,4 +316,5 @@ export const ko = {
   'me.p2p.test': "로컬 연결 자체 테스트",
   'me.p2p.testOk': "로컬 테스트 통과({ms}ms). 실제 기기 60% 이상 성공해야 정식화 가능.",
   'me.p2p.testFail': "로컬 테스트 실패",
+  'fork.mirrorNote': "이곳은 커뮤니티 미러이며 공식 진입점이 아닙니다. 업데이트와 보안은 소스 코드와 신뢰하는 미러를 기준으로 하세요.",
 } satisfies Record<MessageKey, string>

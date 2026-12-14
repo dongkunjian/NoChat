@@ -1411,4 +1411,5 @@ export const en = {
   'me.p2p.test': "Local connectivity self-test",
   'me.p2p.testOk': "Local test passed ({ms}ms). Cross-network success needs ≥60% in real-device testing before production.",
   'me.p2p.testFail': "Local self-test failed",
+  'fork.mirrorNote': "This is a community mirror, not the official entry. For updates and security, trust the source code and mirrors you choose.",
 } satisfies Record<MessageKey, string>

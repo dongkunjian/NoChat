@@ -317,4 +317,5 @@ export const pt = {
   'me.p2p.test': "Autoteste local",
   'me.p2p.testOk': "Teste local aprovado ({ms} ms). Para produção exige ≥60% em testes reais.",
   'me.p2p.testFail': "Autoteste local falhou",
+  'fork.mirrorNote': "Este é um espelho comunitário, não a entrada oficial. Para atualizações e segurança, confie no código-fonte e nos espelhos que você escolher.",
 } satisfies Record<MessageKey, string>
