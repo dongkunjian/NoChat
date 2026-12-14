@@ -4,7 +4,7 @@ import NcIcon from '../components/NcIcon.vue'
 // 画布口径：navbar「群聊信息」+ 右侧三点；白卡 profile-hero（群头像 66、群名 19-600、「N 位成员」13）；
 // 成员格 5 列（44 头像 + 11 号名字，末尾「添加」）；四格：群公告 查看 › / 群昵称 › /
 // 消息免打扰（关）/ 置顶聊天；底部整宽描边按钮「群管理」（红字红边，只有群主看得到）。
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
@@ -59,7 +59,7 @@ async function loadRolesAndNick() {
 }
 
 function nameOf(pub: string): string {
-  if (pub === store.myPub) return '我'
+  if (pub === store.myPub) return t('me.title')
   const c = store.contactList.find(x => x.pubkey === pub)
   return c?.remark || c?.profile?.displayName || t('common.unnamedFriend')
 }
@@ -68,25 +68,42 @@ function avatarOf(pub: string): string {
 }
 
 const menuOpen = ref(false)
+const leaveOpen = ref(false)
+const leaving = ref(false)
 
 function back() { router.push(`/group/${gid.value}`) }
 function go(path: string) { router.push(`/group/${gid.value}/${path}`) }
+function closeLeave() { leaveOpen.value = false }
+function openLeave() { menuOpen.value = false; leaveOpen.value = true }
+/** 确认后才真正退群：复用既有 store.leaveGroup（与 GroupView.leave 同一路径），再回消息页 */
+async function confirmLeave() {
+  if (leaving.value) return
+  leaving.value = true
+  leaveOpen.value = false
+  try {
+    await store.leaveGroup(gid.value)
+    router.push('/messages')
+  } finally { leaving.value = false }
+}
+function onKeydown(e: KeyboardEvent) { if (e.key === 'Escape' && leaveOpen.value) closeLeave() }
 
 onMounted(async () => {
+  window.addEventListener('keydown', onKeydown)
   await store.refresh()
   loadPrefs()
   await loadRolesAndNick()
 })
+onUnmounted(() => { window.removeEventListener('keydown', onKeydown) })
 </script>
 
 <template>
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
-      <button class="nc-icon-btn" aria-label="返回" @click="back">
+      <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="back">
         <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('group.info.title') }}</span>
-      <button class="nc-icon-btn g-more" aria-label="更多" @click="menuOpen = true">
+      <button class="nc-icon-btn g-more" :aria-label="t('common.more')" @click="menuOpen = true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
       </button>
     </header>
@@ -109,7 +126,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="nc-section-label">群成员</div>
+      <div class="nc-section-label">{{ t('group.members') }}</div>
       <!-- 画布 .mem-grid：5 列、gap 14 8、padding 16 10、白卡 radius 10、底部 16 -->
       <div class="g-mem-grid">
         <button
@@ -161,7 +178,20 @@ onMounted(async () => {
       <div class="nc-sheet">
         <div class="nc-menu">
           <button @click="menuOpen = false; go('qr')">{{ t('group.qrCode') }}</button>
-          <button class="g-menu-danger" @click="menuOpen = false; go('leave')">{{ t('group.info.leave') }}</button>
+          <button class="g-menu-danger" @click="openLeave">{{ t('group.info.leave') }}</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 退群二次确认（危险操作独立确认；取消回到群资料） -->
+    <div v-if="leaveOpen" class="nc-overlay nc-overlay--center" role="dialog" aria-modal="true" @click.self="closeLeave">
+      <div class="nc-sheet g-leave">
+        <div class="g-leave__title">{{ t('group.leave.title') }}</div>
+        <p class="g-leave__desc">{{ t('group.leave.desc1') }}<br />{{ t('group.leave.desc2') }}</p>
+        <p v-if="leaving" class="g-leave__desc">正在退出…</p>
+        <div class="g-leave__btns">
+          <button class="g-leave__btn" :disabled="leaving" @click="closeLeave">{{ t('group.leave.cancel') }}</button>
+          <button class="g-leave__btn g-leave__btn--danger" :disabled="leaving" @click="confirmLeave">{{ t('group.leave.confirm') }}</button>
         </div>
       </div>
     </div>
@@ -214,6 +244,15 @@ onMounted(async () => {
   font-size: 15px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit;
 }
 .g-menu-danger { color: var(--danger); }
+
+/* 退群确认弹层 */
+.g-leave { width: min(330px, calc(100vw - 48px)); padding: 20px 18px 16px; text-align: center; }
+.g-leave__title { font-size: 17px; font-weight: 700; color: var(--text); }
+.g-leave__desc { margin: 10px 0 0; font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.g-leave__btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.g-leave__btn { min-height: 44px; border: 0; border-radius: 10px; background: var(--bg-subtle); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.g-leave__btn:disabled { opacity: .5; cursor: default; }
+.g-leave__btn--danger { background: var(--danger); color: #fff; }
 
 /* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
 .nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }

@@ -577,11 +577,16 @@ onUnmounted(() => {
   background: #000;
 }
 
+/* 兜底态底层也换成设计稿的深色相机底，避免圆角/滚动处透出纯黑 */
+.nc-scan--fallback { background: #12161B; }
+
 /* 取景层（NC-409 · 390×844 基准）：整块水平居中 + 距顶 286px（390 宽 → x91），取景框 208×208 */
 .nc-scan__view {
   position: absolute;
   left: 50%;
+  /* 390×844 基准：距顶 286px；矮屏按 33.9vh 收缩，避免取景框压到底部工具条 */
   top: 286px;
+  top: clamp(160px, 33.9vh, 286px);
   z-index: 2;
   width: 208px;
   height: 208px;
