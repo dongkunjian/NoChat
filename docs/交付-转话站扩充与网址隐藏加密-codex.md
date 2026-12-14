@@ -76,8 +76,15 @@
 | `i18n` / `relay-vault` / `relay-seed` / `p2p-relay-poc` | ✅ 21 项 |
 | 全量测试 | 本轮未重跑（机器 CPU 100% 时既有 `multi-device` T1/T9 会时序抖动）；建议空闲机器跑一次 `pnpm test` |
 
+## 追加：长视频外部存储桥（本次完成）
+
+- `circle-video.ts` 清单新增可选 `source: {type:'url', url, sha256?, size?}`；`chunkCount=0` 表示链接模式。
+- 新增 `publishCircleVideoLink({url, mime?, durationSec?, caption?, sha256?, size?})`：只发布一条 1024 清单（无 1025 分片），文案仍用 postKey 加密，钥匙仍逐通讯录信封。
+- 回读：`fetchCircleVideos()` 遇到 source 直接返回 `remoteUrl`，UI 视频卡片可直接播放外部 URL。
+- 圈子页新增「视频链接」按钮（粘贴 https 链接）；时长/文案可选。
+- 测试增至 8 项：链接清单无分片、wire 无明文文案、回读 remoteUrl、非法 URL 拒绝。
+
 ## 仍未完成（前单 P1/P2 大项）
 
-- 圈子长视频外部存储桥（Blossom/R2/IPFS）与流式播放。
-- 视频号 public feed / 关注 / 作者主页。
+- 视频号 public feed / 关注 / 作者主页（长视频链接桥已完成，流式 AES 分段解密播放未做）。
 - 用户互助转话站生产化（需真机打洞成功率验证 + 数据通道承载设计）。

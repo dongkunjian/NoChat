@@ -317,4 +317,8 @@ export const de = {
   'me.p2p.testOk': "Lokaler Test bestanden ({ms} ms). Für Produktion sind ≥60 % im Feldtest nötig.",
   'me.p2p.testFail': "Lokaler Selbsttest fehlgeschlagen",
   'fork.mirrorNote': "Dies ist ein Community-Spiegel, kein offizieller Einstieg. Für Updates und Sicherheit gelten der Quellcode und die Spiegel, denen du vertraust.",
+  'circle.video.link': "Videolink",
+  'circle.video.linkPrompt': "Videolink einfügen (https)",
+  'circle.video.linkInvalid': "Ungültiger Link",
+  'circle.video.linkHint': "Lange Videos können extern liegen; geteilt werden nur verschlüsselte Metadaten.",
 } satisfies Record<MessageKey, string>

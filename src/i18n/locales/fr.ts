@@ -317,4 +317,8 @@ export const fr = {
   'me.p2p.testOk': "Test local réussi ({ms} ms). La production exige ≥60 % en conditions réelles.",
   'me.p2p.testFail': "Auto-test local échoué",
   'fork.mirrorNote': "Ceci est un miroir communautaire, pas l’entrée officielle. Pour les mises à jour et la sécurité, fiez-vous au code source et aux miroirs que vous choisissez.",
+  'circle.video.link': "Lien vidéo",
+  'circle.video.linkPrompt': "Coller un lien vidéo (https)",
+  'circle.video.linkInvalid': "Lien invalide",
+  'circle.video.linkHint': "Les vidéos longues peuvent rester sur un stockage externe ; seules des métadonnées chiffrées sont partagées.",
 } satisfies Record<MessageKey, string>

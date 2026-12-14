@@ -1337,4 +1337,8 @@ export const zhTW = {
   'me.p2p.testOk': "本機自檢通過（{ms}ms）；跨網路成功率需真機群測≥60%才准生產化",
   'me.p2p.testFail': "本機自檢未通過",
   'fork.mirrorNote': "這是社群鏡像站點，不是官方入口；更新與安全請以原始碼和你信任的鏡像為準。",
+  'circle.video.link': "影片連結",
+  'circle.video.linkPrompt': "貼上影片連結（https 開頭）",
+  'circle.video.linkInvalid': "連結格式不對",
+  'circle.video.linkHint': "長影片可放外部儲存，清單只傳加密資訊。",
 } satisfies Record<MessageKey, string>

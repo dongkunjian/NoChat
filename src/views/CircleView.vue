@@ -18,7 +18,7 @@ import { useI18n } from '../i18n/composables/useI18n'
 import { getProfile } from '../core/db'
 import { loadCirclePosts, type CirclePost as CoreCirclePost } from '../core/circle'
 import {
-  publishCircleVideo, readLocalVideos, fetchCircleVideos, getLocalVideoBlob,
+  publishCircleVideo, publishCircleVideoLink, readLocalVideos, fetchCircleVideos, getLocalVideoBlob,
   VIDEO_MAX_BYTES, type CircleVideo
 } from '../core/circle-video'
 
@@ -104,6 +104,19 @@ async function loadVideos() {
   } catch { /* 离线时本机视频照常显示 */ }
 }
 
+async function addVideoLink() {
+  const url = window.prompt(t('circle.video.linkPrompt'))
+  if (!url) return
+  if (!/^https?:\/\//i.test(url.trim())) { flashVideo(t('circle.video.linkInvalid')); return }
+  videoBusy.value = true
+  try {
+    await publishCircleVideoLink({ url: url.trim(), mime: 'video/mp4' })
+    await loadVideos()
+    flashVideo(t('circle.video.posted'))
+  } catch { flashVideo(t('circle.video.failed')) }
+  finally { videoBusy.value = false }
+}
+
 async function onVideoFile(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
@@ -171,6 +184,9 @@ onMounted(async () => {
       </button>
       <span class="c-feedtop__title">{{ t('home.tab.circle') }}</span>
       <div class="c-feedtop__acts">
+        <button class="nc-icon-btn c-feedtop__cam" :aria-label="t('circle.video.link')" @click="addVideoLink">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
+        </button>
         <label class="nc-icon-btn c-feedtop__cam" :aria-label="t('circle.video.post')">
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/></svg>
           <input ref="videoInput" type="file" accept="video/*" class="nc-u-hidden" @change="onVideoFile" />
@@ -200,7 +216,7 @@ onMounted(async () => {
       <!-- P0-3：圈子短视频 -->
       <div v-if="videos.length" class="c-videos">
         <div v-for="v in videos" :key="v.q" class="c-video-card">
-          <video v-if="v.localUrl" :src="v.localUrl" controls preload="metadata" playsinline></video>
+          <video v-if="v.localUrl || v.remoteUrl" :src="v.localUrl || v.remoteUrl" controls preload="metadata" playsinline></video>
           <div v-else class="c-video-card__ph">{{ t('circle.video.loading') }}</div>
           <div class="c-video-card__meta">
             <span class="c-video-card__dur">{{ Math.round(v.durationSec) }}s</span>

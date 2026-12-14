@@ -318,4 +318,8 @@ export const pt = {
   'me.p2p.testOk': "Teste local aprovado ({ms} ms). Para produção exige ≥60% em testes reais.",
   'me.p2p.testFail': "Autoteste local falhou",
   'fork.mirrorNote': "Este é um espelho comunitário, não a entrada oficial. Para atualizações e segurança, confie no código-fonte e nos espelhos que você escolher.",
+  'circle.video.link': "Link de vídeo",
+  'circle.video.linkPrompt': "Cole um link de vídeo (https)",
+  'circle.video.linkInvalid': "Link inválido",
+  'circle.video.linkHint': "Vídeos longos podem ficar em armazenamento externo; só metadados cifrados são compartilhados.",
 } satisfies Record<MessageKey, string>

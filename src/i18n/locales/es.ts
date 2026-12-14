@@ -318,4 +318,8 @@ export const es = {
   'me.p2p.testOk': "Prueba local superada ({ms} ms). Para producción se exige ≥60 % en pruebas reales.",
   'me.p2p.testFail': "Autoprueba local fallida",
   'fork.mirrorNote': "Este es un espejo comunitario, no la entrada oficial. Para actualizaciones y seguridad, confía en el código fuente y en los espejos que elijas.",
+  'circle.video.link': "Enlace de vídeo",
+  'circle.video.linkPrompt': "Pega un enlace de vídeo (https)",
+  'circle.video.linkInvalid': "Enlace no válido",
+  'circle.video.linkHint': "Los vídeos largos pueden estar en almacenamiento externo; solo se comparten metadatos cifrados.",
 } satisfies Record<MessageKey, string>

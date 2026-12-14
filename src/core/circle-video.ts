@@ -28,6 +28,8 @@ export interface CircleVideoManifest {
   durationSec: number
   chunkCount: number
   chunkHashes: string[]      // 每片 SHA256 前 16 hex
+  /** P1 长视频桥：视频本体在外部 URL，清单只传加密元数据（chunkCount=0）。 */
+  source?: { type: 'url' | 'ipfs' | 'blossom'; url: string; sha256?: string; size?: number }
   captionCipher: string      // 用 postKey 加密的文案
   env: string[]              // 逐人 postKey 信封
   sig: string
@@ -42,6 +44,7 @@ export interface CircleVideo {
   durationSec: number
   caption: string
   localUrl?: string          // 本地 object URL（播放用）
+  remoteUrl?: string         // 外部存储桥 URL（长视频流式/直接播放）
   cachedFrom: 'self' | 'relay'
 }
 
@@ -58,7 +61,8 @@ async function sha256Hex(data: string | Uint8Array): Promise<string> {
 
 function manifestCanonical(m: Omit<CircleVideoManifest, 'sig'>): string {
   return [m.q, m.author, String(m.createdAt), m.mime, String(m.size), String(m.durationSec),
-    String(m.chunkCount), m.chunkHashes.join(','), m.captionCipher].join('|')
+    String(m.chunkCount), m.chunkHashes.join(','), m.captionCipher,
+    m.source ? [m.source.type, m.source.url, m.source.sha256 || '', String(m.source.size || 0)].join(':') : ''].join('|')
 }
 
 function b64ToBytes(b64: string): Uint8Array {
@@ -146,11 +150,60 @@ export async function publishCircleVideo(blob: Blob, opts: {
   return { q, video, manifestEvent, chunkEvents, chunksPublished }
 }
 
+/**
+ * P1 长视频桥：视频本体放在外部 URL（Blossom/R2/IPFS 网关等），清单只传加密元数据。
+ * 不校验 URL 内容（无法在浏览器确认大小），只要求 https/http；sha256 可选，供客户端自行校验。
+ */
+export async function publishCircleVideoLink(input: {
+  url: string; mime?: string; durationSec?: number; caption?: string; sha256?: string; size?: number
+}): Promise<{ q: string; video: CircleVideo; manifestEvent: WireEvent }> {
+  const id = await getIdentity()
+  if (!id) throw new Error('no identity')
+  const url = String(input.url || '').trim()
+  if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new Error('invalid video url')
+  const q = randomHex(16)
+  const createdAt = Date.now()
+  const postKey = randomB64(32)
+  const captionCipher = await encryptSym(postKey, (input.caption || '').slice(0, 200))
+  const mime = input.mime || 'video/mp4'
+  const durationSec = Math.max(0, Math.round(input.durationSec || 0))
+  const size = Math.max(0, Math.round(input.size || 0))
+  const recipients = new Set<string>([id.xPubHex])
+  for (const c of await listContacts()) if (c.pubkey && c.profile?.xpub) recipients.add(c.profile.xpub)
+  const env: string[] = []
+  for (const xpub of recipients) env.push(await encryptFor(xpub, JSON.stringify({ postKey, postQ: q } as VideoKeyEnvelope)))
+  const manifest: CircleVideoManifest = {
+    v: 1, q, author: id.edPubHex, createdAt, mime, size, durationSec,
+    chunkCount: 0, chunkHashes: [], captionCipher, env, sig: '',
+    source: { type: 'url', url, sha256: input.sha256 || '', size }
+  }
+  manifest.sig = await sign(id.edSeedHex, manifestCanonical(manifest))
+  const expireAtSec = Math.floor((Date.now() + CIRCLE_TTL_MS) / 1000)
+  const manifestEvent = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.CIRCLE_VIDEO_MANIFEST,
+    circleVideoManifestTags({ q, author: id.edPubHex, chunks: 0, durationSec, expireAtSec }),
+    JSON.stringify(manifest))
+  relay.publish(manifestEvent)
+  const video: CircleVideo = {
+    q, author: id.edPubHex, createdAt, mime, size, durationSec,
+    caption: (input.caption || '').slice(0, 200), remoteUrl: url, cachedFrom: 'self'
+  }
+  await saveLocalVideo(video, new Blob([], { type: mime }))
+  await saveVideoKey(q, postKey)
+  await setKV(MANIFESTS_KEY + ":" + q, manifest)
+  return { q, video, manifestEvent }
+}
+
 function parseManifest(content: string): CircleVideoManifest | null {
   try {
     const m = JSON.parse(content) as CircleVideoManifest
     if (!m || m.v !== 1 || typeof m.q !== 'string' || typeof m.author !== 'string') return null
     if (!Array.isArray(m.chunkHashes) || !Array.isArray(m.env)) return null
+    const hasSource = !!m.source && typeof m.source.url === 'string' && /^https?:\/\//i.test(m.source.url)
+    if (hasSource) {
+      if (m.chunkCount !== 0 || m.chunkHashes.length !== 0) return null
+      if (typeof m.size !== 'number' || m.size < 0) return null
+      return m
+    }
     if (m.chunkHashes.length !== m.chunkCount || m.chunkCount <= 0) return null
     if (typeof m.size !== 'number' || m.size <= 0 || m.size > VIDEO_MAX_BYTES) return null
     return m
@@ -225,6 +278,24 @@ export async function fetchCircleVideos(opts: { ttlMs?: number; sinceSec?: numbe
 async function assembleVideo(m: CircleVideoManifest, ttlMs: number): Promise<CircleVideo | null> {
   const id = await getIdentity()
   if (!id) return null
+  // P1 长视频桥：manifest 指向外部 URL，不需要拉分片。
+  if (m.source) {
+    let postKey = ''
+    for (const env of m.env) {
+      try {
+        const e = JSON.parse(await decryptFrom(id.xSeedHex, env)) as VideoKeyEnvelope
+        if (e.postQ === m.q && typeof e.postKey === 'string') { postKey = e.postKey; break }
+      } catch { /* 别人的信封 */ }
+    }
+    if (!postKey) return null
+    let caption = ''
+    try { caption = await decryptSym(postKey, m.captionCipher) } catch { /* 无文案 */ }
+    await saveVideoKey(m.q, postKey)
+    return {
+      q: m.q, author: m.author, createdAt: m.createdAt, mime: m.mime, size: m.size,
+      durationSec: m.durationSec, caption, remoteUrl: m.source.url, cachedFrom: 'relay'
+    }
+  }
   const chunkContents: Array<string | undefined> = new Array(m.chunkCount)
   const off = relay.queryOnce(
     [{ kinds: [EVENT_KIND.CIRCLE_VIDEO_CHUNK], '#q': [m.q] }],

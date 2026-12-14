@@ -317,4 +317,8 @@ export const ja = {
   'me.p2p.testOk': "ローカルテスト成功（{ms}ms）。本番化には実機で60%以上の成功率が必要です。",
   'me.p2p.testFail': "ローカルテスト失敗",
   'fork.mirrorNote': "これはコミュニティのミラーであり、公式入口ではありません。更新と安全性はソースコードと信頼できるミラーを基準にしてください。",
+  'circle.video.link': "動画リンク",
+  'circle.video.linkPrompt': "動画リンクを貼り付け（https）",
+  'circle.video.linkInvalid': "リンク形式が不正です",
+  'circle.video.linkHint': "長い動画は外部ストレージに置けます。共有されるのは暗号化されたメタデータだけです。",
 } satisfies Record<MessageKey, string>

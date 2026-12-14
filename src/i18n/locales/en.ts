@@ -1412,4 +1412,8 @@ export const en = {
   'me.p2p.testOk': "Local test passed ({ms}ms). Cross-network success needs ≥60% in real-device testing before production.",
   'me.p2p.testFail': "Local self-test failed",
   'fork.mirrorNote': "This is a community mirror, not the official entry. For updates and security, trust the source code and mirrors you choose.",
+  'circle.video.link': "Video link",
+  'circle.video.linkPrompt': "Paste a video link (https)",
+  'circle.video.linkInvalid': "Invalid link",
+  'circle.video.linkHint': "Long videos can live on external storage; only encrypted metadata is shared.",
 } satisfies Record<MessageKey, string>

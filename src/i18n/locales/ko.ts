@@ -317,4 +317,8 @@ export const ko = {
   'me.p2p.testOk': "로컬 테스트 통과({ms}ms). 실제 기기 60% 이상 성공해야 정식화 가능.",
   'me.p2p.testFail': "로컬 테스트 실패",
   'fork.mirrorNote': "이곳은 커뮤니티 미러이며 공식 진입점이 아닙니다. 업데이트와 보안은 소스 코드와 신뢰하는 미러를 기준으로 하세요.",
+  'circle.video.link': "동영상 링크",
+  'circle.video.linkPrompt': "동영상 링크 붙여넣기 (https)",
+  'circle.video.linkInvalid': "링크 형식이 올바르지 않습니다",
+  'circle.video.linkHint': "긴 동영상은 외부 저장소에 둘 수 있으며 암호화된 메타데이터만 공유됩니다.",
 } satisfies Record<MessageKey, string>

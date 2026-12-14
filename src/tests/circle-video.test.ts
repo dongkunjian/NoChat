@@ -6,7 +6,7 @@ import { EVENT_KIND } from '../core/types'
 import type { IdentityKeys, WireEvent } from '../core/types'
 import { relay } from '../core/relay'
 import {
-  publishCircleVideo, fetchCircleVideos, readLocalVideos, getLocalVideoBlob,
+  publishCircleVideo, publishCircleVideoLink, fetchCircleVideos, readLocalVideos, getLocalVideoBlob,
   VIDEO_MAX_BYTES, VIDEO_CHUNK_BYTES, localVideoKey
 } from '../core/circle-video'
 
@@ -73,7 +73,7 @@ describe('P0-3 圈子短视频', () => {
     expect(await verify(manifest.author, manifest.sig, [
       manifest.q, manifest.author, String(manifest.createdAt), manifest.mime,
       String(manifest.size), String(manifest.durationSec), String(manifest.chunkCount),
-      manifest.chunkHashes.join(','), manifest.captionCipher
+      manifest.chunkHashes.join(','), manifest.captionCipher, ''
     ].join('|'))).toBe(true)
     expect(circleVideoManifestTags({ q: 'x', author: 'a', chunks: 1, durationSec: 1, expireAtSec: 1 }).length).toBeGreaterThan(0)
   })
@@ -94,6 +94,29 @@ describe('P0-3 圈子短视频', () => {
     expect(local.some(v => v.q === r.q)).toBe(true)
     expect(await getLocalVideoBlob(r.q)).toBeTruthy()
     expect(await localVideoKey(r.q)).toBeTruthy()
+  })
+
+  it('长视频外部链接：清单元数据加密、无分片事件、回读带 remoteUrl', async () => {
+    const r = await publishCircleVideoLink({ url: 'https://cdn.example.com/video.mp4', durationSec: 120, caption: '外部视频' })
+    expect(r.manifestEvent.kind).toBe(1024)
+    const manifest = JSON.parse(r.manifestEvent.content)
+    expect(manifest.chunkCount).toBe(0)
+    expect(manifest.source.url).toBe('https://cdn.example.com/video.mp4')
+    // 文案不出现在 wire
+    expect(r.manifestEvent.content).not.toContain('外部视频')
+    // 不发分片
+    expect(published.filter(e => e.kind === 1025)).toHaveLength(0)
+    // 回读
+    const videos = await fetchCircleVideos({ ttlMs: 20 })
+    const got = videos.find(v => v.q === r.q)
+    expect(got?.remoteUrl).toBe('https://cdn.example.com/video.mp4')
+    expect(got?.caption).toBe('外部视频')
+    expect(got?.durationSec).toBe(120)
+  })
+
+  it('长视频链接必须是 http(s)', async () => {
+    await expect(publishCircleVideoLink({ url: 'javascript:alert(1)' })).rejects.toThrow(/invalid video url/)
+    await expect(publishCircleVideoLink({ url: '' })).rejects.toThrow(/invalid video url/)
   })
 
   it('回读拼装：从 relay 重放清单+分片，能解出同一视频', async () => {
