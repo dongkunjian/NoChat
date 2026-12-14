@@ -33,7 +33,7 @@ import { bytesToPhrase } from '../core/mnemonic'
 import { fromHex } from '../core/crypto'
 import { loadMutualPubkeys, clearMutualPubkeys } from '../core/mutual'
 import type { Intro } from '../core/intro'
-import type { MeetProfile, MeetHello, MeetChat, MeetBadge } from '../core/meet'
+import type { MeetProfile, MeetHello, MeetChat, MeetBadge, MeetSendProgress } from '../core/meet'
 import {
   FONT_SCALE_KEY,
   FONT_SCALE_ORDER,
@@ -257,6 +257,13 @@ export const useAppStore = defineStore('app', () => {
         }
         return
       }
+      // MEET-35 分片：清单先入缓冲，分片收齐后才产生一条图片消息。
+      if (ev.kind === EVENT_KIND.MEET_MEDIA_MANIFEST) { await meetSvc.receiveMeetMediaManifest(ev); return }
+      if (ev.kind === EVENT_KIND.MEET_MEDIA_CHUNK) {
+        const m = await meetSvc.receiveMeetMediaChunk(ev)
+        if (m) { await refresh(); await notifyNewMessage(tr('notify.meetMessage'), '/meet/chat/' + ev.pub) }
+        return
+      }
       // 临时对话消息：p 指向本机临时身份时才归遇见处理。
       if (meetTempPub.value && ev.tags.some(t => t[0] === TAGS.recipient && t[1] === meetTempPub.value)) {
         const m = await meetSvc.receiveMeetMessage(ev)
@@ -409,7 +416,7 @@ export const useAppStore = defineStore('app', () => {
   async function meetSendMessage(
     tempPub: string,
     text = '',
-    opts: { type?: 'text' | 'emoji' | 'image'; media?: { mime: string; dataUrl: string } } = {}
+    opts: { type?: 'text' | 'emoji' | 'image'; media?: { mime: string; dataUrl: string }; onProgress?: (p: MeetSendProgress) => void } = {}
   ) {
     const msg = await meetSvc.sendMeetMessage(tempPub, text, opts)
     await refresh()

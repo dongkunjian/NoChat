@@ -6,7 +6,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { compressImage } from '../core/image'
 import { getProfile } from '../core/db'
-import { recallMessage, deleteMessageLocal, RECALL_WINDOW_MS } from '../core/chat'
+import { recallMessage, deleteMessageLocal, RECALL_WINDOW_MS, sendReadReceipt } from '../core/chat'
+import { loadReadTable, countReadersAt, type ReadTable } from '../core/read-receipts'
 import type { Contact, Message } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
 import {
@@ -290,6 +291,38 @@ const title = computed(() => isSelf.value
 const mutuals = ref<Contact[]>([])
 const isGroup = computed(() => (store.groupList || []).some(g => g.id === id.value))
 const showMutual = computed(() => !isSelf.value && !isGroup.value && !!peer.value)
+// ===== MSG-25 已读回执：只显示自己最后一条消息的状态；不显示“谁在线/谁正在看” =====
+const readTable = ref<ReadTable>({})
+const lastOwn = computed(() => [...store.messages].reverse().find(m => m.from === store.myPub && !m.recalled) || null)
+const readLabel = computed(() => {
+  if (!lastOwn.value) return ''
+  if (isGroup.value) {
+    const n = countReadersAt(readTable.value, store.myPub, lastOwn.value.ts)
+    return n > 0 ? `${n} 人已读` : '未读'
+  }
+  const e = readTable.value[id.value]
+  return e && e.msgTs >= lastOwn.value.ts ? '已读' : '未读'
+})
+let sentReceiptFor = ''
+
+async function refreshReadTable() {
+  try { readTable.value = await loadReadTable(id.value) } catch { readTable.value = {} }
+}
+
+/** 只在会话前台且收到新消息时回执一次；重复打开/乱序回执由 core 侧幂等。 */
+async function maybeSendReadReceipt() {
+  if (isSelf.value) return
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+  const incoming = [...store.messages].reverse().find(m => m.from !== store.myPub && !m.recalled)
+  if (!incoming || sentReceiptFor === incoming.id) return
+  sentReceiptFor = incoming.id
+  try { if (await sendReadReceipt(id.value, incoming.id)) await refreshReadTable() } catch { /* 离线不影响阅读 */ }
+}
+
+function onReadReceiptEvent(e: Event) {
+  const d = (e as CustomEvent).detail as { convId?: string } | undefined
+  if (d?.convId === id.value) void refreshReadTable()
+}
 
 async function loadMutualCount() {
   if (!showMutual.value) { mutuals.value = []; return }
@@ -480,12 +513,16 @@ const chatTimeLabel = computed(() => {
 })
 
 watch(() => store.messages.length, scrollBottom)
-watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
+watch(() => store.messages.map(m => m.id).join(','), () => { scrollBottom(); void refreshReadTable(); void maybeSendReadReceipt() })
+watch(id, () => { sentReceiptFor = '' ; readTable.value = {}; void refreshReadTable(); void maybeSendReadReceipt() })
 // 设置页打开自动翻译后，本聊天页对已有消息补一次翻译
 watch(autoTranslate, (on) => { if (on) void onAutoTranslateEnabled() })
 
 onMounted(async () => {
-  if (typeof window !== 'undefined') window.addEventListener('nochat:message-recalled', onMessageRecalledEvent)
+  if (typeof window !== 'undefined') {
+    window.addEventListener('nochat:message-recalled', onMessageRecalledEvent)
+    window.addEventListener('nochat:read-receipt', onReadReceiptEvent)
+  }
   if (autoTranslate.value) void onAutoTranslateEnabled()
   store.onDirectState((s) => { directState.value = s })
   if (isSelf.value) void store.refresh()
@@ -494,10 +531,15 @@ onMounted(async () => {
     myProfileData.value = { displayName: p?.displayName || '', avatar: p?.avatar || '' }
   } catch { /* 还没资料 */ }
   await store.loadMessages(id.value)
+  await refreshReadTable()
   scrollBottom()
+  void maybeSendReadReceipt()
 })
 onUnmounted(() => {
-  if (typeof window !== 'undefined') window.removeEventListener('nochat:message-recalled', onMessageRecalledEvent)
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('nochat:message-recalled', onMessageRecalledEvent)
+    window.removeEventListener('nochat:read-receipt', onReadReceiptEvent)
+  }
   if (timer) window.clearInterval(timer)
   if (recorder?.state === 'recording') recorder.stop()
   store.resetDirect()
@@ -618,6 +660,7 @@ onUnmounted(() => {
             </button>
             <div v-else class="nc-bubble">{{ m.plaintext || t('chat.msg.placeholder') }}</div>
           </template>
+          <span v-if="m.from === store.myPub && lastOwn && m.id === lastOwn.id" class="nc-read-state">{{ readLabel }}</span>
         </div>
       </div>
     </div>
@@ -746,6 +789,7 @@ onUnmounted(() => {
 
 /* ===== 消息能力包（批次 1）===== */
 .nc-msg__body { position: relative; }
+.nc-read-state { display: block; margin-top: 4px; text-align: right; font-size: 11px; color: var(--text-tertiary); }
 .nc-msg__select-hit { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 3; cursor: pointer; }
 .nc-select-check {
   display: inline-flex; align-items: center; justify-content: center; flex: none;

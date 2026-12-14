@@ -85,11 +85,11 @@ describe('EVENT_KIND 号段（03 §2.5）', () => {
     expect(new Set(values).size).toBe(values.length)
   })
 
-  it('没有落在别人的段里：圈子段 1018–1023、短视频段 1024–1025、控制段 1030–1037、群段 1040–1044、通话段 1050、社交段 1060–1064', () => {
+  it('没有落在别人的段里：圈子段 1018–1023、短视频段 1024–1025、控制段 1030–1038、群段 1040–1044、通话段 1050、社交段 1060–1066', () => {
     const inRange = (v: number, lo: number, hi: number) => v >= lo && v <= hi
     const allowed = (v: number) =>
-      inRange(v, 1001, 1023) || inRange(v, 1030, 1037) || inRange(v, 1040, 1044)
-      || inRange(v, 1024, 1025) || inRange(v, 1050, 1050) || inRange(v, 1060, 1064)
+      inRange(v, 1001, 1023) || inRange(v, 1030, 1038) || inRange(v, 1040, 1044)
+      || inRange(v, 1024, 1025) || inRange(v, 1050, 1050) || inRange(v, 1060, 1066)
     for (const [name, value] of Object.entries(EVENT_KIND)) {
       expect(allowed(value), `${name}=${value} 不在已登记号段内`).toBe(true)
     }
@@ -113,7 +113,10 @@ describe('EVENT_KIND 查询工具', () => {
     expect(isKnownKind(1001)).toBe(true)
     expect(isKnownKind(1018)).toBe(true)
     expect(isKnownKind(1037)).toBe(true)
-    expect(isKnownKind(1038)).toBe(false)  // 预留空号
+    expect(isKnownKind(1038)).toBe(true)   // MSG-25 已读回执（1034 已被分片占用后改号）
+    expect(isKnownKind(1039)).toBe(false)  // 预留空号
+    expect(isKnownKind(1065)).toBe(true)   // 遇见媒体清单
+    expect(isKnownKind(1066)).toBe(true)   // 遇见媒体分片
     expect(isKnownKind(1024)).toBe(true)   // 短视频清单（P0-3 新占用）
     expect(isKnownKind(1025)).toBe(true)   // 短视频分片
     expect(isKnownKind(1026)).toBe(false)  // 短视频段后的空号
@@ -125,7 +128,9 @@ describe('EVENT_KIND 查询工具', () => {
     expect(kindName(1001)).toBe('DM')
     expect(kindName(1030)).toBe('MSG_RECALL')
     expect(kindName(1018)).toBe('CIRCLE_POST')
-    expect(kindName(1038)).toBeUndefined()
+    expect(kindName(1038)).toBe('MSG_READ')
+    expect(kindName(1065)).toBe('MEET_MEDIA_MANIFEST')
+    expect(kindName(1039)).toBeUndefined()
     expect(EVENT_KIND_NAME[1037]).toBe('WAKE_GRANT')
   })
 })

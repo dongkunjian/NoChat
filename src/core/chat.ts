@@ -8,6 +8,8 @@ import { EVENT_KIND, type Message, type MessageStatus, type WireEvent, type Memb
 import { relay, type AckResult } from './relay'
 import { randomUuid } from './capabilities'
 import { publishSelfSync, receiveSelfSync, syncGroupPut, syncGroupDel } from './sync'
+import { applyReadReceipt } from './read-receipts'
+import { getGroupRoles } from './group'
 
 // 消息快路径：本地先落库秒显；网络侧只做「尽力投递 + 有界重试」。
 // 只用 relay 现有公共 API：publish / publishWithAck / hasConnection / onOpen；不改 wire。
@@ -395,6 +397,80 @@ async function listGroupsCompat(): Promise<string[]> {
   return (await listGroups()).map(g => g.id)
 }
 
+
+// ---------- MSG-25 已读回执 ----------
+interface ReadReceiptPayload {
+  v: '1'
+  convId: string
+  upTo: string
+  ts: number
+}
+
+/**
+ * 发送已读回执：只对“本机收到的消息”回执。
+ * 单聊加密给对方的 xpub；群聊用群钥匙加密。事件号 1038（1034 已被 SHARD_REQ 占用）。
+ */
+export async function sendReadReceipt(convId: string, upTo: string): Promise<boolean> {
+  const id = await getIdentity()
+  if (!id || !convId || !upTo) return false
+  const target = await getMessage(upTo)
+  if (!target || target.convId !== convId) return false
+  const ts = Date.now()
+  const payload: ReadReceiptPayload = { v: '1', convId, upTo, ts }
+  let ev: WireEvent
+  if (target.kind === 'dm') {
+    if (target.from === id.edPubHex) return false // 不回执自己发的消息
+    const contact = await getContact(convId)
+    const xpub = contact?.profile?.xpub || ''
+    if (!xpub) return false
+    ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.MSG_READ,
+      [['p', convId], ['v', '1']], await encryptFor(xpub, JSON.stringify(payload)))
+  } else {
+    const g = await getGroup(convId)
+    if (!g || !g.members.some(m => m.pubkey === id.edPubHex)) return false
+    ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.MSG_READ,
+      [['g', convId], ['v', '1']], await encryptSym(g.key, JSON.stringify(payload)))
+  }
+  try { relay.publish(ev) } catch { return false }
+  return true
+}
+
+/** 收到已读回执：验签 → 路由/成员校验 → 目标消息存在 → 单调写入本机已读表。 */
+export async function receiveReadReceipt(ev: WireEvent): Promise<boolean> {
+  const id = await getIdentity()
+  if (!id || ev.kind !== EVENT_KIND.MSG_READ) return false
+  if (!await verifyEvent(ev)) return false
+  const route = readRoute(ev.tags)
+  try {
+    let payload: ReadReceiptPayload
+    let groupId = ''
+    if (route.groupId) {
+      groupId = route.groupId
+      const g = await getGroup(groupId)
+      if (!g || !g.members.some(m => m.pubkey === ev.pub)) return false
+      payload = JSON.parse(await decryptSym(g.key, ev.content)) as ReadReceiptPayload
+      if (payload?.v !== '1' || payload.convId !== groupId) return false
+    } else if (route.to) {
+      if (route.to !== id.edPubHex) return false
+      const contact = await getContact(ev.pub)
+      const xpub = contact?.profile?.xpub || ''
+      if (!xpub) return false
+      payload = JSON.parse(await decryptFrom(id.xSeedHex, ev.content)) as ReadReceiptPayload
+      if (payload?.v !== '1' || payload.convId !== route.to) return false
+    } else return false
+    const target = await getMessage(payload.upTo)
+    const convId = groupId || ev.pub
+    if (!target || target.convId !== convId) return false
+    // 单聊只能回执我发出的消息；群聊任意群内消息都可作为“读到这里”的锚点。
+    if (!groupId && target.from !== id.edPubHex) return false
+    const changed = await applyReadReceipt(convId, ev.pub, payload.upTo, target.ts, Number(payload.ts) || ev.created_at * 1000)
+    if (changed && typeof window !== 'undefined') {
+      try { window.dispatchEvent(new CustomEvent('nochat:read-receipt', { detail: { convId } })) } catch { /* 非浏览器忽略 */ }
+    }
+    return changed
+  } catch { return false }
+}
+
 // ---------- 接收事件 ----------
 export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   const id = await getIdentity()
@@ -420,6 +496,12 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
   // 放在“自己发的丢弃”之前：同号其他设备也需要看到本机发出的撤回。
   if (ev.kind === EVENT_KIND.MSG_RECALL) {
     await receiveRecall(ev, id.edPubHex)
+    return null
+  }
+
+  // 已读回执：不产生消息，只更新本机会话已读表。
+  if (ev.kind === EVENT_KIND.MSG_READ) {
+    await receiveReadReceipt(ev)
     return null
   }
 
@@ -610,7 +692,10 @@ export async function kickFromGroup(groupId: string, pubkey: string): Promise<bo
   const me = await getIdentity(); const g = await getGroup(groupId)
   if (!me || !g) return false
   const target = g.members.find(m => m.pubkey === pubkey)
-  if (!target || target.invitedBy !== me.edPubHex) return false // 不是我拉的，不能踢
+  if (!target || target.pubkey === me.edPubHex) return false // 不能踢自己
+  // GRP-18 裁决 8：群主可踢任何成员；普通成员仍只能踢自己拉进来的人。
+  const roles = await getGroupRoles(groupId, me.edPubHex).catch(() => null)
+  if (!roles?.isOwner && target.invitedBy !== me.edPubHex) return false
   g.members = g.members.filter(m => m.pubkey !== pubkey)
   g.key = makeGroupKey() // 换钥匙：被踢者旧钥匙失效
   const nextVer = (g.keyVersion ?? 1) + 1

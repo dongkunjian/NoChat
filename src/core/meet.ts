@@ -1,7 +1,8 @@
 // 遇见·陌生交友（阶段 3 / v1.1）：临时身份、区域名片、打招呼、临时对话。
 // 铁律：不读 GPS、不暴露真实 NC 号/通讯录/共同好友/在线状态；全部数据只进 kv，不动 schema。
 import { getKV, setKV, delKV, listKVEntries } from './db'
-import { deriveIdentity, encryptFor, decryptFrom, sign, verify } from './crypto'
+import { deriveIdentity, encryptFor, decryptFrom, sign, verify, sha256Hex, toB64, fromB64, toHex } from './crypto'
+import { dataUrlBytes } from './image'
 import { buildSignedEvent, verifyEvent, profileCanonical } from './events'
 import { parseCard } from './friend'
 import { replaceRequest, listRequests } from './db'
@@ -28,8 +29,16 @@ export const MEET_HELLO_MAX = 50
  * 必须与接收端 receiveMeetMessage 的校验保持同值，改它等于改协议口径——不改。
  */
 export const MEET_IMAGE_EVENT_MAX_BYTES = 3 * 1024 * 1024
-/** 发送端压缩预算：比硬上限低很多，给加密/JSON/签名留余量，也照顾手机流量与中继限速。 */
+/** 小图仍走单条 DM；超过这条线改走 1065/1066 分片，老端至少能收小图。 */
 export const MEET_IMAGE_TARGET_BYTES = 512 * 1024
+/** 分片后的单图硬上限（发送/接收同值）。 */
+export const MEET_IMAGE_MAX_BYTES = 10 * 1024 * 1024
+/** 每片明文大小：32KiB，base64+加密后仍低于常见中继 64KiB 事件上限。 */
+export const MEET_IMAGE_CHUNK_BYTES = 32 * 1024
+export const MEET_MEDIA_PREFIX = 'meet-media:'
+/** 没收齐的分片缓冲 10 分钟过期，避免 kv 里攒大图。 */
+export const MEET_MEDIA_TTL = 10 * 60 * 1000
+export const MEET_MEDIA_MAX_CHUNKS = Math.ceil(MEET_IMAGE_MAX_BYTES / MEET_IMAGE_CHUNK_BYTES)
 /** 投递失败待重试队列（只存本机 kv，不上行、不进协议）。 */
 export const MEET_OUTBOX_KEY = 'meet-outbox'
 export const MEET_OUTBOX_MAX = 20
@@ -124,6 +133,44 @@ interface ChatPayload {
   type?: MeetChatMessageType
   media?: MeetChatMedia
   text: string
+  ts: number
+}
+/** MEET_MEDIA_MANIFEST(1065) 的加密载荷。 */
+interface MeetMediaManifestPayload {
+  v: '1'
+  cid: string
+  mime: string
+  size: number
+  width: number
+  height: number
+  chunkCount: number
+  chunkHashes: string[]
+  ts: number
+}
+
+/** MEET_MEDIA_CHUNK(1066) 的加密载荷；data 是 32KiB 明文片的 base64。 */
+interface MeetMediaChunkPayload {
+  v: '1'
+  cid: string
+  seq: number
+  total: number
+  data: string
+}
+
+/** 本机未收齐的分片缓冲（kv `meet-media:<cid>`）。 */
+interface MeetMediaBuffer {
+  cid: string
+  tempPub: string
+  manifestEvId: string
+  mime: string
+  size: number
+  width: number
+  height: number
+  chunkCount: number
+  chunkHashes: string[]
+  chunks: Record<number, string>
+  received: number
+  createdAt: number
   ts: number
 }
 
@@ -562,8 +609,8 @@ export async function sendMeetMessage(
   if (type === 'image') {
     const media = opts.media
     if (!media || !/^image\//.test(media.mime) || !media.dataUrl.startsWith('data:image/')) return null
-    // 与普通聊天同一口径：本地压缩后仍超 3MiB 就拒绝，避免中继事件过大（= 接收端同值校验）。
-    if (media.dataUrl.length > MEET_IMAGE_EVENT_MAX_BYTES) return null
+    // 小图走单条 DM（老端兼容）；大图走 1065/1066 分片；超过 10MiB 直接拒绝。
+    if (dataUrlBytes(media.dataUrl) > MEET_IMAGE_MAX_BYTES) return null
   }
   const profile = await getMeetProfile(tempPub)
   const existing = await getMeetChat(tempPub)
@@ -581,6 +628,10 @@ export async function sendMeetMessage(
     tempPub, alias: profile?.alias || '遇见朋友', avatar: profile?.avatar || '',
     xpub, area: profile?.area || '', cardExpiresAt: profile?.expiresAt || 0,
     cardRevoked: profile?.revoked, messages: [], lastTs: now, unread: 0
+  }
+  // 超过单条阈值：走分片（清单 + 32KiB 片），进度按已发片数报。
+  if (type === 'image' && opts.media && dataUrlBytes(opts.media.dataUrl) > MEET_IMAGE_TARGET_BYTES) {
+    return sendMeetImageSharded(id, tempPub, xpub, chat, now, opts.media, opts)
   }
   const payload: ChatPayload = {
     v: '1', from: id.edPubHex, type,
@@ -611,6 +662,81 @@ export async function sendMeetMessage(
     await sendHelloReply(tempPub, { type: 'ack', from: id.edPubHex })
   }
   return msg
+}
+
+
+/**
+ * MEET-35 真分片（方案 A）：1065 加密清单 + 1066 加密分片。
+ * 每片 32KiB 明文；清单与分片都 encryptFor 对方 xpub，中继只能看到 p/q 标签。
+ * 任何一片发送失败都把整批放进 outbox；重投整批，接收端按 cid/seq 与清单 event id 去重。
+ */
+async function sendMeetImageSharded(
+  id: IdentityKeys,
+  tempPub: string,
+  xpub: string,
+  chat: MeetChat,
+  now: number,
+  media: MeetChatMedia,
+  opts: MeetSendOptions,
+): Promise<MeetChatMessage | null> {
+  try {
+    const comma = media.dataUrl.indexOf(',')
+    if (comma < 0) return null
+    const bytes = fromB64(media.dataUrl.slice(comma + 1))
+    const cid = toHex(crypto.getRandomValues(new Uint8Array(16)))
+    const total = Math.max(1, Math.ceil(bytes.length / MEET_IMAGE_CHUNK_BYTES))
+    if (total > MEET_MEDIA_MAX_CHUNKS) return null
+    const hashes: string[] = []
+    for (let i = 0; i < total; i++) {
+      const slice = bytes.subarray(i * MEET_IMAGE_CHUNK_BYTES, Math.min(bytes.length, (i + 1) * MEET_IMAGE_CHUNK_BYTES))
+      hashes.push((await sha256Hex(slice)).slice(0, 16))
+    }
+    const manifest: MeetMediaManifestPayload = {
+      v: '1', cid, mime: media.mime, size: bytes.length, width: 0, height: 0,
+      chunkCount: total, chunkHashes: hashes, ts: now
+    }
+    const manifestEv = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.MEET_MEDIA_MANIFEST,
+      [[TAGS.recipient, tempPub], [TAGS.query, cid], [TAGS.version, '1']],
+      await encryptFor(xpub, JSON.stringify(manifest)))
+    const chunkEvents: WireEvent[] = []
+    for (let i = 0; i < total; i++) {
+      const slice = bytes.subarray(i * MEET_IMAGE_CHUNK_BYTES, Math.min(bytes.length, (i + 1) * MEET_IMAGE_CHUNK_BYTES))
+      const payload: MeetMediaChunkPayload = { v: '1', cid, seq: i, total, data: toB64(slice) }
+      chunkEvents.push(await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.MEET_MEDIA_CHUNK,
+        [[TAGS.recipient, tempPub], [TAGS.query, cid], [TAGS.shard, String(i)]],
+        await encryptFor(xpub, JSON.stringify(payload))))
+    }
+    const evs = [manifestEv, ...chunkEvents]
+    let manifestOk = false
+    try { manifestOk = relay.publish(manifestEv) } catch { manifestOk = false }
+    let chunkOk = 0
+    opts.onProgress?.({ phase: 'upload', percent: 5 })
+    for (let i = 0; i < chunkEvents.length; i++) {
+      let ok = false
+      try { ok = relay.publish(chunkEvents[i]) } catch { ok = false }
+      if (ok) chunkOk++
+      opts.onProgress?.({ phase: 'upload', percent: 5 + Math.round(((i + 1) / chunkEvents.length) * 95) })
+    }
+    const sent = manifestOk && chunkOk === chunkEvents.length
+    const msg: MeetChatMessage = {
+      id: manifestEv.id, from: 'me', type: 'image', media, text: '', ts: now,
+      status: sent ? 'sent' : 'failed'
+    }
+    if (sent) await dropOutbox(msg.id)
+    else await putOutbox({ msgId: msg.id, tempPub, ev: manifestEv, evs, ts: now, attempts: 1 })
+    opts.onProgress?.({ phase: 'done', percent: 100, attempt: 1 })
+    chat.messages.push(msg)
+    chat.lastTs = now
+    chat.unread = 0
+    await saveChat(chat)
+    const hellos = await loadHellos()
+    const h = hellos.find(x => x.fromPub === tempPub)
+    if (h) await patchHello(h.id, { handled: true, read: true })
+    if (chat.messages.filter(m => m.from === 'me').length === 1) {
+      await sendHelloReply(tempPub, { type: 'ack', from: id.edPubHex })
+    }
+    return msg
+  } catch { return null }
 }
 
 /** 收到临时对话消息：只认发给临时身份的 p 标签，解密后进 meet-chats，绝不进消息表。 */
@@ -658,11 +784,122 @@ export async function receiveMeetMessage(ev: WireEvent): Promise<MeetChatMessage
   } catch { return null }
 }
 
+
+/** MEET-35：1065 加密清单 → 本机分片缓冲；重复清单保留已收片。 */
+export async function receiveMeetMediaManifest(ev: WireEvent): Promise<boolean> {
+  if (ev.kind !== EVENT_KIND.MEET_MEDIA_MANIFEST) return false
+  const id = await getMeetIdentity()
+  if (!id || ev.pub === id.edPubHex) return false
+  if (!ev.tags.some(t => t[0] === TAGS.recipient && t[1] === id.edPubHex)) return false
+  if (await isMeetMuted(ev.pub)) return false
+  if (!await verifyEvent(ev)) return false
+  try {
+    const p: MeetMediaManifestPayload = JSON.parse(await decryptFrom(id.xSeedHex, ev.content))
+    if (p?.v !== '1' || !/^[0-9a-f]{32}$/i.test(String(p.cid))) return false
+    if (!ev.tags.some(t => t[0] === TAGS.query && t[1] === p.cid)) return false
+    if (!/^image\//.test(String(p.mime))) return false
+    if (!Number.isFinite(p.size) || p.size <= 0 || p.size > MEET_IMAGE_MAX_BYTES) return false
+    if (!Number.isInteger(p.chunkCount) || p.chunkCount < 1 || p.chunkCount > MEET_MEDIA_MAX_CHUNKS) return false
+    if (p.size > p.chunkCount * MEET_IMAGE_CHUNK_BYTES || p.size <= (p.chunkCount - 1) * MEET_IMAGE_CHUNK_BYTES) return false
+    if (!Array.isArray(p.chunkHashes) || p.chunkHashes.length !== p.chunkCount) return false
+    if (p.chunkHashes.some(h => !/^[0-9a-f]{16}$/i.test(String(h)))) return false
+    const key = `${MEET_MEDIA_PREFIX}${p.cid}`
+    const old = await getKV<MeetMediaBuffer>(key)
+    const same = !!old && old.tempPub === ev.pub && old.size === p.size
+      && old.chunkCount === p.chunkCount && old.chunkHashes.join(',') === p.chunkHashes.join(',')
+    const chunks = same ? old!.chunks : {}
+    const buf: MeetMediaBuffer = {
+      cid: p.cid, tempPub: ev.pub, manifestEvId: ev.id, mime: p.mime,
+      size: p.size, width: Number(p.width) || 0, height: Number(p.height) || 0,
+      chunkCount: p.chunkCount, chunkHashes: p.chunkHashes, chunks,
+      received: Object.keys(chunks).length, createdAt: same ? old!.createdAt : Date.now(),
+      ts: Number(p.ts) || Date.now()
+    }
+    await setKV(key, buf)
+    return true
+  } catch { return false }
+}
+
+/** MEET-35：1066 加密分片 → 收齐后组装 dataUrl 并入库；未收齐返回 null。 */
+export async function receiveMeetMediaChunk(ev: WireEvent): Promise<MeetChatMessage | null> {
+  if (ev.kind !== EVENT_KIND.MEET_MEDIA_CHUNK) return null
+  const id = await getMeetIdentity()
+  if (!id || ev.pub === id.edPubHex) return null
+  if (!ev.tags.some(t => t[0] === TAGS.recipient && t[1] === id.edPubHex)) return null
+  if (await isMeetMuted(ev.pub)) return null
+  if (!await verifyEvent(ev)) return null
+  try {
+    const p: MeetMediaChunkPayload = JSON.parse(await decryptFrom(id.xSeedHex, ev.content))
+    if (p?.v !== '1' || !/^[0-9a-f]{32}$/i.test(String(p.cid))) return null
+    if (!ev.tags.some(t => t[0] === TAGS.query && t[1] === p.cid)) return null
+    if (!ev.tags.some(t => t[0] === TAGS.shard && t[1] === String(p.seq))) return null
+    if (!Number.isInteger(p.seq) || !Number.isInteger(p.total)) return null
+    if (typeof p.data !== 'string' || !p.data) return null
+    const key = `${MEET_MEDIA_PREFIX}${p.cid}`
+    const buf = await getKV<MeetMediaBuffer>(key)
+    if (!buf || buf.tempPub !== ev.pub || buf.chunkCount !== p.total) return null
+    if (p.seq < 0 || p.seq >= buf.chunkCount || buf.chunks[p.seq]) return null
+    const bytes = fromB64(p.data)
+    if (bytes.length > MEET_IMAGE_CHUNK_BYTES) { await delKV(key); return null }
+    if ((await sha256Hex(bytes)).slice(0, 16) !== buf.chunkHashes[p.seq]) {
+      await delKV(key)
+      return null
+    }
+    buf.chunks[p.seq] = toB64(bytes)
+    buf.received = Object.keys(buf.chunks).length
+    await setKV(key, buf)
+    if (buf.received < buf.chunkCount) return null
+
+    // 收齐：按 seq 重组，校验总字节数。
+    const all = new Uint8Array(buf.size)
+    let off = 0
+    for (let i = 0; i < buf.chunkCount; i++) {
+      const b64 = buf.chunks[i]
+      if (!b64) { await delKV(key); return null }
+      const part = fromB64(b64)
+      if (off + part.length > buf.size) { await delKV(key); return null }
+      all.set(part, off)
+      off += part.length
+    }
+    if (off !== buf.size) { await delKV(key); return null }
+    const dataUrl = `data:${buf.mime};base64,${toB64(all)}`
+
+    const profile = await getMeetProfile(ev.pub)
+    const existing = await getMeetChat(ev.pub)
+    const chat: MeetChat = existing || {
+      tempPub: ev.pub, alias: profile?.alias || '遇见朋友', avatar: profile?.avatar || '',
+      xpub: profile?.xpub || '', area: profile?.area || '', cardExpiresAt: profile?.expiresAt || 0,
+      cardRevoked: profile?.revoked, messages: [], lastTs: 0, unread: 0
+    }
+    if (chat.messages.some(m => m.id === buf.manifestEvId)) { await delKV(key); return null }
+    const msg: MeetChatMessage = {
+      id: buf.manifestEvId, from: 'them', type: 'image',
+      media: { mime: buf.mime, dataUrl }, text: '', ts: buf.ts || Date.now(), status: 'sent'
+    }
+    chat.messages.push(msg)
+    chat.lastTs = msg.ts
+    chat.unread += 1
+    await saveChat(chat)
+    await delKV(key)
+    const hellos = await loadHellos()
+    const h = hellos.find(x => x.fromPub === ev.pub)
+    if (h) await patchHello(h.id, { handled: true, read: true })
+    return msg
+  } catch { return null }
+}
+
+async function dropMediaForPeer(tempPub: string): Promise<void> {
+  const entries = await listKVEntries<MeetMediaBuffer>(MEET_MEDIA_PREFIX)
+  for (const e of entries) if (e.value?.tempPub === tempPub) await delKV(e.key)
+}
+
 /** 待重试记录：只存本机 kv（含已签名事件），不上行、不新增事件号，重投用同一个 event id。 */
 export interface MeetOutboxEntry {
   msgId: string
   tempPub: string
   ev: WireEvent
+  /** 分片消息：清单+全部分片事件；重投时整批重发，接收端按 cid/seq 去重。 */
+  evs?: WireEvent[]
   ts: number
   attempts: number
 }
@@ -674,7 +911,7 @@ async function loadOutbox(): Promise<Record<string, MeetOutboxEntry>> {
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const e = v as Partial<MeetOutboxEntry> | null
     if (e && typeof e.msgId === 'string' && typeof e.tempPub === 'string' && e.ev && typeof (e.ev as WireEvent).id === 'string') {
-      out[k] = { msgId: e.msgId, tempPub: e.tempPub, ev: e.ev as WireEvent, ts: Number(e.ts) || 0, attempts: Number(e.attempts) || 0 }
+      out[k] = { msgId: e.msgId, tempPub: e.tempPub, ev: e.ev as WireEvent, evs: Array.isArray(e.evs) ? e.evs as WireEvent[] : undefined, ts: Number(e.ts) || 0, attempts: Number(e.attempts) || 0 }
     }
   }
   return out
@@ -728,10 +965,15 @@ export async function retryMeetMessage(
   const entry = outbox[msgId]
   if (!entry || entry.tempPub !== tempPub) return 'missing'
   const attempt = entry.attempts + 1
-  opts.onProgress?.({ phase: 'retry', percent: 20, attempt })
-  let ok = false
-  try { ok = relay.publish(entry.ev) } catch { ok = false }
-  if (ok) {
+  const evs = entry.evs && entry.evs.length ? entry.evs : [entry.ev]
+  let sentCount = 0
+  for (let i = 0; i < evs.length; i++) {
+    let one = false
+    try { one = relay.publish(evs[i]) } catch { one = false }
+    if (one) sentCount++
+    opts.onProgress?.({ phase: 'retry', percent: 20 + Math.round(((i + 1) / evs.length) * 80), attempt })
+  }
+  if (sentCount === evs.length) {
     await dropOutbox(msgId)
     await patchMessageStatus(tempPub, msgId, 'sent')
     opts.onProgress?.({ phase: 'done', percent: 100, attempt })
@@ -759,11 +1001,13 @@ async function dropOutboxForPeer(tempPub: string): Promise<void> {
 export async function endMeetChat(tempPub: string): Promise<void> {
   await delKV(await chatKey(tempPub))
   await dropOutboxForPeer(tempPub)
+  await dropMediaForPeer(tempPub)
 }
 export async function forgetMeetPerson(tempPub: string): Promise<void> {
   await muteMeetPerson(tempPub)
   await delKV(await chatKey(tempPub))
   await dropOutboxForPeer(tempPub)
+  await dropMediaForPeer(tempPub)
   const list = await loadHellos()
   await saveHellos(list.filter(h => h.fromPub !== tempPub))
 }
@@ -796,6 +1040,11 @@ export async function pruneExpired(now = Date.now()): Promise<{ cards: number; c
   // 待重试队列同样跟会话走：会话没了或超过 7 天就清掉，避免 kv 里攒着大图密文。
   const outbox = await loadOutbox()
   const livePeers = new Set((await listMeetChats()).map(c => c.tempPub))
+  // MEET-35：没收齐的分片缓冲 10 分钟过期；会话已结束的也清掉。
+  const mediaBufs = await listKVEntries<MeetMediaBuffer>(MEET_MEDIA_PREFIX)
+  for (const b of mediaBufs) {
+    if (now - (Number(b.value?.createdAt) || 0) > MEET_MEDIA_TTL || !livePeers.has(b.value?.tempPub || '')) await delKV(b.key)
+  }
   const keptOutbox = Object.entries(outbox).filter(([, e]) => now - e.ts < MEET_CHAT_TTL && livePeers.has(e.tempPub))
   if (keptOutbox.length !== Object.keys(outbox).length) await saveOutbox(Object.fromEntries(keptOutbox))
 

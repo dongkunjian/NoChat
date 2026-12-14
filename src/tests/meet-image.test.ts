@@ -10,7 +10,7 @@ import { compressLadder, dataUrlBytes } from '../core/image'
 import {
   getMeetIdentity, publishAreaCard, cacheAreaCard, getMyMeetCard, sendHello, receiveHello,
   sendMeetMessage, receiveMeetMessage, getMeetChat, listMeetOutbox, retryMeetMessage, endMeetChat,
-  MEET_IDENTITY_KEY, MEET_CARD_KEY, MEET_IMAGE_EVENT_MAX_BYTES, MEET_IMAGE_TARGET_BYTES,
+  MEET_IDENTITY_KEY, MEET_CARD_KEY, MEET_IMAGE_EVENT_MAX_BYTES, MEET_IMAGE_TARGET_BYTES, MEET_IMAGE_MAX_BYTES,
 } from '../core/meet'
 
 type Mid = IdentityKeys & { createdAt: number }
@@ -162,9 +162,9 @@ describe('MEET-35 图片：进度与失败重试', () => {
     expect((await listMeetOutbox())[0].msgId).toBe(msg!.id)
   })
 
-  it('wire 口径不变：超 3MiB 的图片照旧拒绝，非法 dataUrl 照旧拒绝', async () => {
+  it('超 10MiB 拒绝；非法 dataUrl 拒绝；小图仍走单条 DM', async () => {
     const { A } = await openChat()
-    const huge = 'data:image/jpeg;base64,' + 'a'.repeat(MEET_IMAGE_EVENT_MAX_BYTES)
+    const huge = 'data:image/jpeg;base64,' + 'a'.repeat(Math.ceil(MEET_IMAGE_MAX_BYTES * 4 / 3) + 8)
     expect(await sendMeetMessage(A.edPubHex, '', { type: 'image', media: { mime: 'image/jpeg', dataUrl: huge } })).toBeNull()
     expect(await sendMeetMessage(A.edPubHex, '', { type: 'image', media: { mime: 'image/jpeg', dataUrl: 'not-image' } })).toBeNull()
     expect(await listMeetOutbox()).toHaveLength(0)

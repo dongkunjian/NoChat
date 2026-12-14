@@ -136,7 +136,8 @@ export const EVENT_KIND = Object.freeze({
   SHARD_REQ: 1034,               // 05：分片请求
   SHARD_RES: 1035,               // 05：分片应答
   SHARD: 1036,                   // 05：分片本体
-  WAKE_GRANT: 1037,              // 04：唤醒授权（原 1018 撞号，已挪出）
+  WAKE_GRANT: 1037,             // 04：唤醒授权（原 1018 撞号，已挪出）
+  MSG_READ: 1038,               // MSG-25：已读回执（1034 已被 SHARD_REQ 占用，改用 1038）
 
   // ---- 1040–1049：群段（03 §5）----
   GROUP_JOIN_REQUEST: 1040,      // 扫码入群申请
@@ -148,12 +149,14 @@ export const EVENT_KIND = Object.freeze({
   // ---- 1050+：通话段（语音/视频 WebRTC 信令）----
   CALL_SIGNAL: 1050,             // 通话信令：offer/answer/ice/bye，content 加密给对端
 
-  // ---- 1060–1064：社交段（Lead 2026-12-13 裁决：1018–1022 已被圈子占用，改用空闲号段）----
+  // ---- 1060–1066：社交段（Lead 2026-12-13 裁决：1018–1022 已被圈子占用，改用空闲号段）----
   INTRO: 1060,                   // 好友介绍：content 加密给接收方，p=接收者
   AREA_CARD: 1061,               // 遇见区域名片：公开签名名片，a=区域
   AREA_REVOKE: 1062,             // 遇见名片下架：仅从广场移除
   HELLO: 1063,                   // 遇见打招呼：加密给对方临时公钥，p=对方临时公钥
   HELLO_REPLY: 1064,             // 回应招呼 / 交换真实名片（加好友）
+  MEET_MEDIA_MANIFEST: 1065,     // 遇见图片清单：cid/mime/size/逐片 SHA256，加密给临时身份
+  MEET_MEDIA_CHUNK: 1066,        // 遇见图片分片：32KiB 明文片，加密给临时身份，p=对方临时公钥
 } as const)
 
 export type EventKind = (typeof EVENT_KIND)[keyof typeof EVENT_KIND]

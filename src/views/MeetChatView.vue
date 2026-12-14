@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { compressImageToBudget } from '../core/image'
 import { relay } from '../core/relay'
-import { retryMeetMessage, MEET_IMAGE_TARGET_BYTES } from '../core/meet'
+import { retryMeetMessage, MEET_IMAGE_MAX_BYTES } from '../core/meet'
 import type { MeetProfile } from '../core/meet'
 import { useI18n } from '../i18n/composables/useI18n'
 
@@ -103,13 +103,16 @@ async function onImage(e: Event) {
   try {
     // 先按预算自适应压缩（本地，不上传）；压到最小一档仍超预算就明确拒绝，不再发出去必然失败的大包。
     const { dataUrl, mime, overBudget } = await compressImageToBudget(file, {
-      maxEdge: 1280, quality: 0.72, budgetBytes: MEET_IMAGE_TARGET_BYTES,
+      maxEdge: 1600, quality: 0.78, budgetBytes: MEET_IMAGE_MAX_BYTES,
       onProgress: p => { imgPercent.value = Math.round(p * 0.7) }
     })
-    if (overBudget) { flash('图片太大，压到最小仍超过上限'); return }
+    if (overBudget) { flash('图片太大，压到最小仍超过 10MiB'); return }
     imgPhase.value = 'upload'
     imgPercent.value = 70
-    const msg = await store.meetSendMessage(tempPub.value, '', { type: 'image', media: { mime, dataUrl } })
+    const msg = await store.meetSendMessage(tempPub.value, '', {
+      type: 'image', media: { mime, dataUrl },
+      onProgress: p => { if (p.phase === 'upload') imgPercent.value = 70 + Math.round(p.percent * 0.3) }
+    })
     imgPercent.value = 100
     if (!msg) { flash(t('meet.chat.sendFail')); return }
     await scrollBottom()
@@ -214,7 +217,7 @@ async function doConfirm() {
 
       <div class="nc-meet-chat__compose">
         <div v-if="imgPhase" class="nc-meet-chat__progress">
-          <span class="nc-meet-chat__progress-label">{{ imgPhase === 'compress' ? `压缩中 ${imgPercent}%` : '发送中…' }}</span>
+          <span class="nc-meet-chat__progress-label">{{ imgPhase === 'compress' ? `压缩中 ${imgPercent}%` : `发送中 ${imgPercent}%` }}</span>
           <span class="nc-meet-chat__progress-track"><i :style="{ width: imgPercent + '%' }"></i></span>
         </div>
         <div class="nc-meet-chat__row">

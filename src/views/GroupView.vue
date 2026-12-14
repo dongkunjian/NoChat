@@ -5,6 +5,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { compressImage } from '../core/image'
+import { getGroupRoles } from '../core/group'
 import type { Message, Contact } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
 
@@ -45,9 +46,15 @@ function memberName(pub: string) {
   const c = store.contactList.find(c => c.pubkey === pub)
   return c ? nameOf(c) : t('common.unnamedFriend')
 }
+const iAmOwner = ref(false)
+async function loadRoles() {
+  try { iAmOwner.value = (await getGroupRoles(gid.value, store.myPub)).isOwner } catch { iAmOwner.value = false }
+}
 function canKick(pub: string): boolean {
+  if (pub === store.myPub) return false
+  if (iAmOwner.value) return true // GRP-18：群主可踢任何其他成员
   const m = group.value?.members.find(x => x.pubkey === pub)
-  return !!m && m.invitedBy === store.myPub && pub !== store.myPub
+  return !!m && m.invitedBy === store.myPub
 }
 
 function startEditName() { nameDraft.value = groupName.value; editingName.value = true }
@@ -158,6 +165,7 @@ const invitable = computed(() => store.contactList.filter(c => !group.value?.mem
 watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
 onMounted(async () => {
   await store.refresh()
+  await loadRoles()
   await store.loadMessages(gid.value)
   scrollBottom()
   // group-leave 兜底路由以 ?sub=leave 跳到本页，自动触发既有退群确认（走系统 confirm，与画布一致）

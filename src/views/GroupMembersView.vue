@@ -4,7 +4,7 @@ import NcIcon from '../components/NcIcon.vue'
 // 群成员管理（画布 #group-members，01 篇 S26）
 // 画布口径：navbar「群成员管理」（右侧留空）；单组 cellgrp，每行 34px 圆角头像 + 名字 +
 // 右侧灰色说明：群主 / 管理员 / 移除。formpage padding 10，cell padding 6 14、min-height 46。
-// 移除只能踢自己邀请进来的人（core/chat.ts kickFromGroup 就是这个口径），群主与管理员不可移除。
+// GRP-18：群主可移除任何其他成员；普通成员只能移除自己邀请进来的人。
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
@@ -49,9 +49,11 @@ function roleOf(pub: string): string {
   if (roles.value.admins.includes(pub)) return t('group.role.admin')
   return ''
 }
-// 与群聊页 canKick 同口径：自己邀请进来的人才能移出，群主/管理员不动
+// GRP-18 裁决 8：群主可移出任何其他成员；普通成员仍只能移出自己邀请进来的人。
 function canKick(pub: string): boolean {
-  if (pub === store.myPub || pub === roles.value.owner) return false
+  if (pub === store.myPub) return false
+  if (roles.value.owner === store.myPub) return true
+  if (pub === roles.value.owner) return false
   if (roles.value.admins.includes(pub)) return false
   const m = members.value.find(x => x.pubkey === pub)
   return !!m && m.invitedBy === store.myPub

@@ -10,7 +10,8 @@ import { useAppStore } from '../stores/app'
 import { fetchPublicVideos, publishCircleVideoLink, type CircleVideo } from '../core/circle-video'
 import { listFollows, toggleFollow } from '../core/video-follows'
 import { setCircleLike, listPublicVideoComments } from '../core/circle'
-import { getKV } from '../core/db'
+import { getKV, setKV } from '../core/db'
+import { sortVideoFeed, type VideoSortMode } from '../core/video-feed-sort'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const route = useRoute()
@@ -21,6 +22,7 @@ const { t } = useI18n()
 const videos = ref<CircleVideo[]>([])
 const loading = ref(true)
 const tab = ref<'all' | 'follow'>('all')
+const sortMode = ref<VideoSortMode>('latest')
 const follows = ref<string[]>([])
 const scroller = ref<HTMLElement | null>(null)
 const current = ref(0)
@@ -51,7 +53,8 @@ let lastTapQ = ''
 const shown = ref<CircleVideo[]>([])
 
 function refreshShown() {
-  shown.value = tab.value === 'follow' ? videos.value.filter(v => follows.value.includes(v.author)) : videos.value.slice()
+  const base = tab.value === 'follow' ? videos.value.filter(v => follows.value.includes(v.author)) : videos.value
+  shown.value = sortVideoFeed(base, sortMode.value, q => likeStats.value[q]?.count || 0)
 }
 
 function flash(msg: string) {
@@ -82,6 +85,7 @@ async function load() {
   loading.value = true
   try {
     follows.value = await listFollows()
+    try { const saved = await getKV<string>('video:feed-sort'); if (saved === 'hot' || saved === 'latest') sortMode.value = saved } catch { /* 默认最新 */ }
     try { videos.value = await fetchPublicVideos({ ttlMs: 3000 }) }
     catch { videos.value = [] }
   } finally {
@@ -89,6 +93,7 @@ async function load() {
   }
   refreshShown()
   await Promise.all([loadLikeStats(), loadCommentCounts()])
+  if (sortMode.value === 'hot') refreshShown()
   await nextTick()
   setupObserver()
   await jumpToQuery()
@@ -292,6 +297,19 @@ function openShare(v: CircleVideo) {
   shareOpen.value = true
 }
 
+async function setSort(next: VideoSortMode) {
+  if (sortMode.value === next) return
+  sortMode.value = next
+  current.value = 0
+  refreshShown()
+  try { await setKV('video:feed-sort', next) } catch { /* 记不住也不影响本次 */ }
+  nextTick(() => {
+    if (scroller.value) scroller.value.scrollTop = 0
+    setupObserver()
+    setCurrent(0)
+  })
+}
+
 function switchTab(next: 'all' | 'follow') {
   if (tab.value === next) return
   tab.value = next
@@ -403,8 +421,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <nav class="vf-tabs" aria-label="视频分类">
-        <button type="button" :class="{ 'is-on': tab === 'all' }" @click="switchTab('all')">{{ t('video.feed.all') }}</button>
-        <button type="button" :class="{ 'is-on': tab === 'follow' }" @click="switchTab('follow')">{{ t('video.feed.following') }}</button>
+        <div class="vf-tabs__main">
+          <button type="button" :class="{ 'is-on': tab === 'all' }" @click="switchTab('all')">{{ t('video.feed.all') }}</button>
+          <button type="button" :class="{ 'is-on': tab === 'follow' }" @click="switchTab('follow')">{{ t('video.feed.following') }}</button>
+        </div>
+        <div class="vf-sort" role="group" aria-label="排序">
+          <button type="button" class="vf-sort__btn" :class="{ 'is-on': sortMode === 'latest' }" @click="setSort('latest')">最新</button>
+          <button type="button" class="vf-sort__btn" :class="{ 'is-on': sortMode === 'hot' }" @click="setSort('hot')">最热</button>
+        </div>
       </nav>
     </header>
 
@@ -470,12 +494,16 @@ onBeforeUnmount(() => {
 .vf-top__acts { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .vf-icon { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: #fff; cursor: pointer; }
 .vf-icon:active { background: rgba(255,255,255,.14); }
-.vf-tabs { display: flex; justify-content: center; gap: 26px; height: 34px; }
-.vf-tabs button {
+.vf-tabs { display: flex; align-items: center; gap: 8px; height: 34px; }
+.vf-tabs__main { flex: 1; display: flex; justify-content: center; gap: 26px; min-width: 0; }
+.vf-sort { display: flex; gap: 2px; padding: 2px; border: 1px solid rgba(255,255,255,.18); border-radius: 7px; }
+.vf-sort__btn { height: 24px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: rgba(255,255,255,.62); font-size: 11px; cursor: pointer; }
+.vf-sort__btn.is-on { background: rgba(255,255,255,.16); color: #fff; font-weight: 600; }
+.vf-tabs__main button {
   height: 34px; padding: 0; border: 0; border-bottom: 2px solid transparent;
   background: transparent; color: rgba(255,255,255,.64); font-size: 14px; cursor: pointer;
 }
-.vf-tabs button.is-on { color: #fff; font-weight: 600; border-bottom-color: var(--primary); }
+.vf-tabs__main button.is-on { color: #fff; font-weight: 600; border-bottom-color: var(--primary); }
 
 .vf-bottom {
   position: absolute; left: 14px; right: 84px; bottom: calc(26px + env(safe-area-inset-bottom));
