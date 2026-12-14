@@ -9,7 +9,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
-import { getGroupRoles, type GroupRoles } from '../core/group'
+import { decideGroupJoin, getGroupRoles, listPendingGroupJoins, type GroupRoles, type PendingGroupJoin } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,7 +27,31 @@ async function loadRoles() {
   roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null
 }
 const isOwner = computed(() => !!roles.value?.isOwner)
-watch(gid, () => { void loadRoles() })
+
+// 扫码入群待审批：1040 落到 core 的 kv，这里只做展示与批准/拒绝（1041）。
+const pending = ref<PendingGroupJoin[]>([])
+const deciding = ref('')
+async function loadPending() {
+  if (!isOwner.value) { pending.value = []; return }
+  try { pending.value = await listPendingGroupJoins(gid.value) } catch { pending.value = [] }
+}
+function pendingName(p: PendingGroupJoin): string {
+  const c = store.contactList.find(x => x.pubkey === p.from)
+  return c?.remark || c?.profile?.displayName || p.name || p.from.slice(0, 8)
+}
+async function decide(p: PendingGroupJoin, approve: boolean) {
+  if (deciding.value) return
+  deciding.value = p.from
+  try {
+    await decideGroupJoin(gid.value, p.from, approve)
+    await store.refresh()
+    await loadRoles()
+    await loadPending()
+  } catch { /* 失败保留在列表里，允许重试 */ }
+  finally { deciding.value = '' }
+}
+
+watch(gid, () => { void loadRoles().then(loadPending) })
 
 function back() { router.push(`/group/${gid.value}/info`) }
 function go(path: string) { router.push(`/group/${gid.value}/${path}`) }
@@ -35,6 +59,7 @@ function go(path: string) { router.push(`/group/${gid.value}/${path}`) }
 onMounted(async () => {
   await store.refresh()
   await loadRoles()
+  await loadPending()
 })
 </script>
 
@@ -71,6 +96,17 @@ onMounted(async () => {
           </div>
         </div>
 
+        <div class="nc-section-label">入群申请</div>
+        <div v-if="pending.length" class="nc-cellgrp">
+          <div v-for="p in pending" :key="p.from" class="nc-cell g-apply">
+            <span class="nc-cell__label g-apply__name">{{ pendingName(p) }}</span>
+            <span class="nc-cell__value">申请加入</span>
+            <button class="g-apply__btn" :disabled="!!deciding" @click="decide(p, true)">批准</button>
+            <button class="g-apply__btn g-apply__btn--no" :disabled="!!deciding" @click="decide(p, false)">拒绝</button>
+          </div>
+        </div>
+        <p v-else class="nc-hint g-pending-empty">暂无待审批的入群申请</p>
+
         <div class="nc-section-label">危险操作</div>
         <div class="nc-cellgrp">
           <div class="nc-cell nc-u-cursor" role="button" tabindex="0" @click="go('transfer')">
@@ -98,6 +134,12 @@ onMounted(async () => {
 <style scoped>
 /* 画布 .formpage：底 --form-bg、padding 16 */
 .g-body { padding: 16px; }
+.g-apply { gap: 8px; }
+.g-apply__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-apply__btn { border: 0; background: transparent; color: var(--primary); font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; min-height: 32px; }
+.g-apply__btn--no { color: var(--danger); }
+.g-apply__btn:disabled { opacity: .5; }
+.g-pending-empty { margin: 0 2px 16px; }
 .g-more { margin-left: auto; }
 
 /* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */

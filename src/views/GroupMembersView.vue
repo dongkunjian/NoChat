@@ -5,10 +5,11 @@ import NcIcon from '../components/NcIcon.vue'
 // 画布口径：navbar「群成员管理」（右侧留空）；单组 cellgrp，每行 34px 圆角头像 + 名字 +
 // 右侧灰色说明：群主 / 管理员 / 移除。formpage padding 10，cell padding 6 14、min-height 46。
 // GRP-18：群主可移除任何其他成员；普通成员只能移除自己邀请进来的人。
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { getGroupRoles, type GroupRoles } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,22 +20,12 @@ const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
 const members = computed(() => group.value?.members || [])
 
-const ROLES_KEY = 'nochat-group-roles'
-function readJson<T>(key: string): Record<string, T> {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) as Record<string, T> : {}
-  } catch { return {} }
+// 角色真源：core/group.ts 的 IndexedDB 字段（owner / admins / metaRev），
+// 不再用 localStorage 伪造「首位是群主、后两位是管理员」。
+const roles = ref<GroupRoles | null>(null)
+async function loadRoles() {
+  try { roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null } catch { roles.value = null }
 }
-
-// 群主默认首位成员（建群时就是自己），转让后 ROLES_KEY 有覆盖值；管理员取其后两位。
-const roles = computed(() => {
-  const list = members.value
-  const saved = readJson<{ owner?: string }>(ROLES_KEY)[gid.value]
-  const owner = saved?.owner && list.some(m => m.pubkey === saved.owner) ? saved.owner : (list[0]?.pubkey || '')
-  const admins = list.filter(m => m.pubkey !== owner).slice(0, 2).map(m => m.pubkey)
-  return { owner, admins }
-})
 
 function nameOf(pub: string): string {
   if (pub === store.myPub) return '我'
@@ -45,14 +36,17 @@ function avatarOf(pub: string): string {
   return store.contactList.find(x => x.pubkey === pub)?.profile?.avatar || ''
 }
 function roleOf(pub: string): string {
+  if (!roles.value) return ''
   if (pub === roles.value.owner) return t('group.role.owner')
   if (roles.value.admins.includes(pub)) return t('group.role.admin')
   return ''
 }
-// GRP-18 裁决 8：群主可移出任何其他成员；普通成员仍只能移出自己邀请进来的人。
+// GRP-18 裁决 8：群主可移出任何其他成员；普通成员仍只能移出自己邀请进来的人，
+// 且不能移出群主/管理员（即使 invitedBy 是自己）。
 function canKick(pub: string): boolean {
   if (pub === store.myPub) return false
-  if (roles.value.owner === store.myPub) return true
+  if (!roles.value) return false
+  if (roles.value.isOwner) return pub !== roles.value.owner
   if (pub === roles.value.owner) return false
   if (roles.value.admins.includes(pub)) return false
   const m = members.value.find(x => x.pubkey === pub)
@@ -63,6 +57,7 @@ function back() { router.push(`/group/${gid.value}/manage`) }
 
 onMounted(async () => {
   await store.refresh()
+  await loadRoles()
 })
 </script>
 

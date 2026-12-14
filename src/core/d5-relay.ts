@@ -18,6 +18,9 @@
 import { DIST_EVENT_KIND, POST_PLAINTEXT_MAX_BYTES, tag } from './distributed-constants'
 import { TAGS, type WireEvent } from './types'
 import { fromB64, sha256Hex, toB64 } from './crypto'
+import { buildSignedEvent } from './events'
+import { getIdentity } from './db'
+import { relay } from './relay'
 
 /** 05 §3.4/§5.6：本机 posts 缓存 200 MiB、单条 160 KiB、对外服务 20 次/分钟/节点。 */
 export const D5_LIMITS = Object.freeze({
@@ -591,3 +594,41 @@ export class D5Relay {
 
 /** 类型兼容提示：WireEvent 满足 D5EventLike，可直接传给 handleEvent。 */
 export type D5CompatibleEvent = WireEvent
+
+/** D5 出站发布器：测试可注入 mock，生产默认走 relay + 本机身份签名。 */
+export interface D5Publisher {
+  publish(events: readonly D5OutboundEvent[], source?: D5EventLike): Promise<boolean>
+}
+
+/** 默认发布器：serveRequest 只产出待签名载荷，这里统一签名并交给 relay.publish。 */
+export const relayD5Publisher: D5Publisher = {
+  async publish(events: readonly D5OutboundEvent[]): Promise<boolean> {
+    if (!events.length) return false
+    const id = await getIdentity()
+    if (!id) return false
+    let sent = false
+    for (const out of events) {
+      try {
+        const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, out.kind, out.tags, out.content)
+        if (relay.publish(ev)) sent = true
+      } catch { /* 单条失败不影响其它出站事件 */ }
+    }
+    return sent
+  }
+}
+
+/**
+ * relay 收包 → D5 ingest/serve 的统一接线（SEC-23）：
+ * - SHARD_REQ：命中 audience 时返回 SHARD_RES + SHARD，并交由 publisher 签名发布；
+ * - SHARD / SHARD_RES：读即缓存，不发任何出站事件。
+ * 发布时间由 publisher 注入，便于单测不触网。
+ */
+export async function handleD5RelayEvent(
+  store: D5Relay,
+  ev: D5EventLike,
+  publisher: D5Publisher = relayD5Publisher
+): Promise<D5OutboundEvent[]> {
+  const out = await store.handleEvent(ev)
+  if (out.length) await publisher.publish(out, ev)
+  return out
+}

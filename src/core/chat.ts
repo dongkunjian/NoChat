@@ -9,7 +9,7 @@ import { relay, type AckResult } from './relay'
 import { randomUuid } from './capabilities'
 import { publishSelfSync, receiveSelfSync, syncGroupPut, syncGroupDel } from './sync'
 import { applyReadReceipt } from './read-receipts'
-import { getGroupRoles } from './group'
+import { getGroupRoles, receiveGroupDismiss, receiveGroupJoinDecide, receiveGroupJoinRequest, receiveGroupMeta, receiveGroupNick, updateGroupMeta } from './group'
 
 // 消息快路径：本地先落库秒显；网络侧只做「尽力投递 + 有界重试」。
 // 只用 relay 现有公共 API：publish / publishWithAck / hasConnection / onOpen；不改 wire。
@@ -505,6 +505,13 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
     return null
   }
 
+  // 群控制事件（1040–1044）：验签与权限都在 core/group 内完成，不产生聊天消息。
+  if (ev.kind === EVENT_KIND.GROUP_META) { await receiveGroupMeta(ev); return null }
+  if (ev.kind === EVENT_KIND.GROUP_NICK) { await receiveGroupNick(ev); return null }
+  if (ev.kind === EVENT_KIND.GROUP_DISMISS) { await receiveGroupDismiss(ev); return null }
+  if (ev.kind === EVENT_KIND.GROUP_JOIN_REQUEST) { await receiveGroupJoinRequest(ev); return null }
+  if (ev.kind === EVENT_KIND.GROUP_JOIN_DECIDE) { await receiveGroupJoinDecide(ev); return null }
+
   if (ev.pub === id.edPubHex) return null
   let contentText: string
   let kind: 'dm' | 'group'
@@ -693,9 +700,13 @@ export async function kickFromGroup(groupId: string, pubkey: string): Promise<bo
   if (!me || !g) return false
   const target = g.members.find(m => m.pubkey === pubkey)
   if (!target || target.pubkey === me.edPubHex) return false // 不能踢自己
-  // GRP-18 裁决 8：群主可踢任何成员；普通成员仍只能踢自己拉进来的人。
+  // GRP-18 裁决 8：群主可踢任何成员；普通成员仍只能踢自己拉进来的人，
+  // 且普通成员绝不能踢群主/管理员（即使 invitedBy 是自己）。
   const roles = await getGroupRoles(groupId, me.edPubHex).catch(() => null)
-  if (!roles?.isOwner && target.invitedBy !== me.edPubHex) return false
+  if (!roles?.isOwner) {
+    if (pubkey === roles?.owner || roles?.admins.includes(pubkey)) return false
+    if (target.invitedBy !== me.edPubHex) return false
+  }
   g.members = g.members.filter(m => m.pubkey !== pubkey)
   g.key = makeGroupKey() // 换钥匙：被踢者旧钥匙失效
   const nextVer = (g.keyVersion ?? 1) + 1
@@ -715,22 +726,14 @@ export async function kickFromGroup(groupId: string, pubkey: string): Promise<bo
   return true
 }
 
-// 改群名（本地设置，不传播；每个用户只对自己的通讯录/群负责）
+// 改群名：群主/管理员；走 GROUP_META(1043) 广播给成员，不再只改本机。
 export async function renameGroup(groupId: string, name: string): Promise<void> {
-  const g = await getGroup(groupId)
-  if (!g) return
-  g.name = name.trim().slice(0, 40) || '群聊'
-  await putGroup(g)
-  syncGroupPut(g)
+  await updateGroupMeta(groupId, { name })
 }
 
-// 设群公告（本地设置）
+// 设群公告：群主/管理员；走 GROUP_META(1043) 广播给成员。
 export async function setGroupAnnouncement(groupId: string, text: string): Promise<void> {
-  const g = await getGroup(groupId)
-  if (!g) return
-  g.announcement = text.trim().slice(0, 300)
-  await putGroup(g)
-  syncGroupPut(g)
+  await updateGroupMeta(groupId, { announcement: text })
 }
 
 // 退出群：本地删群记录与消息。不通知别人（去中心化：没人当群主，退群是自己的事）。

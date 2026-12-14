@@ -11,8 +11,8 @@
 //  - 成员 30 秒没有任何信令就清理，防止“幽灵成员”一直占格；
 //  - WebRTC/媒体不可用时由调用方安全降级到 1:1（本模块不碰 call.ts）。
 //
-// 注意：群来电浮层需要 App.vue 接线，本任务不允许改 App.vue，因此只暴露
-// onGroupInvite 回调；没有接 UI 时，成员需进入 /call/<groupId> 才会加入 mesh。
+// 群来电：App 启动 prewarmIce 时安装监听，onGroupInvite / getPendingGroupInvite
+// 由 CallGroupInvite.vue 消费；未点「加入群通话」前只暂存 pendingInvite，不自动开麦。
 import { getIdentity } from './db'
 import { encryptFor, decryptFrom } from './crypto'
 import { buildSignedEvent } from './events'
@@ -332,6 +332,7 @@ export class GroupCallEngine {
   readonly selfEdPub: string
   readonly selfXPub: string
   private localStream: MediaStream | null = null
+  private facingMode: 'user' | 'environment' = 'user'
   private state: GroupCallState = 'idle'
   private started = false
 
@@ -352,6 +353,7 @@ export class GroupCallEngine {
 
   getState(): GroupCallState { return this.state }
   getLocalStream(): MediaStream | null { return this.localStream }
+  getFacingMode(): 'user' | 'environment' { return this.facingMode }
   getParticipants(): GroupMember[] { return this.roster.list() }
   getRemoteStreams(): Map<string, MediaStream> {
     const out = new Map<string, MediaStream>()
@@ -408,6 +410,48 @@ export class GroupCallEngine {
     for (const entry of this.peers.values()) {
       entry.remoteStream?.getAudioTracks().forEach(track => { track.enabled = on })
     }
+  }
+
+  /**
+   * CALL-08：群通话里也做真实前后摄像头切换。
+   * 重新 getUM({ video: { facingMode } })，对每个成员 pc 的视频 sender replaceTrack，
+   * 本地流只换视频轨，音频与通话状态不动。
+   */
+  async flipCamera(): Promise<boolean> {
+    if (!this.video || !this.localStream) return false
+    if (this.state === 'idle' || this.state === 'ended' || this.state === 'error') return false
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return false
+    const nextMode: 'user' | 'environment' = this.facingMode === 'user' ? 'environment' : 'user'
+    let next: MediaStream
+    try {
+      next = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: nextMode } })
+    } catch { return false }
+    const newTrack = next.getVideoTracks()[0]
+    if (!newTrack) {
+      try { next.getTracks().forEach(t => t.stop()) } catch { /* noop */ }
+      return false
+    }
+    let added = false
+    try {
+      for (const entry of this.peers.values()) {
+        const senders = typeof entry.pc.getSenders === 'function' ? entry.pc.getSenders() : []
+        const sender = senders.find(s => s.track?.kind === 'video')
+        if (sender) await sender.replaceTrack(newTrack)
+        else { entry.pc.addTrack(newTrack, this.localStream); added = true }
+      }
+      for (const track of this.localStream.getVideoTracks()) {
+        if (track === newTrack) continue
+        try { this.localStream.removeTrack(track) } catch { /* noop */ }
+        try { track.stop() } catch { /* noop */ }
+      }
+      if (!this.localStream.getVideoTracks().includes(newTrack)) this.localStream.addTrack(newTrack)
+      this.facingMode = nextMode
+      this.events.onLocalStream?.(this.localStream)
+      if (added) {
+        for (const member of this.roster.list()) void this.makeOffer(member)
+      }
+      return true
+    } catch { return false }
   }
 
   /** 处理一条已解密、已校验 to/from/groupId 的群信令。 */
@@ -764,7 +808,7 @@ export async function startGroupCall(opts: StartGroupCallOptions): Promise<boole
     stream = await navigator.mediaDevices.getUserMedia({ video: opts.video, audio: true })
   } catch { return false }
 
-  installGroupListener()
+  installGroupCallListener()
   pendingInvite = null
   const engine = new GroupCallEngine({
     selfEdPub: id.edPubHex,
@@ -813,6 +857,8 @@ export const endGroupCall = leaveGroupCall
 
 export function setGroupMuted(on: boolean): void { activeEngine?.setMuted(on) }
 export function setGroupSpeaker(on: boolean): void { activeEngine?.setSpeaker(on) }
+export function getGroupFacingMode(): 'user' | 'environment' { return activeEngine?.getFacingMode() || 'user' }
+export async function flipGroupCamera(): Promise<boolean> { return activeEngine ? activeEngine.flipCamera() : false }
 
 function startGroupSweep(): void {
   stopGroupSweep()
@@ -825,7 +871,8 @@ function stopGroupSweep(): void {
   if (groupSweepTimer) { clearInterval(groupSweepTimer); groupSweepTimer = null }
 }
 
-function installGroupListener(): void {
+/** 装群信令监听；App 启动 prewarmIce 时调用，确保没进群通话也能收到群来电。 */
+export function installGroupCallListener(): void {
   if (groupListenerInstalled) return
   groupListenerInstalled = true
   relay.onEvent(ev => { void handleGroupSignalEvent(ev) })

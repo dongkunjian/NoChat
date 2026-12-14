@@ -8,6 +8,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { getGroupNick, setGroupNick } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,14 +18,7 @@ const { t, locale } = useI18n()
 const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
 
-// 与群聊信息页同一个键：群昵称按 gid 存一份
-const NICKS_KEY = 'nochat-group-nicks'
-function readJson<T>(key: string): Record<string, T> {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) as Record<string, T> : {}
-  } catch { return {} }
-}
+// 群昵称真源：core/group.ts 的 Member.groupNick（IndexedDB），不再写 localStorage。
 
 const LIMIT = 20
 const current = ref('')
@@ -45,9 +39,7 @@ async function save() {
   error.value = ''
   busy.value = true
   try {
-    const map = readJson<string>(NICKS_KEY)
-    map[gid.value] = trimmed.value
-    localStorage.setItem(NICKS_KEY, JSON.stringify(map))
+    await setGroupNick(gid.value, trimmed.value)
     back()
   } catch {
     error.value = t('group.nicknameEdit.fail')
@@ -58,7 +50,7 @@ async function save() {
 
 onMounted(async () => {
   await store.refresh()
-  current.value = String(readJson<string>(NICKS_KEY)[gid.value] || '')
+  try { current.value = await getGroupNick(gid.value, store.myPub) } catch { current.value = '' }
 })
 </script>
 

@@ -57,6 +57,32 @@ export function dmTags(toPub: string): string[][] {
 export function groupTags(groupId: string): string[][] {
   return [[TAGS.group, groupId], versionTag()]
 }
+/** 1043 群元数据：g + v + r(rev)；toPub 存在时补 p，兼容现网只订阅 #p 的中继。 */
+export function groupMetaTags(groupId: string, rev: number, toPub?: string): string[][] {
+  const tags: string[][] = [[TAGS.group, groupId], versionTag(), [TAGS.role, String(rev)]]
+  if (toPub) tags.push([TAGS.recipient, toPub])
+  return tags
+}
+/** 1042 解散通知：g + v（逐成员副本补 p）。 */
+export function groupDismissTags(groupId: string, toPub?: string): string[][] {
+  const tags: string[][] = [[TAGS.group, groupId], versionTag()]
+  if (toPub) tags.push([TAGS.recipient, toPub])
+  return tags
+}
+/** 1044 群昵称：g + v（逐成员副本补 p）；content 由群钥加密。 */
+export function groupNickTags(groupId: string, toPub?: string): string[][] {
+  const tags: string[][] = [[TAGS.group, groupId], versionTag()]
+  if (toPub) tags.push([TAGS.recipient, toPub])
+  return tags
+}
+/** 1040 扫码入群申请：p=审批人，g=群 id。 */
+export function groupJoinRequestTags(groupId: string, approver: string): string[][] {
+  return [[TAGS.group, groupId], [TAGS.recipient, approver], versionTag()]
+}
+/** 1041 入群审批结果：p=申请人，g=群 id。 */
+export function groupJoinDecideTags(groupId: string, applicant: string): string[][] {
+  return [[TAGS.group, groupId], [TAGS.recipient, applicant], versionTag()]
+}
 /** 发给我自己（备份/自我副本/自我副本）：p = 我的 pubkey */
 export function selfTags(myPub: string): string[][] {
   return [[TAGS.recipient, myPub], versionTag()]

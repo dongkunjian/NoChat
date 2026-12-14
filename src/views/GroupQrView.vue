@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
 import { makeQr } from '../core/qr'
+import { createGroupInvite } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,20 +22,20 @@ const groupName = computed(() => group.value?.name || t('group.defaultName'))
 
 const qr = ref('')
 const busy = ref(false)
+const error = ref('')
 
-// 群码 7 天有效：把签发时间写进码里，扫到的人能看出过期
-function token(): string {
-  const issued = Date.now()
-  return `${location.origin}${location.pathname}#/group/${gid.value}?join=1&t=${issued}`
-}
-
+// 群码 7 天有效：码里只有群 id / 邀请 token / 过期时间 / 审批人公钥，
+// 不塞部署域名，也不含群钥。扫码端解析后走 1040 申请。
 async function refresh() {
   if (busy.value) return
   busy.value = true
+  error.value = ''
   try {
-    qr.value = await makeQr(token(), { width: 340, margin: 2 })
-  } catch {
+    const invite = await createGroupInvite(gid.value)
+    qr.value = await makeQr(invite.code, { width: 340, margin: 2 })
+  } catch (e) {
     qr.value = ''
+    error.value = e instanceof Error && e.message ? e.message : '生成群二维码失败'
   } finally {
     busy.value = false
   }
@@ -73,6 +74,7 @@ onMounted(async () => {
         </div>
         <p class="g-card__lead">{{ t('group.qr.joinHint') }}</p>
         <p class="g-card__note">{{ t('group.qr.validity') }}</p>
+        <p v-if="error" class="g-card__note g-error">{{ error }}</p>
       </div>
 
       <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" :disabled="busy" @click="refresh">
@@ -102,6 +104,7 @@ onMounted(async () => {
 .g-qr__ph { width: 170px; height: 170px; display: flex; align-items: center; justify-content: center; color: var(--qr-fg); }
 
 .g-card__lead { margin: 0; font-size: 14px; color: var(--text-secondary); text-align: center; }
+.g-error { color: var(--danger); }
 .g-card__note { margin: 0; font-size: var(--font-xs); color: var(--text-tertiary); text-align: center; }
 
 /* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */

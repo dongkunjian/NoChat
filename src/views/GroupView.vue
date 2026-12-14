@@ -5,7 +5,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { compressImage } from '../core/image'
-import { getGroupRoles } from '../core/group'
+import { getGroupRoles, requestGroupJoin, type GroupRoles, type GroupInviteInfo } from '../core/group'
 import type { Message, Contact } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
 
@@ -46,15 +46,52 @@ function memberName(pub: string) {
   const c = store.contactList.find(c => c.pubkey === pub)
   return c ? nameOf(c) : t('common.unnamedFriend')
 }
-const iAmOwner = ref(false)
+const roles = ref<GroupRoles | null>(null)
 async function loadRoles() {
-  try { iAmOwner.value = (await getGroupRoles(gid.value, store.myPub)).isOwner } catch { iAmOwner.value = false }
+  try { roles.value = await getGroupRoles(gid.value, store.myPub) } catch { roles.value = null }
 }
 function canKick(pub: string): boolean {
-  if (pub === store.myPub) return false
-  if (iAmOwner.value) return true // GRP-18：群主可踢任何其他成员
+  if (pub === store.myPub || !roles.value) return false
+  if (roles.value.isOwner) return pub !== roles.value.owner // 群主可踢其他任何成员
+  // GRP-18：普通成员不能踢群主/管理员，即使 invitedBy 是自己
+  if (pub === roles.value.owner || roles.value.admins.includes(pub)) return false
   const m = group.value?.members.find(x => x.pubkey === pub)
   return !!m && m.invitedBy === store.myPub
+}
+
+// 扫码入群：GroupView 作为「申请页」承接；未入群时不进入聊天室，只显示申请状态。
+const joinPhase = ref<'sending' | 'sent' | 'error' | ''>('')
+const joinText = ref('')
+async function handleJoinFromScan(): Promise<boolean> {
+  if (String(route.query.join || '') !== '1' || !gid.value) return false
+  joinPhase.value = 'sending'
+  joinText.value = '正在提交入群申请…'
+  const info: GroupInviteInfo = {
+    gid: gid.value,
+    token: String(route.query.t || ''),
+    expiresAtSec: Number(route.query.x || 0),
+    owner: String(route.query.o || ''),
+    ownerXpub: route.query.ox ? String(route.query.ox) : undefined
+  }
+  try {
+    const r = await requestGroupJoin(info)
+    if (r.status === 'already-member') {
+      joinPhase.value = ''
+      await router.replace({ path: `/group/${gid.value}` })
+      return false
+    }
+    joinPhase.value = 'sent'
+    joinText.value = r.published
+      ? '入群申请已发送，等待群主或管理员确认'
+      : '网络暂时不可用，申请已保存在本机；联网后请重新扫码提交'
+    await router.replace({ path: `/group/${gid.value}` })
+    return true
+  } catch (e) {
+    joinPhase.value = 'error'
+    joinText.value = e instanceof Error && e.message ? e.message : '入群申请发送失败'
+    await router.replace({ path: `/group/${gid.value}` })
+    return true
+  }
 }
 
 function startEditName() { nameDraft.value = groupName.value; editingName.value = true }
@@ -165,6 +202,8 @@ const invitable = computed(() => store.contactList.filter(c => !group.value?.mem
 watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
 onMounted(async () => {
   await store.refresh()
+  const applying = await handleJoinFromScan()
+  if (applying) return
   await loadRoles()
   await store.loadMessages(gid.value)
   scrollBottom()
@@ -175,7 +214,25 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
 </script>
 
 <template>
-  <section class="nc-page nc-page--chat">
+  <section v-if="joinPhase" class="nc-page nc-page--form">
+    <header class="nc-header nc-header--center">
+      <button class="nc-icon-btn" aria-label="返回" @click="router.replace('/messages')">
+        <NcIcon name="arrow-left" :size="20" />
+      </button>
+      <span class="nc-header__title">入群申请</span>
+      <span class="nc-header__spacer" />
+    </header>
+    <div class="nc-page__body nc-page__scroll g-body">
+      <div class="nc-profile-hero">
+        <div class="nc-profile-hero__meta">
+          <div class="nc-profile-hero__name">{{ joinPhase === 'sending' ? '正在申请加入群聊' : joinPhase === 'sent' ? '申请已提交' : '申请未发出' }}</div>
+          <div class="nc-profile-hero__id">{{ joinText }}</div>
+        </div>
+      </div>
+      <button class="nc-btn nc-btn--primary nc-btn--block" @click="router.replace('/messages')">返回消息</button>
+    </div>
+  </section>
+  <section v-else class="nc-page nc-page--chat">
     <header class="nc-header">
       <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
         <NcIcon name="arrow-left" :size="20" />
@@ -315,6 +372,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
 .nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
 .nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
 
+.g-body { padding: 16px; }
 .nc-bubble { border-radius: 12px; }
 .nc-bubble--image img { border-radius: 8px; }
 </style>

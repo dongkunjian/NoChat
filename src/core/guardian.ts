@@ -725,6 +725,33 @@ export async function respondToShardRequest(
 }
 
 /**
+ * relay 事件入口的 guardian 接线（SEC-22）：
+ * - SHARD_REQ：验签/解密后从本地 held kv 取片，签名加密回传并发布；
+ * - SHARD（role=guardian）：验签/验清单/验片哈希后落 held kv。
+ * 返回 true 表示该事件已被 guardian 消费，调用方不应再进聊天管道。
+ */
+export interface GuardianRelayEventOptions extends RespondGuardianOptions {}
+
+export async function handleGuardianRelayEvent(
+  ev: WireEvent,
+  opts: GuardianRelayEventOptions = {}
+): Promise<boolean> {
+  if (ev.kind === EVENT_KIND.SHARD_REQ) {
+    const res = await respondToShardRequest(ev, {
+      identity: opts.identity,
+      transport: opts.transport ?? relayGuardianTransport
+    })
+    return !!res
+  }
+  if (ev.kind === EVENT_KIND.SHARD) {
+    if (firstTag(ev.tags, TAGS.role) !== 'guardian') return false
+    await acceptGuardianShard(ev, opts.identity)
+    return true
+  }
+  return false
+}
+
+/**
  * 默认传输：走现有 relay。publish 只表示“已交给至少一条在线中继”，
  * 不等于好友已落盘；取片按 p/o/q/s/n 标签匹配响应，超时返回 null。
  */

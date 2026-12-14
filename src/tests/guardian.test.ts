@@ -8,6 +8,7 @@ import {
   acceptGuardianShard, cleanupGuardianData, distributeGuardianBackup,
   getGuardianManifest, listGuardianManifests, listHeldGuardianShards,
   recoverGuardianBackup, verifyGuardianManifest, buildGuardianShardResponse,
+  buildGuardianShardRequest, handleGuardianRelayEvent,
   type GuardianManifest, type GuardianShardRequest, type GuardianTransport,
   type HeldGuardianShard
 } from '../core/guardian'
@@ -192,6 +193,35 @@ describe('好友互备 guardian 端到端', () => {
     expect(held).toHaveLength(1)
     expect(held[0].blobId).toBe(dist.blobId)
     expect(await sha256Hex(fromB64(held[0].shard))).toBe(held[0].hash)
+  })
+
+  it('relay 接线：SHARD 分片入库、SHARD_REQ 应答并发布，不误进聊天管道', async () => {
+    await addFriends()
+    const transport = new MockGuardianTransport(idsMap())
+    const dist = await distributeGuardianBackup(sampleData(), { transport })
+    const g0 = friends[0]
+    const assignment = dist.manifest.guardians.find(g => g.pubkey === g0.edPubHex)!
+    const shardEvent = transport.sent.find(e => firstTag(e.tags, TAGS.recipient) === g0.edPubHex)!
+
+    // 收包入口：guardian 分片验签/验清单/验哈希后落 held kv，返回 true 表示已消费。
+    expect(await handleGuardianRelayEvent(shardEvent, { identity: g0 })).toBe(true)
+    const held = await listHeldGuardianShards()
+    expect(held).toHaveLength(1)
+    expect(held[0]).toMatchObject({ owner: owner.edPubHex, blobId: dist.blobId, index: assignment.index })
+
+    // 取片请求：应答必须经注入的 transport 发布一条 SHARD，且内容可被 owner 解出原片。
+    const req = await buildGuardianShardRequest(dist.manifest, assignment, owner, 'nonce-wire')
+    const published: WireEvent[] = []
+    const pubTransport: GuardianTransport = {
+      publish: async (ev) => { published.push(ev); return true },
+      requestShard: async () => null
+    }
+    expect(await handleGuardianRelayEvent(req, { identity: g0, transport: pubTransport })).toBe(true)
+    expect(published).toHaveLength(1)
+    expect(published[0].kind).toBe(EVENT_KIND.SHARD)
+    const payload = JSON.parse(await decryptFrom(owner.xSeedHex, published[0].content)) as { shard: string; index: number }
+    expect(payload.index).toBe(assignment.index)
+    expect(payload.shard).toBe(held[0].shard)
   })
 
   it('TTL 清理只清 guardian kv，不动聊天记录', async () => {

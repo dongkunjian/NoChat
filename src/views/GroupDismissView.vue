@@ -8,6 +8,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { dismissGroup } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -29,10 +30,12 @@ async function dismiss() {
   error.value = ''
   busy.value = true
   try {
-    await store.leaveGroup(gid.value)
+    // 只有群主能解散：1042 广播 + 本机删群/消息；普通成员退群仍走 leaveGroup。
+    await dismissGroup(gid.value)
+    await store.refresh()
     router.replace('/messages')
-  } catch {
-    error.value = t('group.dismiss.fail')
+  } catch (e) {
+    error.value = e instanceof Error && e.message ? e.message : t('group.dismiss.fail')
   } finally {
     busy.value = false
   }

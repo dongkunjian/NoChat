@@ -12,16 +12,17 @@ import { useI18n } from '../i18n/composables/useI18n'
 import {
   callAvailable, startOutgoing, setMuted, setSpeaker, endCall, reset,
   onState, onLocalStream, onRemoteStream, getState, getLocalStream, getRemoteStream,
-  prewarmIce, onCallQuality,
+  prewarmIce, onCallQuality, switchCallMode, flipCamera, getFacingMode, onVideoMode,
   type CallState,
 } from '../core/call'
 import type { CallQuality } from '../core/call-turn'
 import {
   MAX_GROUP_SIZE, startGroupCall, leaveGroupCall, setGroupMuted, setGroupSpeaker,
   onGroupState, onGroupLocalStream, onGroupRemoteStream, onGroupParticipants, onGroupNotice, onGroupEnded,
-  getGroupState, getGroupParticipants, getGroupRemoteStreams,
+  getGroupState, getGroupParticipants, getGroupRemoteStreams, flipGroupCamera, getGroupFacingMode,
   type GroupCallState,
 } from '../core/call-group'
+import CallGroupInvite from '../components/CallGroupInvite.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -29,7 +30,8 @@ const store = useAppStore()
 const { t } = useI18n()
 
 const convId = computed(() => String(route.params.convId || ''))
-const isVideo = computed(() => String(route.query.video || '') === '1')
+// 通话中可真实切换，因此用本地 ref 而不是一次性读路由；路由只负责初始模式。
+const isVideo = ref(String(route.query.video || '') === '1')
 /** 被叫接听后跳进来：会话已在 App.vue 的 acceptIncoming 建立，本页不再发 offer。 */
 const isIncoming = computed(() => String(route.query.incoming || '') === '1')
 /** convId 命中本地群记录 → 走多人 mesh；否则完全沿用原 1:1 路径。 */
@@ -46,7 +48,7 @@ const peerAvatar = computed(() => peer.value?.profile?.avatar || '')
 
 const muted = ref(false)
 const speakerOn = ref(true)
-const flipped = ref(false)
+const flipped = ref(isVideo.value) // 仅前置摄像头预览做镜像；翻转本身切 facingMode
 const seconds = ref(0)
 const status = ref<CallState>(getState())
 const toast = ref('')
@@ -64,6 +66,7 @@ let startedAt = 0
 let offState: (() => void) | null = null
 let offLocal: (() => void) | null = null
 let offRemote: (() => void) | null = null
+let offVideo: (() => void) | null = null
 let offGroupState: (() => void) | null = null
 let offGroupLocal: (() => void) | null = null
 let offGroupRemote: (() => void) | null = null
@@ -133,12 +136,16 @@ function stopConnectClock() {
 /** 重拨：发完 offer 回到等待（保留媒体，重建 pc）。 */
 function retry() {
   status.value = 'connecting'
+  flipped.value = isVideo.value
   void doStartOutgoing()
 }
 
+/** CALL-14：发消息预约通话。App.vue 已监听 nochat:book-call，这里只负责派发。 */
 function sendBookMsg() {
-  router.replace({ path: '/chat/' + convId.value })
-  setTimeout(() => { window.dispatchEvent(new CustomEvent('nochat:book-call', { detail: { peer: convId.value, video: isVideo.value } })) }, 350)
+  window.dispatchEvent(new CustomEvent('nochat:book-call', {
+    detail: { peer: convId.value, video: isVideo.value }
+  }))
+  void router.replace({ path: '/chat/' + convId.value })
 }
 
 function flash(msg: string) {
@@ -195,13 +202,37 @@ function toggleSpeaker() {
   setSpeaker(speakerOn.value)
   flash(speakerOn.value ? t('call.speakerOn') : t('call.speakerOff'))
 }
-function toggleFlip() {
-  flipped.value = !flipped.value
-  flash(flipped.value ? t('call.flipOn') : t('call.flipOff'))
+/** CALL-08：真正切前后摄像头（facingMode + replaceTrack），不是 CSS 镜像。 */
+async function toggleFlip() {
+  if (!isVideo.value) return
+  if (isGroup.value) {
+    const ok = await flipGroupCamera()
+    if (!ok) { flash('无法切换摄像头，请检查权限'); return }
+    flipped.value = getGroupFacingMode() === 'user'
+    flash(flipped.value ? '已切换到前置摄像头' : '已切换到后置摄像头')
+    await nextTick()
+    bindGroupMedia()
+    return
+  }
+  const ok = await flipCamera()
+  if (!ok) { flash('无法切换摄像头，请检查权限'); return }
+  flipped.value = getFacingMode() === 'user'
+  flash(flipped.value ? '已切换到前置摄像头' : '已切换到后置摄像头')
+  await nextTick()
+  bindStreams()
 }
 
-function switchMode() {
-  router.replace({ path: `/call/${convId.value}`, query: isIncoming.value ? { video: isVideo.value ? undefined : '1', incoming: '1' } : (isVideo.value ? {} : { video: '1' }) })
+/** CALL-09：语音↔视频真实切换：重新取媒体、replaceTrack、必要时重协商。 */
+async function switchMode() {
+  if (isGroup.value) { flash('群通话暂不支持中途切换语音/视频，请重新发起'); return }
+  const target = !isVideo.value
+  const ok = await switchCallMode(target)
+  if (!ok) { flash(target ? '无法切换到视频通话' : '无法切换到语音通话'); return }
+  isVideo.value = target
+  flipped.value = getFacingMode() === 'user'
+  flash(target ? '已切换到视频通话' : '已切换到语音通话')
+  await nextTick()
+  bindStreams()
 }
 
 function hangup() {
@@ -315,6 +346,7 @@ onMounted(async () => {
   }
 
   offState = onState(applyState)
+  offVideo = onVideoMode(v => { isVideo.value = v; void nextTick(bindStreams) })
   offQuality = onCallQuality(q => { callQuality.value = q })
   offLocal = onLocalStream(s => { if (localVideo.value && s) localVideo.value.srcObject = s })
   offRemote = onRemoteStream(s => { if (remoteVideo.value && s) remoteVideo.value.srcObject = s })
@@ -350,7 +382,7 @@ onUnmounted(() => {
     leaveGroupCall()
     return
   }
-  offState?.(); offLocal?.(); offRemote?.()
+  offState?.(); offLocal?.(); offRemote?.(); offVideo?.(); offVideo = null
   // 通话页卸载即挂断（除非是被叫还没接听就退回——那种情况 App.vue 会清浮层）
   if (getState() === 'connecting' || getState() === 'connected') endCall()
   else reset()
@@ -359,6 +391,7 @@ onUnmounted(() => {
 
 <template>
   <section class="call" :class="{ 'call--video': isVideo }">
+    <CallGroupInvite />
     <!-- 语音：白底顶栏「语音通话」左返回 -->
     <header v-if="!isVideo" class="call__nav">
       <button class="call__back" :aria-label="t('aria.back')" @click="backToChat">
@@ -379,7 +412,7 @@ onUnmounted(() => {
           </div>
           <div class="call__tiles" :class="{ 'call__tiles--voice': !isVideo }">
             <div class="call__tile call__tile--self">
-              <video v-if="isVideo" ref="localVideo" class="call__tile-video is-flip" autoplay playsinline muted />
+              <video v-if="isVideo" ref="localVideo" class="call__tile-video" :class="{ 'is-flip': flipped }" autoplay playsinline muted />
               <div v-else class="call__tile-avatar"><span>我</span></div>
               <span class="call__tile-name">我</span>
             </div>
@@ -420,6 +453,12 @@ onUnmounted(() => {
           <div class="call__stat" :class="'is-' + status">{{ statusText }}<span v-if="qualityText && status === 'connected'" class="call__quality">{{ qualityText }}</span></div>
         </div>
       </template>
+
+      <!-- CALL-13/14：未接通或结束后可重拨 / 发消息预约；文案直写中文 -->
+      <div v-if="showRetry" class="call__retry">
+        <button class="call__retry-btn" type="button" @click="retry">重拨</button>
+        <button class="call__retry-btn call__retry-btn--primary" type="button" @click="sendBookMsg">发消息预约</button>
+      </div>
     </div>
 
     <!-- 操作条 -->

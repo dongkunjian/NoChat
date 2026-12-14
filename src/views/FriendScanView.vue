@@ -20,6 +20,7 @@ import { useRouter } from 'vue-router'
 import { useQrScanner } from '../core/qrScan'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { looksLikeGroupInviteCode, parseGroupInviteCode } from '../core/group'
 import jsQR from '../core/vendor/jsQR.esm.js'
 
 const router = useRouter()
@@ -263,7 +264,33 @@ async function onCode(raw: string) {
     return
   }
 
-  // ② 好友名片码：加好友（store 内部会 parseCard 验签，本屏不重复实现验签）
+  // ② 群二维码：解析群 id / 邀请 token / 有效期 / 审批人，进入入群申请。
+  //    码里不要部署域名；有效期由 GroupView 的 requestGroupJoin 再做一次服务端侧校验。
+  if (looksLikeGroupInviteCode(text)) {
+    const invite = parseGroupInviteCode(text)
+    if (invite) {
+      busy.value = true
+      stop()
+      try {
+        const query: Record<string, string> = {
+          join: '1', t: invite.token, x: String(invite.expiresAtSec), o: invite.owner
+        }
+        if (invite.ownerXpub) query.ox = invite.ownerXpub
+        await router.replace({ path: `/group/${invite.gid}`, query })
+      } catch {
+        busy.value = false
+        void resume()
+      }
+      return
+    }
+    // 群码格式对但过期/损坏：提示一次，不静默当普通文本
+    clearHold()
+    phase.value = 'fail'
+    hold = setTimeout(() => { phase.value = 'scan'; busy.value = false; void resume() }, 1600)
+    return
+  }
+
+  // ③ 好友名片码：加好友（store 内部会 parseCard 验签，本屏不重复实现验签）
   const card = extractCard(text)
   if (card && isCardShape(card)) {
     busy.value = true
@@ -294,7 +321,7 @@ async function onCode(raw: string) {
     return
   }
 
-  // ③ 其他任何码：静默继续（不提示、不弹窗、不留字），重新开相机接着扫
+  // ④ 其他任何码：静默继续（不提示、不弹窗、不留字），重新开相机接着扫
   lastFailText = ''
   void resume()
 }

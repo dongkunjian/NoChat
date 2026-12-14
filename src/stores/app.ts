@@ -14,6 +14,8 @@ import * as identity from '../core/identity'
 import * as chat from '../core/chat'
 import * as contacts from '../core/contacts'
 import { relay } from '../core/relay'
+import * as guardian from '../core/guardian'
+import { D5Relay, handleD5RelayEvent } from '../core/d5-relay'
 import { parseCard, makeMyCard } from '../core/friend'
 import * as friendReq from '../core/friend-request'
 import * as introSvc from '../core/intro'
@@ -126,6 +128,8 @@ export const useAppStore = defineStore('app', () => {
   }
 
   const identityError = ref('')
+  /** SEC-23：D5 读即中转本地缓存；只接收带 audience 的 SHARD 事件，不碰聊天表。 */
+  const d5Relay = new D5Relay()
 
   async function init() {
     identityError.value = ''
@@ -134,6 +138,8 @@ export const useAppStore = defineStore('app', () => {
     applyFontScale()
     try { await db.runMigrations() } catch { /* 迁移失败不拦截启动，UI 有字段兜底 */ }
     try { await db.purgeLegacyControlKeys() } catch { /* 旧控制密钥清理失败不影响使用 */ }
+    // SEC-22：启动时清理过期 guardian 清单/持有分片（只动 guardian kv，不碰聊天记录）。
+    try { await guardian.cleanupGuardianData() } catch { /* TTL 清理失败不拦截启动 */ }
     let id
     try {
       id = await db.getIdentity()
@@ -235,6 +241,17 @@ export const useAppStore = defineStore('app', () => {
   // 中继事件统一入口，由 App.vue 注册一次
   function startListening() {
     relay.onEvent(async ev => {
+      // SEC-22/23：分片事件统一入口。带 audience 的走 D5 读即中转（SHARD_REQ 应答 /
+      // SHARD·SHARD_RES 缓存）；不带 audience 的走 guardian 互备（请求应答 / 分片入库）。
+      // 二者都不进聊天管道，失败只影响单片，不影响正常消息。
+      if (ev.kind === EVENT_KIND.SHARD_REQ || ev.kind === EVENT_KIND.SHARD || ev.kind === EVENT_KIND.SHARD_RES) {
+        const forAudience = ev.tags.some(t => t[0] === TAGS.audience)
+        try {
+          if (forAudience) await handleD5RelayEvent(d5Relay, ev)
+          else await guardian.handleGuardianRelayEvent(ev)
+        } catch { /* 单片事件失败不影响聊天主流程 */ }
+        return
+      }
       // 好友请求/通过：先拦下来走握手流程，不进消息管道
       if (ev.kind === EVENT_KIND.FRIEND_REQUEST) {
         const ok = await friendReq.receiveFriendRequest(ev)

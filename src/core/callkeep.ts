@@ -10,8 +10,8 @@ interface CallKeepPluginInterface {
   reportIncomingCall(options: { sid: string; fromName: string; video: boolean }): Promise<{ ok: boolean }>
   stopRinging(): Promise<void>
   isNative(): Promise<{ value: boolean }>
-  addListener(eventName: 'call-answered', listenerFunc: (data: { sid: string }) => void): Promise<PluginListenerHandle>
-  addListener(eventName: 'call-rejected', listenerFunc: (data: { sid: string }) => void): Promise<PluginListenerHandle>
+  addListener(eventName: 'call-answered', listenerFunc: (data: { sid?: string }) => void): Promise<PluginListenerHandle>
+  addListener(eventName: 'call-rejected', listenerFunc: (data: { sid?: string }) => void): Promise<PluginListenerHandle>
 }
 
 const CallKeep = registerPlugin<CallKeepPluginInterface>('CallKeepPlugin')
@@ -37,10 +37,50 @@ export async function callkeepStopRinging(): Promise<void> {
 
 export function onCallAnswered(cb: (sid: string) => void): Promise<PluginListenerHandle | null> {
   if (!callkeepAvailable()) return Promise.resolve(null)
-  return CallKeep.addListener('call-answered', data => cb(data.sid)).catch(() => null)
+  return CallKeep.addListener('call-answered', data => cb(String(data?.sid || ''))).catch(() => null)
 }
 
 export function onCallRejected(cb: (sid: string) => void): Promise<PluginListenerHandle | null> {
   if (!callkeepAvailable()) return Promise.resolve(null)
-  return CallKeep.addListener('call-rejected', data => cb(data.sid)).catch(() => null)
+  return CallKeep.addListener('call-rejected', data => cb(String(data?.sid || ''))).catch(() => null)
+}
+
+export interface CallkeepActionHandlers {
+  onAnswered?: (sid: string) => void
+  onRejected?: (sid: string) => void
+}
+
+export interface CallkeepBinding {
+  dispose(): void
+}
+
+/**
+ * CALL-22：把通知栏「接听 / 挂断」两个原生事件一次性接到应用内回调。
+ * 不依赖 App.vue：任何入口（App、CallView、未来的独立通话壳）都能复用；
+ * 任一动作先停铃声，再交给业务层（acceptIncoming / rejectIncoming）。
+ */
+export async function bindCallkeepActions(handlers: CallkeepActionHandlers): Promise<CallkeepBinding> {
+  if (!callkeepAvailable()) return { dispose() { /* 非原生壳无需解绑 */ } }
+  const handles: PluginListenerHandle[] = []
+  if (handlers.onAnswered) {
+    const handle = await CallKeep.addListener('call-answered', async data => {
+      await callkeepStopRinging()
+      handlers.onAnswered?.(String(data?.sid || ''))
+    }).catch(() => null)
+    if (handle) handles.push(handle)
+  }
+  if (handlers.onRejected) {
+    const handle = await CallKeep.addListener('call-rejected', async data => {
+      await callkeepStopRinging()
+      handlers.onRejected?.(String(data?.sid || ''))
+    }).catch(() => null)
+    if (handle) handles.push(handle)
+  }
+  return {
+    dispose() {
+      for (const handle of handles.splice(0)) {
+        try { void handle.remove() } catch { /* 原生侧可能已销毁 */ }
+      }
+    }
+  }
 }

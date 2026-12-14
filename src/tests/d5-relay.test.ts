@@ -5,11 +5,14 @@ import { fromB64, sha256Hex, toB64 } from '../core/crypto'
 import {
   D5Relay,
   D5_MAX_ENTRY_BYTES,
+  handleD5RelayEvent,
   transition,
   hashMatches,
   selectLruEvictions,
   type D5CacheEntry,
-  type D5EventLike
+  type D5EventLike,
+  type D5OutboundEvent,
+  type D5Publisher
 } from '../core/d5-relay'
 
 const enc = new TextEncoder()
@@ -247,6 +250,35 @@ describe('D5 读即中转状态机', () => {
 
     // 统一事件入口同样返回两个待签名事件。
     expect(await store.handleEvent(req)).toHaveLength(2)
+  })
+
+  it('relay 接线：SHARD_REQ 应答交给 publisher 发布，SHARD 只入库不再发布', async () => {
+    const bytes = cipher('wire-through-relay')
+    const hash = await sha256Hex(bytes)
+    const store = new D5Relay()
+    await store.cache({ postId: 'wire', bytes, sha256: hash, audience: AUD })
+
+    const published: D5OutboundEvent[] = []
+    const publisher: D5Publisher = {
+      async publish(events) { published.push(...events); return true }
+    }
+
+    const req = shardReq('wire', AUD, hash, { idx: 3 })
+    const out = await handleD5RelayEvent(store, req, publisher)
+    expect(out.map(e => e.kind)).toEqual([DIST_EVENT_KIND.SHARD_RES, DIST_EVENT_KIND.SHARD])
+    expect(published.map(e => e.kind)).toEqual([DIST_EVENT_KIND.SHARD_RES, DIST_EVENT_KIND.SHARD])
+    expect(published[0].tags).toContainEqual([TAGS.audience, AUD])
+
+    const shardEvent: D5EventLike = {
+      kind: DIST_EVENT_KIND.SHARD,
+      tags: [[TAGS.audience, AUD], [TAGS.hash, hash]],
+      content: JSON.stringify({ postId: 'wire-ingest', bytes: toB64(bytes), sha256: hash })
+    }
+    const before = published.length
+    expect(await handleD5RelayEvent(store, shardEvent, publisher)).toHaveLength(0)
+    expect(published).toHaveLength(before)
+    expect(store.has('wire-ingest')).toBe(true)
+    expect(Array.from(store.get('wire-ingest')!.bytes)).toEqual(Array.from(bytes))
   })
 
   it('并发去重：同一条记录只有一个取件 owner，并发 cache 只落一份', async () => {

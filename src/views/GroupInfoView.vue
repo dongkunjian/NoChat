@@ -8,6 +8,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { getGroupNick, getGroupRoles, type GroupRoles } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,11 +21,8 @@ const groupName = computed(() => group.value?.name || t('group.defaultName'))
 const members = computed(() => group.value?.members || [])
 const memberCount = computed(() => members.value.length)
 
-// 本机小仓库：群昵称、免打扰 / 置顶、群主。core 目前没有这几项字段（03 篇待补），
-// 先按「本机设置」存 localStorage；键名在群相关几个页面里保持一致。
-const NICKS_KEY = 'nochat-group-nicks'
+// 免打扰 / 置顶仍是本机设置（03 §5.5：本人、本地）；群昵称与角色一律走 core/group.ts。
 const PREFS_KEY = 'nochat-group-prefs'
-const ROLES_KEY = 'nochat-group-roles'
 
 function readJson<T>(key: string): Record<string, T> {
   try {
@@ -51,18 +49,14 @@ function toggle(key: 'mute' | 'pinned') {
   writeJson(PREFS_KEY, gid.value, { ...prefs })
 }
 
-const myNick = computed(() => String(readJson<string>(NICKS_KEY)[gid.value] || ''))
+const myNick = ref('')
+const roles = ref<GroupRoles | null>(null)
+const isOwner = computed(() => !!roles.value?.isOwner)
 
-// 群主口径：core 还没有角色字段，默认首位成员是群主（建群时就是自己），
-// 转让后在 ROLES_KEY 里留了覆盖值；管理员取群主之后的前两位（画布：王悦、赵敏）。
-const roles = computed(() => {
-  const list = members.value
-  const saved = readJson<{ owner?: string }>(ROLES_KEY)[gid.value]
-  const owner = saved?.owner && list.some(m => m.pubkey === saved.owner) ? saved.owner : (list[0]?.pubkey || '')
-  const admins = list.filter(m => m.pubkey !== owner).slice(0, 2).map(m => m.pubkey)
-  return { owner, admins }
-})
-const isOwner = computed(() => !!roles.value.owner && roles.value.owner === store.myPub)
+async function loadRolesAndNick() {
+  try { roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null } catch { roles.value = null }
+  try { myNick.value = group.value ? await getGroupNick(gid.value, store.myPub) : '' } catch { myNick.value = '' }
+}
 
 function nameOf(pub: string): string {
   if (pub === store.myPub) return '我'
@@ -81,6 +75,7 @@ function go(path: string) { router.push(`/group/${gid.value}/${path}`) }
 onMounted(async () => {
   await store.refresh()
   loadPrefs()
+  await loadRolesAndNick()
 })
 </script>
 

@@ -117,6 +117,12 @@ export interface RelayHealth {
   circuit?: RelayCircuitState
   /** open 状态预计结束时间（Date.now() 毫秒）；其它状态为 0。 */
   circuitOpenUntil?: number
+  /** 是否处于隔离冷却（open/half-open）；隔离期间不参与任何业务发布。 */
+  quarantined?: boolean
+  /** 隔离解除时间（Date.now() 毫秒）；closed 为 0，half-open 等待探测。 */
+  quarantineUntil?: number
+  /** 当前连续失败次数（供诊断；隔离后清零给恢复探测定判）。 */
+  failureCount?: number
 }
 
 /** 中继运行时统计：不对外暴露引用，只通过 getHealth() 输出快照。 */
@@ -209,6 +215,16 @@ export class RelayClient {
     return sum / st.latencies.length
   }
 
+  /**
+   * 连接握手成功：只有从未隔离的才算恢复；已隔离者握手成功不解隔离，
+   * 必须等冷却到期后的主动探测 EOSE 成功才放回业务发布（RELAY-14）。
+   */
+  private recordConnectSuccess(url: string) {
+    const st = this.ensureStats(url)
+    if (st.circuit !== 'closed') return
+    this.recordSuccess(url)
+  }
+
   /** 成功一次：清失败计数、闭合熔断、提升评分，并把 RTT 纳入滑动窗口。 */
   private recordSuccess(url: string, rttMs?: number) {
     const st = this.ensureStats(url)
@@ -229,13 +245,25 @@ export class RelayClient {
     const st = this.ensureStats(url)
     st.failures++
     st.score = Math.max(0, st.score - 25)
+    // 半开阶段只允许探测，不允许业务发布；一次探测失败就立刻重新隔离，
+    // 不能等再累加 3 次，否则坏转话站会在半开状态被反复“试探发布”。
+    if (st.circuit === 'half-open') {
+      this.openCircuit(st)
+      st.failures = 0
+      return
+    }
     if (st.failures >= CIRCUIT_FAIL_THRESHOLD) {
-      st.circuit = 'open'
-      const delay = CIRCUIT_BACKOFF_MS[Math.min(st.circuitStep, CIRCUIT_BACKOFF_MS.length - 1)]
-      st.circuitStep = Math.min(st.circuitStep + 1, CIRCUIT_BACKOFF_MS.length - 1)
-      st.openUntil = Date.now() + delay
+      this.openCircuit(st)
       st.failures = 0 // 交给半开探测重新判定，避免一直累加到永久熔断
     }
+  }
+
+  /** 进入隔离：熔断退避 10s→30s→60s，期间选路完全跳过。 */
+  private openCircuit(st: RelayStats) {
+    st.circuit = 'open'
+    const delay = CIRCUIT_BACKOFF_MS[Math.min(st.circuitStep, CIRCUIT_BACKOFF_MS.length - 1)]
+    st.circuitStep = Math.min(st.circuitStep + 1, CIRCUIT_BACKOFF_MS.length - 1)
+    st.openUntil = Date.now() + delay
   }
 
   /** open 到期自动转 half-open，允许一次探测/发布来试探恢复。 */
@@ -313,21 +341,16 @@ export class RelayClient {
   }
 
   /**
-   * 发布目标：在线且未熔断者按「RTT + 健康罚分」升序；并发发送，先到先裁决。
-   * 全部在线中继都被熔断时降级取在线集合，保证「任一中继在线即可收发」不被熔断饿死。
+   * 发布目标：只选 closed（未隔离）且在线者，按「RTT + 健康罚分」升序并发发送。
+   * open/half-open 一律不参与业务发布：隔离必须有明确冷却，恢复必须等主动探测
+   * 成功（half-open → closed）后再放回；全部隔离时宁可立即失败，也不反复重试坏站。
    */
   private selectTargets(): { url: string; ws: WebSocket }[] {
-    const open = Array.from(this.sockets)
+    const pool = Array.from(this.sockets)
       .filter(([, ws]) => ws.readyState === WebSocket.OPEN)
       .map(([url, ws]) => ({ url, ws, st: this.refreshCircuit(url) }))
-    if (!open.length) return []
-    const healthy = open.filter(x => x.st.circuit !== 'open')
-    const pool = healthy.length ? healthy : open
+      .filter(x => x.st.circuit === 'closed')
     pool.sort((a, b) => {
-      if (a.st.circuit !== b.st.circuit) {
-        if (a.st.circuit === 'half-open') return 1
-        if (b.st.circuit === 'half-open') return -1
-      }
       const costA = this.latencyOf(a.st) + (100 - a.st.score) * 0.5
       const costB = this.latencyOf(b.st) + (100 - b.st.score) * 0.5
       if (costA !== costB) return costA - costB
@@ -430,7 +453,7 @@ export class RelayClient {
         healthRef.reason = ''
         this.backoff.set(r.url, 0) // 连上后重置退避
         opened = true
-        this.recordSuccess(r.url) // 连接成功即清零失败、闭合发布熔断
+        this.recordConnectSuccess(r.url) // 未隔离直接恢复；已隔离等探测 EOSE 再放回
         this.notifyOpen(r.url)
         const recipients = [this.myPub, ...this.extraRecipients]
         const filters: any[] = [
@@ -575,7 +598,10 @@ export class RelayClient {
         score: st.score,
         latencyMs: st.latencies.length ? this.latencyOf(st) : undefined,
         circuit: st.circuit,
-        circuitOpenUntil: st.openUntil
+        circuitOpenUntil: st.openUntil,
+        quarantined: st.circuit !== 'closed',
+        quarantineUntil: st.circuit === 'closed' ? 0 : st.openUntil,
+        failureCount: st.failures
       }
     })
   }
@@ -716,7 +742,8 @@ export class RelayClient {
   publishWithAck(ev: WireEvent, timeoutMs = ACK_TIMEOUT_MS): Promise<AckResult> {
     const targets = this.selectTargets()
     if (!targets.length) {
-      return Promise.resolve({ id: ev.id, status: 'failed', message: 'no relay online' })
+      const message = this.hasConnection() ? 'all relays quarantined' : 'no relay online'
+      return Promise.resolve({ id: ev.id, status: 'failed', message })
     }
     const msg = JSON.stringify(['EVENT', ev])
     const sentToTargets = targets.map(x => x.url)

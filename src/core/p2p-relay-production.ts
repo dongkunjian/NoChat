@@ -39,6 +39,8 @@ export interface P2PRelayStatus {
   readiness: P2PRelayReadiness
   label: string
   reasons: string[]
+  /** 只有 readiness=ready 才允许启动承载真实流量的数据通道。 */
+  dataChannelAllowed: boolean
   selfTest?: P2PRelayPoCResult
   validation?: P2PValidation
 }
@@ -59,6 +61,11 @@ export function evaluateP2PRelayReadiness(e: P2PRelayEvidence): { readiness: P2P
   if (e.validation.peers < 2) reasons.push('真机验证至少需要 2 台设备')
   if (reasons.length) return { readiness: 'blocked', reasons }
   return { readiness: 'ready', reasons: ['真机条件已满足；仍需持续抽测'] }
+}
+
+/** 纯函数启动闸门：默认关、自检通过但未真机达标、阈值不足一律 false。 */
+export function canStartP2PRelayDataChannel(e: P2PRelayEvidence): boolean {
+  return evaluateP2PRelayReadiness(e).readiness === 'ready'
 }
 
 function supportsWebRtc(): boolean {
@@ -98,5 +105,12 @@ export async function getP2PRelayStatus(): Promise<P2PRelayStatus> {
     blocked: '未达生产条件',
     ready: '生产条件已满足',
   }
-  return { readiness: verdict.readiness, label: labels[verdict.readiness], reasons: verdict.reasons, selfTest, validation }
+  return {
+    readiness: verdict.readiness,
+    label: labels[verdict.readiness],
+    reasons: verdict.reasons,
+    dataChannelAllowed: verdict.readiness === 'ready',
+    selfTest,
+    validation
+  }
 }

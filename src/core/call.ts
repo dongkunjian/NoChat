@@ -27,6 +27,7 @@ import { relay } from './relay'
 import { randomUuid } from './capabilities'
 import { callkeepReportIncoming, callkeepAvailable } from './callkeep'
 import { getIceServers, getCallQuality, type CallQuality } from './call-turn'
+import { installGroupCallListener } from './call-group'
 
 export type CallState = 'idle' | 'connecting' | 'connected' | 'ended' | 'error'
 
@@ -56,6 +57,10 @@ let mySession = ''
 let peer: CallPeer | null = null
 let currentState: CallState = 'idle'
 let currentVideo = false
+let currentFacingMode: FacingMode = 'user'
+let renegotiationQueued = false
+
+export type FacingMode = 'user' | 'environment'
 
 // 全局 handler（App.vue / CallView 注册，单例会话共享）
 let stateHandler: ((s: CallState) => void) | null = null
@@ -63,6 +68,7 @@ let localHandler: ((s: MediaStream | null) => void) | null = null
 let remoteHandler: ((s: MediaStream | null) => void) | null = null
 let incomingHandler: ((c: IncomingCall) => void) | null = null
 let endedHandler: (() => void) | null = null
+let videoModeHandler: ((video: boolean) => void) | null = null
 
 // 被叫待处理 offer：收到后先存着，接听时才 setRemoteDescription + answer
 let pendingOfferSdp = ''
@@ -135,6 +141,8 @@ export async function clearMissedCall(sid: string): Promise<void> {
 
 /** ICE 预热：后台建一条不传媒体的 pc，只收集候选，真正来电时连接更快。 */
 export function prewarmIce(): void {
+  // 群来电即使没在通话中也要能收到；App 启动调用 prewarmIce 时顺带装监听。
+  installGroupCallListener()
   if (!callAvailable() || prewarmPc) return
   void refreshIceServers() // P0-2：预热时刷新
   try {
@@ -155,6 +163,87 @@ export function prewarmIce(): void {
   } catch { prewarmPc = null }
 }
 
+
+function setVideoMode(video: boolean) {
+  currentVideo = video
+  videoModeHandler?.(video)
+}
+
+/** 统一的媒体约束：视频必须显式带 facingMode，翻转/切换都复用同一套。 */
+function mediaConstraints(video: boolean, facingMode: FacingMode = currentFacingMode): MediaStreamConstraints {
+  return { audio: true, video: video ? { facingMode } : false }
+}
+
+function findOutgoingSender(kind: 'audio' | 'video'): RTCRtpSender | null {
+  if (!pc) return null
+  try {
+    if (typeof pc.getTransceivers === 'function') {
+      const transceiver = pc.getTransceivers().find(t =>
+        t.receiver?.track?.kind === kind || t.sender?.track?.kind === kind)
+      if (transceiver?.sender) return transceiver.sender
+    }
+  } catch { /* 旧浏览器没有 getTransceivers，退回 getSenders */ }
+  try {
+    const senders = typeof pc.getSenders === 'function' ? pc.getSenders() : []
+    return senders.find(s => s.track?.kind === kind) || null
+  } catch { return null }
+}
+
+/** 只替换某类轨道；返回 false 表示当前 pc 还没有该类 sender。 */
+async function replaceOutgoingTrack(kind: 'audio' | 'video', track: MediaStreamTrack | null): Promise<boolean> {
+  const sender = findOutgoingSender(kind)
+  if (!sender) return false
+  await sender.replaceTrack(track)
+  return true
+}
+
+/** 把新取的媒体轨道并入现有 localStream，并停掉被替换掉的旧轨。 */
+function adoptLocalStream(next: MediaStream): void {
+  const current = localStream
+  if (!current) {
+    localStream = next
+    localHandler?.(next)
+    return
+  }
+  const nextTracks = next.getTracks()
+  for (const track of current.getTracks()) {
+    if (!nextTracks.includes(track)) {
+      try { current.removeTrack(track) } catch { /* noop */ }
+      try { track.stop() } catch { /* noop */ }
+    }
+  }
+  for (const track of nextTracks) {
+    if (!current.getTracks().includes(track)) {
+      try { current.addTrack(track) } catch { /* noop */ }
+    }
+  }
+  localHandler?.(current)
+}
+
+/** 通话中重协商：切换语音/视频、补加视频轨后把新 SDP 发给对端。 */
+async function renegotiate(): Promise<boolean> {
+  if (!pc || !peer || !mySession) return false
+  if (pc.signalingState !== 'stable') {
+    renegotiationQueued = true
+    return false
+  }
+  renegotiationQueued = false
+  try {
+    const offer = await pc.createOffer()
+    await pc.setLocalDescription(offer)
+    await waitIce(pc)
+    const id = await getIdentity()
+    if (!id) return false
+    return await publishSignal({
+      t: 'offer',
+      sid: mySession,
+      sdp: JSON.stringify(pc.localDescription),
+      fromXPub: id.xPubHex,
+      video: currentVideo
+    })
+  } catch { return false }
+}
+
 function setState(s: CallState) { currentState = s; stateHandler?.(s) }
 
 /** 全局注册（返回解绑函数）。 */
@@ -164,8 +253,11 @@ export function onRemoteStream(cb: (s: MediaStream | null) => void) { remoteHand
 export function onIncoming(cb: (c: IncomingCall) => void) { incomingHandler = cb; return () => { if (incomingHandler === cb) incomingHandler = null } }
 /** 会话结束回调（被叫拒接/对方挂断时通知 UI 清来电浮层）。 */
 export function onEnded(cb: () => void) { endedHandler = cb; return () => { if (endedHandler === cb) endedHandler = null } }
+/** 通话中切换语音/视频（含对端发起的重协商）时通知 UI，保证画面与媒体一致。 */
+export function onVideoMode(cb: (video: boolean) => void) { videoModeHandler = cb; return () => { if (videoModeHandler === cb) videoModeHandler = null } }
 
 export function getState(): CallState { return currentState }
+export function getFacingMode(): FacingMode { return currentFacingMode }
 export function getLocalStream(): MediaStream | null { return localStream }
 export function getRemoteStream(): MediaStream | null { return remoteStream }
 export function isVideoCall(): boolean { return currentVideo }
@@ -245,11 +337,30 @@ async function handleCallSignal(ev: WireEvent): Promise<boolean> {
   try { sig = JSON.parse(await decryptFrom(id.xSeedHex, ev.content)) } catch { return false }
 
   if (sig.t === 'offer') {
-    // 正在通话中：直接拒接新来电（避免单例会话被覆盖）
+    // 同一会话的新 offer = 通话中切换语音/视频的重协商，不是新来电。
+    if (pc && sig.sid === mySession && remoteDescSet &&
+        (currentState === 'connecting' || currentState === 'connected')) {
+      try {
+        await pc.setRemoteDescription(JSON.parse(sig.sdp))
+        for (const c of pendingCandidates) await pc.addIceCandidate(c)
+        pendingCandidates = []
+        setVideoMode(!!sig.video)
+        const answer = await pc.createAnswer()
+        await pc.setLocalDescription(answer)
+        await waitIce(pc)
+        await publishSignal({ t: 'answer', sid: mySession, sdp: JSON.stringify(pc.localDescription) })
+        return true
+      } catch { setState('error'); return false }
+    }
+    // 正在通话中：直接拒接新来电（不覆盖当前会话）
     if (currentState === 'connecting' || currentState === 'connected') {
+      const prevPeer = peer
+      const prevSession = mySession
       peer = { edPub: ev.pub, xPub: sig.fromXPub || '' }
       mySession = sig.sid
-      void publishSignal({ t: 'bye', sid: sig.sid }).catch(() => {})
+      void publishSignal({ t: 'bye', sid: sig.sid })
+        .catch(() => {})
+        .finally(() => { peer = prevPeer; mySession = prevSession })
       return true
     }
     peer = { edPub: ev.pub, xPub: sig.fromXPub || '' }
@@ -275,6 +386,7 @@ async function handleCallSignal(ev: WireEvent): Promise<boolean> {
       remoteDescSet = true
       for (const c of pendingCandidates) await pc.addIceCandidate(c)
       pendingCandidates = []
+      if (renegotiationQueued) void renegotiate()
     } catch { setState('error') }
     return true
   }
@@ -311,6 +423,7 @@ export async function startOutgoing(opts: { video: boolean; peer: CallPeer }): P
   await refreshIceServers() // P0-2：确保用最新的 STUN/TURN 配置
   peer = opts.peer
   currentVideo = opts.video
+  currentFacingMode = 'user'
   mySession = randomUuid()
   remoteDescSet = false
   pendingCandidates = []
@@ -319,7 +432,7 @@ export async function startOutgoing(opts: { video: boolean; peer: CallPeer }): P
   if (!id) { setState('error'); return false }
   if (!(await ensureRelay())) { setState('error'); return false }
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({ video: opts.video, audio: true })
+    localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints(opts.video, currentFacingMode))
     localHandler?.(localStream)
   } catch {
     setState('error')
@@ -353,11 +466,12 @@ export async function acceptIncoming(): Promise<boolean> {
   await refreshIceServers() // P0-2：被叫接听时也刷新
   void import('./callkeep').then(m => m.callkeepStopRinging())
   if (!peer || !pendingOfferSdp) { setState('error'); return false }
+  currentFacingMode = 'user'
   setState('connecting')
   const id = await getIdentity()
   if (!id) { setState('error'); return false }
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({ video: currentVideo, audio: true })
+    localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints(currentVideo, currentFacingMode))
     localHandler?.(localStream)
   } catch {
     setState('error')
@@ -400,6 +514,79 @@ export function setSpeaker(on: boolean): void {
   remoteStream?.getAudioTracks().forEach(tr => { tr.enabled = on })
 }
 
+/**
+ * CALL-08：前后摄像头翻转。
+ * 真正重新 getUserMedia({ video: { facingMode } })，把新视频轨 replaceTrack 到现有 sender，
+ * 不是 CSS 镜像。通话不中断，音频轨不动。
+ */
+export async function flipCamera(): Promise<boolean> {
+  if (!pc || !localStream || !currentVideo) return false
+  if (currentState !== 'connecting' && currentState !== 'connected') return false
+  if (!navigator.mediaDevices?.getUserMedia) return false
+  const nextMode: FacingMode = currentFacingMode === 'user' ? 'environment' : 'user'
+  let next: MediaStream
+  try {
+    next = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: nextMode } })
+  } catch { return false }
+  const newTrack = next.getVideoTracks()[0]
+  if (!newTrack) {
+    try { next.getTracks().forEach(t => t.stop()) } catch { /* noop */ }
+    return false
+  }
+  try {
+    const replaced = await replaceOutgoingTrack('video', newTrack)
+    if (!replaced) {
+      pc.addTrack(newTrack, localStream)
+      await renegotiate()
+    }
+    for (const track of localStream.getVideoTracks()) {
+      if (track === newTrack) continue
+      try { localStream.removeTrack(track) } catch { /* noop */ }
+      try { track.stop() } catch { /* noop */ }
+    }
+    if (!localStream.getVideoTracks().includes(newTrack)) localStream.addTrack(newTrack)
+    currentFacingMode = nextMode
+    localHandler?.(localStream)
+    return true
+  } catch { return false }
+}
+
+/**
+ * CALL-09：语音 ↔ 视频切换。
+ * 重新取媒体（音频+可选视频）→ 逐轨 replaceTrack / 必要时 addTrack → 重协商，
+ * 同时更新 currentVideo；对端收到同 sid 的 offer 后回 answer 并同步 UI。
+ */
+export async function switchCallMode(video: boolean): Promise<boolean> {
+  if (!pc || !localStream) return false
+  if (currentState !== 'connecting' && currentState !== 'connected') return false
+  if (currentVideo === video) return true
+  if (!navigator.mediaDevices?.getUserMedia) return false
+  let next: MediaStream
+  try {
+    next = await navigator.mediaDevices.getUserMedia(mediaConstraints(video, currentFacingMode))
+  } catch { return false }
+  const newAudio = next.getAudioTracks()[0]
+  const newVideo = next.getVideoTracks()[0] || null
+  if (!newAudio || (video && !newVideo)) {
+    try { next.getTracks().forEach(t => t.stop()) } catch { /* noop */ }
+    return false
+  }
+  try {
+    const audioReplaced = await replaceOutgoingTrack('audio', newAudio)
+    if (!audioReplaced) pc.addTrack(newAudio, next)
+    if (video) {
+      const videoReplaced = await replaceOutgoingTrack('video', newVideo!)
+      if (!videoReplaced) pc.addTrack(newVideo!, next)
+    } else {
+      await replaceOutgoingTrack('video', null)
+    }
+    adoptLocalStream(next)
+    setVideoMode(video)
+    await renegotiate()
+    return true
+  } catch { return false }
+}
+
 /** 挂断（通话页按钮）：发 bye + 清理。 */
 export function endCall(): void {
   void publishSignal({ t: 'bye', sid: mySession }).catch(() => {})
@@ -412,6 +599,7 @@ export function reset(emitIdle = true) {
   try { pc?.close() } catch { /* noop */ }
   pc = null; localStream = null; remoteStream = null; peer = null; mySession = ''
   pendingOfferSdp = ''; pendingCandidates = []; remoteDescSet = false; currentVideo = false
+  currentFacingMode = 'user'; renegotiationQueued = false
   if (emitIdle && currentState !== 'idle') setState('idle')
 }
 
