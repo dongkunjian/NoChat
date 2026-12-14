@@ -274,4 +274,8 @@ export const ru = {
   'me.push.off': "Выкл",
   'me.push.gateway': "Push-сервер",
   'me.push.test': "Тест",
+  'friend.nc.inputPlaceholder': "Вставить номер или код",
+  'qr.copyCode': "Скопировать код",
+  'qr.codeCopied': "Код скопирован — отправьте другу",
+  'qr.codeHint': "Отправьте этот код другу. Он вставит его в NoChat, чтобы добавить вас.",
 } satisfies Record<MessageKey, string>

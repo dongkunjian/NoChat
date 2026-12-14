@@ -1294,4 +1294,8 @@ export const zhTW = {
   'me.push.off': "未開啟",
   'me.push.gateway': "推送伺服器",
   'me.push.test': "測試",
+  'friend.nc.inputPlaceholder': "貼上NC號或口令",
+  'qr.copyCode': "複製口令",
+  'qr.codeCopied': "口令已複製，發給朋友即可加好友",
+  'qr.codeHint': "把這段口令發給朋友，對方在NoChat裡貼上即可加好友",
 } satisfies Record<MessageKey, string>

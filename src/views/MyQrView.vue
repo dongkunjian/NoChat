@@ -15,7 +15,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
-import { inviteUrl } from '../core/config'
+import { makeSpreadCommand } from '../core/spread'
 import { makeQr } from '../core/qr'
 import { useI18n } from '../i18n/composables/useI18n'
 
@@ -29,6 +29,23 @@ const qr = ref('')
 const busy = ref(false)
 const toast = ref('')
 const savedFlash = ref(false)
+const spreadCode = ref('')
+
+async function copyCode() {
+  if (!spreadCode.value) { flash(t('qr.notReady')); return }
+  try {
+    await navigator.clipboard.writeText(spreadCode.value)
+  } catch {
+    // 旧浏览器降级
+    const ta = document.createElement('textarea')
+    ta.value = spreadCode.value
+    document.body.appendChild(ta)
+    ta.select()
+    document.execCommand('copy')
+    ta.remove()
+  }
+  flash(t('qr.codeCopied'))
+}
 
 const displayNC = computed(() => store.myNC || '')
 const shownName = computed(() => myName.value || t('me.title'))
@@ -49,8 +66,11 @@ async function build() {
       myAvatar.value = p?.avatar || ''
     }
     // 名片带昵称签名，码里的内容才认得出是谁
+    // P0-1：纯数据载荷——微信扫一扫只显示文本不拦链接；NoChat 内置扫码一扫直加
     const card = JSON.stringify(await store.myCard(shownName.value))
-    qr.value = await makeQr(inviteUrl(card), { width: 372, margin: 2 })
+    const cmd = makeSpreadCommand(card)
+    spreadCode.value = cmd
+    qr.value = await makeQr(cmd, { width: 372, margin: 2 })
   } catch {
     qr.value = ''
     flash(t('qr.buildFail'))
@@ -117,6 +137,13 @@ onMounted(build)
 
       <p class="q-tip">{{ tipParts[0] }}<br />{{ tipParts[1] }}</p>
 
+      <!-- P0-1：NC口令——纯文本，微信里可发可贴 -->
+      <div v-if="spreadCode" class="q-spread">
+        <div class="q-spread__code" @click="copyCode">{{ spreadCode.slice(0, 36) }}…</div>
+        <p class="q-spread__hint">{{ t('qr.codeHint') }}</p>
+        <button class="nc-btn q-act q-act--line" @click="copyCode">{{ t('qr.copyCode') }}</button>
+      </div>
+
       <div class="q-acts">
         <button class="nc-btn q-act q-act--line" @click="router.push('/add-friend/scan')">{{ t('friend.scan.title') }}</button>
         <button class="nc-btn nc-btn--primary q-act" :disabled="busy || !qr" @click="saveImage">
@@ -172,6 +199,14 @@ onMounted(build)
   border: 1px solid var(--brand-line);
 }
 .q-act--line:hover:not(:disabled) { background: var(--surface); filter: brightness(.98); }
+.q-spread { width: 100%; margin-top: 18px; }
+.q-spread__code {
+  padding: 10px 14px; border: 1px dashed var(--border-strong); border-radius: 8px;
+  background: var(--surface-tint); color: var(--text-secondary);
+  font-size: 12px; font-family: monospace; word-break: break-all;
+  cursor: pointer; user-select: all; text-align: center;
+}
+.q-spread__hint { margin: 8px 0 10px; text-align: center; font-size: 12px; color: var(--text-tertiary); line-height: 1.5; }
 
 /* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
 .nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }

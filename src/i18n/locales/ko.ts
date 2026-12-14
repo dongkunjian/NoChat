@@ -274,4 +274,8 @@ export const ko = {
   'me.push.off': "꺼짐",
   'me.push.gateway': "푸시 서버",
   'me.push.test': "테스트",
+  'friend.nc.inputPlaceholder': "NC번호 또는 코드 붙여넣기",
+  'qr.copyCode': "코드 복사",
+  'qr.codeCopied': "복사됐습니다. 친구에게 보내세요",
+  'qr.codeHint': "이 코드를 친구에게 보내면 NoChat에 붙여넣어 친구가 될 수 있습니다",
 } satisfies Record<MessageKey, string>

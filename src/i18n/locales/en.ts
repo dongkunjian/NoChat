@@ -1369,4 +1369,8 @@ export const en = {
   'me.push.off': "Off",
   'me.push.gateway': "Push server",
   'me.push.test': "Test",
+  'friend.nc.inputPlaceholder': "Paste NC ID or code",
+  'qr.copyCode': "Copy code",
+  'qr.codeCopied': "Code copied — send it to a friend",
+  'qr.codeHint': "Send this code to a friend. They paste it in NoChat to add you.",
 } satisfies Record<MessageKey, string>

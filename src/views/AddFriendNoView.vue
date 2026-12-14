@@ -8,6 +8,8 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import type { Profile } from '../core/types'
+import { parseSpreadInput } from '../core/spread'
+import { parseCard } from '../core/friend'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
@@ -59,20 +61,40 @@ const title = computed(() => {
 })
 
 async function search() {
-  if (!cleaned.value) { flash(t('friend.nc.empty')); return }
-  if (!wellFormed.value) {
-    error.value = t('friend.nc.format')
-    return
-  }
+  const raw = nc.value.trim()
+  if (!raw) { flash(t('friend.nc.empty')); return }
   error.value = ''
   busy.value = true
   try {
-    const r = await store.resolveNCNumber(cleaned.value)
-    if (!r) {
-      // 两种可能都给，别让用户猜
-      error.value = t('friend.nc.notFound')
+    // P0-1：统一解析——NCADD: 口令直接解出名片（不用查中继）；裸 NC号 走中继查找
+    const parsed = parseSpreadInput(raw)
+    if (parsed?.type === 'command') {
+      try {
+        const card = await parseCard(parsed.cardJson)
+        peer.value = card
+        peerNC.value = ''
+        step.value = 'found'
+        return
+      } catch {
+        error.value = t('friend.nc.format')
+        return
+      }
+    }
+    if (parsed?.type === 'nc') {
+      const r = await store.resolveNCNumber(parsed.nc)
+      if (!r) {
+        error.value = t('friend.nc.notFound')
+        return
+      }
+      peer.value = r.card
+      peerNC.value = r.number
+      step.value = 'found'
       return
     }
+    // 兜底：按裸 NC号 原有逻辑处理
+    if (!wellFormed.value) { error.value = t('friend.nc.format'); return }
+    const r = await store.resolveNCNumber(cleaned.value)
+    if (!r) { error.value = t('friend.nc.notFound'); return }
     peer.value = r.card
     peerNC.value = r.number
     step.value = 'found'
@@ -138,8 +160,8 @@ function back() {
         autocapitalize="characters"
         autocomplete="off"
         spellcheck="false"
-        :placeholder="t('friend.nc.placeholder')"
-        maxlength="40"
+        :placeholder="t('friend.nc.inputPlaceholder')"
+        maxlength="600"
         @keyup.enter="search"
       />
       <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg" :disabled="!canSearch" @click="search">

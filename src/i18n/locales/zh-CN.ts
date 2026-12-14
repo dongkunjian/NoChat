@@ -1291,4 +1291,8 @@ export const zhCN = {
   'me.push.off': "未开启",
   'me.push.gateway': "推送服务器",
   'me.push.test': "测试",
+  'friend.nc.inputPlaceholder': "粘贴NC号或口令",
+  'qr.copyCode': "复制口令",
+  'qr.codeCopied': "口令已复制，发给朋友即可加好友",
+  'qr.codeHint': "把这段口令发给朋友，对方在NoChat里粘贴即可加好友",
 } as const

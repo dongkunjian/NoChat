@@ -274,4 +274,8 @@ export const ja = {
   'me.push.off': "オフ",
   'me.push.gateway': "プッシュサーバー",
   'me.push.test': "テスト",
+  'friend.nc.inputPlaceholder': "NC番号かコードを貼り付け",
+  'qr.copyCode': "コードをコピー",
+  'qr.codeCopied': "コピーしました。友達に送ってください",
+  'qr.codeHint': "このコードを友達に送ると、NoChatに貼り付けて友達追加できます",
 } satisfies Record<MessageKey, string>

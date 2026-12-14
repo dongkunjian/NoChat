@@ -274,4 +274,8 @@ export const de = {
   'me.push.off': "Aus",
   'me.push.gateway': "Push-Server",
   'me.push.test': "Testen",
+  'friend.nc.inputPlaceholder': "NC-Nummer oder Code einfügen",
+  'qr.copyCode': "Code kopieren",
+  'qr.codeCopied': "Code kopiert — an einen Freund senden",
+  'qr.codeHint': "Sende diesen Code an einen Freund. Er fügt ihn in NoChat ein, um dich hinzuzufügen.",
 } satisfies Record<MessageKey, string>

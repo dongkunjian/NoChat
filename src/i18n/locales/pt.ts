@@ -275,4 +275,8 @@ export const pt = {
   'me.push.off': "Desativado",
   'me.push.gateway': "Servidor push",
   'me.push.test': "Testar",
+  'friend.nc.inputPlaceholder': "Colar número ou código",
+  'qr.copyCode': "Copiar código",
+  'qr.codeCopied': "Código copiado — envie a um amigo",
+  'qr.codeHint': "Envie este código a um amigo. Ele o cola no NoChat para adicionar você.",
 } satisfies Record<MessageKey, string>
