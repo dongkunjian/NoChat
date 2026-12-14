@@ -12,13 +12,13 @@ describe('三端入口状态机', () => {
     expect(decideEntry({ hasIdentity: false, standalone: true, mobile: true, tablet: false }).surface).toBe('identity')
   })
   it('PC 首次无身份 → 登录设备页', () => {
-    expect(decideEntry({ hasIdentity: false, standalone: false, mobile: false, tablet: false }).surface).toBe('add-device')
+    expect(decideEntry({ hasIdentity: false, standalone: false, mobile: false, tablet: false }).surface).toBe('install')
   })
   it('平板首次无身份 → 登录设备页（不创建身份）', () => {
-    expect(decideEntry({ hasIdentity: false, standalone: false, mobile: false, tablet: true }).surface).toBe('add-device')
+    expect(decideEntry({ hasIdentity: false, standalone: false, mobile: false, tablet: true }).surface).toBe('install')
   })
   it('平板已装 PWA 无身份 → 登录设备页', () => {
-    expect(decideEntry({ hasIdentity: false, standalone: true, mobile: false, tablet: true }).surface).toBe('add-device')
+    expect(decideEntry({ hasIdentity: false, standalone: true, mobile: false, tablet: true }).surface).toBe('install')
   })
   it('已登录三端 → 消息页', () => {
     for (const mobile of [true, false]) for (const tablet of [false, true]) {
@@ -31,6 +31,6 @@ describe('三端入口状态机', () => {
     expect(d.showInstalledHint).toBe(true)
   })
   it('PC/平板不因 from=update 落安装页', () => {
-    expect(decideEntry({ hasIdentity: false, standalone: false, mobile: false, tablet: true, fromUpdate: true }).surface).toBe('add-device')
+    expect(decideEntry({ hasIdentity: false, standalone: false, mobile: false, tablet: true, fromUpdate: true }).surface).toBe('install')
   })
 })

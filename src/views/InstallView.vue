@@ -66,18 +66,32 @@ function goRecover() { router.push('/recovery') }
 
     <template v-if="desktopMode">
       <h2 class="install__h2">在这台电脑 / 平板上使用 NoChat</h2>
-      <p class="install__tag">电脑和平板不单独创建身份。请先在手机上安装 NoChat 并创建/恢复身份，再用手机扫码把身份传到这台设备。</p>
-      <div class="install__steps" style="margin-top:22px">
-        <p class="install__steps-title">第一次使用？</p>
-        <ol>
-          <li>在手机上打开 NoChat（浏览器或安装 PWA / Android 直接安装 APK）</li>
-          <li>在手机上创建新身份，或输入 12 个词恢复已有身份</li>
-          <li>回到这里，点下方「我已有 NoChat，扫码登录这台设备」</li>
-        </ol>
+      <p class="install__tag">电脑和平板不单独创建身份。下面两种方式互相独立，请按你的情况选一个。</p>
+
+      <div class="install__card">
+        <h3>方式一 · 手机上已有 NoChat</h3>
+        <p>用手机上的 NoChat 扫描二维码，把这台电脑加到你的账号里，聊天记录随身份同步。</p>
+        <button class="nc-btn nc-btn--primary nc-btn--block" @click="router.push('/add-device')">用手机扫码登录这台电脑</button>
+        <button class="install__link" style="margin-top:8px" @click="router.push('/recovery')">已有 12 个词，直接恢复</button>
       </div>
-      <button class="install__main" style="margin-top:18px" @click="router.push('/add-device')">我已有 NoChat，扫码登录这台设备</button>
-      <div class="install__links">
-        <button class="install__link" @click="router.push('/recovery')">已有 12 个词，直接恢复</button>
+
+      <div class="install__card">
+        <h3>方式二 · 把 NoChat 安装到这台电脑</h3>
+        <template v-if="installed || guide.kind === 'installed'">
+          <p>已安装到这台电脑。请用手机上的 NoChat 扫码登录。</p>
+          <button class="nc-btn nc-btn--secondary nc-btn--block" @click="router.push('/add-device')">用手机扫码登录</button>
+        </template>
+        <template v-else-if="guide.canOneTap">
+          <p>把 NoChat 作为桌面应用安装（PWA），不占浏览器标签、离线也能打开。</p>
+          <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="busy" @click="installNow">{{ busy ? '安装中…' : '一键安装到这台电脑' }}</button>
+        </template>
+        <template v-else-if="guide.kind === 'desktop-chromium'">
+          <p>点地址栏右侧的安装图标，或浏览器菜单 →「安装 NoChat」。</p>
+        </template>
+        <template v-else>
+          <p>当前浏览器不支持安装 PWA，请改用 Chrome / Edge 打开后再安装；也可以直接在本页使用，无需安装。</p>
+        </template>
+        <p class="install__hint">安装 PWA 只把应用装到电脑，不会创建新身份；装好后仍需用手机扫码登录。</p>
       </div>
     </template>
     <template v-else>
@@ -136,6 +150,9 @@ function goRecover() { router.push('/recovery') }
 .install__hint { margin: 14px 0 0; max-width: 300px; font-size: 12px; line-height: 18px; color: var(--text-tertiary); }
 .install__steps { width: 100%; margin-top: 24px; padding: 14px 16px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .install__steps-title { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+.install__card { width: 100%; margin-top: 14px; padding: 16px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.install__card h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--text); }
+.install__card p { margin: 0 0 10px; font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
 .install__steps ol { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.9; color: var(--text-secondary); }
 .install__note {
   width: 100%; min-height: 92px; margin-top: 26px; padding: 18px 16px;

@@ -40,8 +40,8 @@ export function decideEntry(input: EntryInput): EntryDecision {
     return { surface: 'identity', showInstallSteps: false, showInstalledHint: false, title: '创建或恢复身份' }
   }
   if (tablet || !mobile) {
-    // PC/平板永远是消费者：即使已装 PWA，无身份也只去“登录这台设备”，绝不创建身份。
-    return { surface: 'add-device', showInstallSteps: false, showInstalledHint: false, title: '登录这台设备' }
+    // PC/平板永远是消费者：无身份先去“首次使用”页，页面同时给手机扫码登录与安装 PWA 两个独立入口。
+    return { surface: 'install', showInstallSteps: true, showInstalledHint: false, title: '在这台电脑 / 平板上使用 NoChat' }
   }
   return { surface: 'install', showInstallSteps: true, showInstalledHint: true, title: '安装到桌面' }
 }
