@@ -1388,4 +1388,10 @@ export const en = {
   'call.turn.hint': "Stored on this device only. TURN relay is needed on complex networks (office/hotel Wi-Fi).",
   'call.turn.saved': "TURN settings saved",
   'call.turn.cleared': "TURN settings cleared",
+  'circle.video.post': "Post video",
+  'circle.video.tooLarge': "Video exceeds 15MB. Compress or trim it first.",
+  'circle.video.posted': "Video posted",
+  'circle.video.failed': "Failed to post video. Please retry.",
+  'circle.video.loading': "Loading video…",
+  'circle.video.title': "Short videos",
 } satisfies Record<MessageKey, string>

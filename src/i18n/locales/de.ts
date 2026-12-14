@@ -293,4 +293,10 @@ export const de = {
   'call.turn.hint': "Nur auf diesem Gerät gespeichert. In komplexen Netzwerken ist ein TURN-Relay nötig.",
   'call.turn.saved': "TURN-Einstellungen gespeichert",
   'call.turn.cleared': "TURN-Einstellungen gelöscht",
+  'circle.video.post': "Video posten",
+  'circle.video.tooLarge': "Video über 15 MB. Bitte zuerst komprimieren oder kürzen.",
+  'circle.video.posted': "Video veröffentlicht",
+  'circle.video.failed': "Posten fehlgeschlagen. Bitte erneut versuchen.",
+  'circle.video.loading': "Video wird geladen…",
+  'circle.video.title': "Kurzvideos",
 } satisfies Record<MessageKey, string>

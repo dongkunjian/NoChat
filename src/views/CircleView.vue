@@ -17,6 +17,10 @@ import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
 import { getProfile } from '../core/db'
 import { loadCirclePosts, type CirclePost as CoreCirclePost } from '../core/circle'
+import {
+  publishCircleVideo, readLocalVideos, fetchCircleVideos, getLocalVideoBlob,
+  VIDEO_MAX_BYTES, type CircleVideo
+} from '../core/circle-video'
 
 const router = useRouter()
 const store = useAppStore()
@@ -72,6 +76,61 @@ async function mergeFromCore(): Promise<void> {
 }
 
 const mine = ref<CirclePost[]>([])
+// P0-3：圈子短视频
+const videos = ref<CircleVideo[]>([])
+const videoInput = ref<HTMLInputElement | null>(null)
+const videoBusy = ref(false)
+const videoToast = ref('')
+
+function flashVideo(msg: string) {
+  videoToast.value = msg
+  setTimeout(() => { if (videoToast.value === msg) videoToast.value = '' }, 3000)
+}
+
+async function loadVideos() {
+  try {
+    const local = await readLocalVideos()
+    // 刷新后 object URL 失效，用本地 blob 重新生成
+    for (const v of local) {
+      if (!v.localUrl) {
+        const blob = await getLocalVideoBlob(v.q)
+        if (blob) v.localUrl = URL.createObjectURL(blob)
+      }
+    }
+    const remote = await fetchCircleVideos({ ttlMs: 2500 })
+    const byQ = new Map<string, CircleVideo>()
+    for (const v of [...local, ...remote]) byQ.set(v.q, v)
+    videos.value = Array.from(byQ.values()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 20)
+  } catch { /* 离线时本机视频照常显示 */ }
+}
+
+async function onVideoFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || videoBusy.value) return
+  if (file.size > VIDEO_MAX_BYTES) { flashVideo(t('circle.video.tooLarge')); return }
+  videoBusy.value = true
+  try {
+    // 时长：用临时 video 读元数据（失败按 0 处理）
+    let durationSec = 0
+    try {
+      durationSec = await new Promise<number>(resolve => {
+        const url = URL.createObjectURL(file)
+        const el = document.createElement('video')
+        el.preload = 'metadata'
+        el.onloadedmetadata = () => { URL.revokeObjectURL(url); resolve(Math.round(el.duration || 0)) }
+        el.onerror = () => { URL.revokeObjectURL(url); resolve(0) }
+        el.src = url
+      })
+    } catch { durationSec = 0 }
+    await publishCircleVideo(file, { durationSec, caption: '' })
+    await loadVideos()
+    flashVideo(t('circle.video.posted'))
+  } catch (err) {
+    flashVideo(err instanceof Error && /too large/.test(err.message) ? t('circle.video.tooLarge') : t('circle.video.failed'))
+  } finally { videoBusy.value = false }
+}
 
 /** 画布封面右下角那张头像：自己有头像用头像，否则用内置 logo（与 App / 欢迎页同一路径约定）。 */
 const myAvatar = ref('')
@@ -93,6 +152,7 @@ onMounted(async () => {
   mine.value = readMine()
   try { await store.refresh() } catch { /* 离线也能看本机内容 */ }
   await mergeFromCore()
+  await loadVideos()
   // 自己的头像存在 profile 表里（与 MeView 一致），不在 contactList 里
   if (store.myPub) {
     try { myAvatar.value = (await getProfile(store.myPub))?.avatar || '' } catch { /* 读不到就用 logo */ }
@@ -110,9 +170,15 @@ onMounted(async () => {
         <NcIcon name="arrow-left" :size="24"  />
       </button>
       <span class="c-feedtop__title">{{ t('home.tab.circle') }}</span>
-      <button class="nc-icon-btn c-feedtop__cam" aria-label="发圈子" @click="goPost">
-        <NcIcon name="inbox" :size="23"  />
-      </button>
+      <div class="c-feedtop__acts">
+        <label class="nc-icon-btn c-feedtop__cam" :aria-label="t('circle.video.post')">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/></svg>
+          <input ref="videoInput" type="file" accept="video/*" class="nc-u-hidden" @change="onVideoFile" />
+        </label>
+        <button class="nc-icon-btn c-feedtop__cam" aria-label="发圈子" @click="goPost">
+          <NcIcon name="inbox" :size="23"  />
+        </button>
+      </div>
     </header>
 
     <div class="c-feedscroll">
@@ -129,6 +195,18 @@ onMounted(async () => {
         <span class="c-cover__me">
           <img :src="meAvatar" alt="" />
         </span>
+      </div>
+
+      <!-- P0-3：圈子短视频 -->
+      <div v-if="videos.length" class="c-videos">
+        <div v-for="v in videos" :key="v.q" class="c-video-card">
+          <video v-if="v.localUrl" :src="v.localUrl" controls preload="metadata" playsinline></video>
+          <div v-else class="c-video-card__ph">{{ t('circle.video.loading') }}</div>
+          <div class="c-video-card__meta">
+            <span class="c-video-card__dur">{{ Math.round(v.durationSec) }}s</span>
+            <span v-if="v.caption" class="c-video-card__cap">{{ v.caption }}</span>
+          </div>
+        </div>
       </div>
 
       <!-- 有内容：画布 .feedlist（padding 34 12 12） -->
@@ -294,5 +372,13 @@ onMounted(async () => {
 
 .nc-circle-card { border: 1px solid var(--border); border-radius: 12px; }
 
-/* 批次2视觉接线 */</style>
+/* 批次2视觉接线 */.c-feedtop__acts { display: flex; align-items: center; gap: 2px; }
+.c-videos { display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 0; }
+.c-video-card { border: 1px solid var(--row-line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.c-video-card video { display: block; width: 100%; max-height: 360px; background: #000; }
+.c-video-card__ph { display: flex; align-items: center; justify-content: center; height: 160px; color: var(--text-tertiary); font-size: 13px; background: var(--surface-tint); }
+.c-video-card__meta { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+.c-video-card__dur { font-size: 11px; color: var(--text-tertiary); }
+.c-video-card__cap { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
 

@@ -294,4 +294,10 @@ export const pt = {
   'call.turn.hint': "Salvo apenas neste dispositivo. Em redes complexas é necessário um relay TURN.",
   'call.turn.saved': "Configurações TURN salvas",
   'call.turn.cleared': "Configurações TURN limpas",
+  'circle.video.post': "Publicar vídeo",
+  'circle.video.tooLarge': "O vídeo passa de 15 MB. Comprima ou corte primeiro.",
+  'circle.video.posted': "Vídeo publicado",
+  'circle.video.failed': "Falha ao publicar. Tente novamente.",
+  'circle.video.loading': "Carregando vídeo…",
+  'circle.video.title': "Vídeos curtos",
 } satisfies Record<MessageKey, string>

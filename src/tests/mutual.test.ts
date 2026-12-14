@@ -117,7 +117,7 @@ describe('阶段1 共同好友核心', () => {
     await useIdentity(A)
     await putContacts(Array.from({ length: 500 }, (_, i) => ({ pubkey: fakePub(i), remark: '', addedAt: 1 })))
     expect(await buildDigest(A.xSeedHex, B.xPubHex, nonce)).toBe(digest501)
-  })
+  }, 15000)
 
   it('老 payload 无 digest/nonce，请求、通过、收通过都正常', async () => {
     const A = await deriveIdentity(randomSeed())

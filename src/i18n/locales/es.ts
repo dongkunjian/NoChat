@@ -294,4 +294,10 @@ export const es = {
   'call.turn.hint': "Solo en este dispositivo. En redes complejas se necesita un relé TURN.",
   'call.turn.saved': "Configuración TURN guardada",
   'call.turn.cleared': "Configuración TURN borrada",
+  'circle.video.post': "Publicar vídeo",
+  'circle.video.tooLarge': "El vídeo supera 15 MB. Comprímelo o recórtelo.",
+  'circle.video.posted': "Vídeo publicado",
+  'circle.video.failed': "No se pudo publicar. Inténtalo de nuevo.",
+  'circle.video.loading': "Cargando vídeo…",
+  'circle.video.title': "Vídeos cortos",
 } satisfies Record<MessageKey, string>

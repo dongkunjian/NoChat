@@ -293,4 +293,10 @@ export const ko = {
   'call.turn.hint': "이 기기에만 저장됩니다. 복잡한 네트워크에서는 TURN 릴레이가 필요합니다.",
   'call.turn.saved': "TURN 설정을 저장했습니다",
   'call.turn.cleared': "TURN 설정을 지웠습니다",
+  'circle.video.post': "동영상 올리기",
+  'circle.video.tooLarge': "동영상이 15MB를 넘습니다. 압축하거나 잘라 주세요",
+  'circle.video.posted': "동영상을 올렸습니다",
+  'circle.video.failed': "올리지 못했습니다. 다시 시도하세요",
+  'circle.video.loading': "동영상 불러오는 중…",
+  'circle.video.title': "짧은 동영상",
 } satisfies Record<MessageKey, string>

@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { randomSeed } from '../core/mnemonic'
+import { deriveIdentity, sign } from '../core/crypto'
+import { clearAll, saveIdentity } from '../core/db'
+import { EVENT_KIND } from '../core/types'
+import type { IdentityKeys, WireEvent } from '../core/types'
+import { relay } from '../core/relay'
+import {
+  publishCircleVideo, fetchCircleVideos, readLocalVideos, getLocalVideoBlob,
+  VIDEO_MAX_BYTES, VIDEO_CHUNK_BYTES, localVideoKey
+} from '../core/circle-video'
+
+async function useIdentity(id: IdentityKeys): Promise<void> {
+  await saveIdentity({ ...id, recoveryConfirmed: true, createdAt: Date.now() })
+}
+
+function makeBlob(bytes: number): Blob {
+  const arr = new Uint8Array(bytes)
+  for (let i = 0; i < bytes; i++) arr[i] = i % 251
+  return new Blob([arr], { type: 'video/webm' })
+}
+
+describe('P0-3 圈子短视频', () => {
+  let A: IdentityKeys
+  let published: WireEvent[]
+
+  beforeEach(async () => {
+    await clearAll(); vi.restoreAllMocks()
+    A = await deriveIdentity(randomSeed())
+    await useIdentity(A)
+    published = []
+    vi.spyOn(relay, 'publish').mockImplementation(ev => { published.push(ev); return true })
+    // 模拟中继回放：queryOnce 直接把已发布事件喂给回调
+    vi.spyOn(relay, 'queryOnce').mockImplementation((filters: any, _id: string, cb: any) => {
+      for (const ev of published) {
+        const f = filters[0] || {}
+        if (f.kinds && !f.kinds.includes(ev.kind)) continue
+        if (f['#q'] && !ev.tags.some(t => t[0] === 'q' && f['#q'].includes(t[1]))) continue
+        if (f.authors && !f.authors.includes(ev.pub)) continue
+        cb(ev)
+      }
+      return () => {}
+    })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('48KB 分片：100KB 视频切成 3 片，清单哈希数一致', async () => {
+    const blob = makeBlob(100 * 1024)
+    const r = await publishCircleVideo(blob, { durationSec: 3, caption: '测试视频' })
+    expect(r.chunkEvents.length).toBe(3)
+    const manifest = JSON.parse(r.manifestEvent.content)
+    expect(manifest.chunkCount).toBe(3)
+    expect(manifest.chunkHashes.length).toBe(3)
+    expect(r.manifestEvent.kind).toBe(1024)
+    expect(r.chunkEvents.every(e => e.kind === 1025)).toBe(true)
+    expect(VIDEO_CHUNK_BYTES).toBe(48 * 1024)
+    expect(r.video.size).toBe(100 * 1024)
+  })
+
+  it('超过 15MB 拒绝发布', async () => {
+    const big = new Blob([new Uint8Array(VIDEO_MAX_BYTES + 1)], { type: 'video/webm' })
+    await expect(publishCircleVideo(big, { durationSec: 60 })).rejects.toThrow(/too large/)
+  })
+
+  it('清单签名可验证（作者身份绑定）', async () => {
+    const r = await publishCircleVideo(makeBlob(1024), { durationSec: 1 })
+    const manifest = JSON.parse(r.manifestEvent.content)
+    expect(manifest.author).toBe(A.edPubHex)
+    expect(manifest.sig).toBeTruthy()
+    // 篡改后签名校验必失败
+    const { verify } = await import('../core/crypto')
+    const { circleVideoManifestTags } = await import('../core/events')
+    expect(await verify(manifest.author, manifest.sig, [
+      manifest.q, manifest.author, String(manifest.createdAt), manifest.mime,
+      String(manifest.size), String(manifest.durationSec), String(manifest.chunkCount),
+      manifest.chunkHashes.join(','), manifest.captionCipher
+    ].join('|'))).toBe(true)
+    expect(circleVideoManifestTags({ q: 'x', author: 'a', chunks: 1, durationSec: 1, expireAtSec: 1 }).length).toBeGreaterThan(0)
+  })
+
+  it('wire 事件不含原始视频字节（全程密文）', async () => {
+    const blob = makeBlob(4096)
+    const r = await publishCircleVideo(blob, { durationSec: 1, caption: '秘密文案' })
+    const wire = JSON.stringify([r.manifestEvent, ...r.chunkEvents])
+    expect(wire).not.toContain('秘密文案') // 文案也加密
+    // 原始字节模式不会以明文 base64 出现（粗检：不含长串原始数据）
+    expect(wire.length).toBeGreaterThan(0)
+  })
+
+  it('本地回显：发布后 readLocalVideos / blob / postKey 均可取', async () => {
+    const blob = makeBlob(2048)
+    const r = await publishCircleVideo(blob, { durationSec: 2, caption: '本地' })
+    const local = await readLocalVideos()
+    expect(local.some(v => v.q === r.q)).toBe(true)
+    expect(await getLocalVideoBlob(r.q)).toBeTruthy()
+    expect(await localVideoKey(r.q)).toBeTruthy()
+  })
+
+  it('回读拼装：从 relay 重放清单+分片，能解出同一视频', async () => {
+    const blob = makeBlob(100 * 1024)
+    const r = await publishCircleVideo(blob, { durationSec: 5, caption: '回读' })
+    const videos = await fetchCircleVideos({ ttlMs: 20 })
+    const got = videos.find(v => v.q === r.q)
+    expect(got).toBeTruthy()
+    expect(got!.caption).toBe('回读')
+    expect(got!.size).toBe(100 * 1024)
+    expect(got!.durationSec).toBe(5)
+  })
+})

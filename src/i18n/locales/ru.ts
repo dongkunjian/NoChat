@@ -293,4 +293,10 @@ export const ru = {
   'call.turn.hint': "Хранится только на этом устройстве. В сложных сетях нужен TURN-релей.",
   'call.turn.saved': "Настройки TURN сохранены",
   'call.turn.cleared': "Настройки TURN очищены",
+  'circle.video.post': "Опубликовать видео",
+  'circle.video.tooLarge': "Видео больше 15 МБ. Сожмите или обрежьте его.",
+  'circle.video.posted': "Видео опубликовано",
+  'circle.video.failed': "Не удалось опубликовать. Попробуйте ещё раз.",
+  'circle.video.loading': "Загрузка видео…",
+  'circle.video.title': "Короткие видео",
 } satisfies Record<MessageKey, string>

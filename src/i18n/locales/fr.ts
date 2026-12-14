@@ -293,4 +293,10 @@ export const fr = {
   'call.turn.hint': "Stocké uniquement sur cet appareil. Un relais TURN est nécessaire sur les réseaux complexes.",
   'call.turn.saved': "Paramètres TURN enregistrés",
   'call.turn.cleared': "Paramètres TURN effacés",
+  'circle.video.post': "Publier une vidéo",
+  'circle.video.tooLarge': "Vidéo supérieure à 15 Mo. Compressez ou coupez-la.",
+  'circle.video.posted': "Vidéo publiée",
+  'circle.video.failed': "Échec de publication. Réessayez.",
+  'circle.video.loading': "Chargement de la vidéo…",
+  'circle.video.title': "Vidéos courtes",
 } satisfies Record<MessageKey, string>

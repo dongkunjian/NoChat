@@ -64,6 +64,14 @@ describe('EVENT_KIND 号段（03 §2.5）', () => {
     expect(EVENT_KIND.HELLO_REPLY).toBe(1064)
   })
 
+  it('1024–1025 圈子短视频段锁值（只增不改，1018–1023 不动）', () => {
+    expect(EVENT_KIND.CIRCLE_VIDEO_MANIFEST).toBe(1024)
+    expect(EVENT_KIND.CIRCLE_VIDEO_CHUNK).toBe(1025)
+    // 原圈子段一个都不许动
+    expect(EVENT_KIND.CIRCLE_POST).toBe(1018)
+    expect(EVENT_KIND.CIRCLE_FETCH).toBe(1023)
+  })
+
   it('1040–1044 群段锁值', () => {
     expect(EVENT_KIND.GROUP_JOIN_REQUEST).toBe(1040)
     expect(EVENT_KIND.GROUP_JOIN_DECIDE).toBe(1041)
@@ -77,11 +85,11 @@ describe('EVENT_KIND 号段（03 §2.5）', () => {
     expect(new Set(values).size).toBe(values.length)
   })
 
-  it('没有落在别人的段里：圈子段 1018–1023、控制段 1030–1037、群段 1040–1044、通话段 1050、社交段 1060–1064', () => {
+  it('没有落在别人的段里：圈子段 1018–1023、短视频段 1024–1025、控制段 1030–1037、群段 1040–1044、通话段 1050、社交段 1060–1064', () => {
     const inRange = (v: number, lo: number, hi: number) => v >= lo && v <= hi
     const allowed = (v: number) =>
       inRange(v, 1001, 1023) || inRange(v, 1030, 1037) || inRange(v, 1040, 1044)
-      || inRange(v, 1050, 1050) || inRange(v, 1060, 1064)
+      || inRange(v, 1024, 1025) || inRange(v, 1050, 1050) || inRange(v, 1060, 1064)
     for (const [name, value] of Object.entries(EVENT_KIND)) {
       expect(allowed(value), `${name}=${value} 不在已登记号段内`).toBe(true)
     }
@@ -106,7 +114,9 @@ describe('EVENT_KIND 查询工具', () => {
     expect(isKnownKind(1018)).toBe(true)
     expect(isKnownKind(1037)).toBe(true)
     expect(isKnownKind(1038)).toBe(false)  // 预留空号
-    expect(isKnownKind(1024)).toBe(false)  // 圈子段后的空号
+    expect(isKnownKind(1024)).toBe(true)   // 短视频清单（P0-3 新占用）
+    expect(isKnownKind(1025)).toBe(true)   // 短视频分片
+    expect(isKnownKind(1026)).toBe(false)  // 短视频段后的空号
     expect(isKnownKind(9999)).toBe(false)
     expect(isKnownKind(0)).toBe(false)
   })

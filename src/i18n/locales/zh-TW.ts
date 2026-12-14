@@ -1313,4 +1313,10 @@ export const zhTW = {
   'call.turn.hint': "僅存本機。複雜網路（公司/飯店 WiFi）下需要 TURN 中繼才能通話。",
   'call.turn.saved': "已儲存 TURN 設定",
   'call.turn.cleared': "已清除 TURN 設定",
+  'circle.video.post': "發影片",
+  'circle.video.tooLarge': "影片超過 15MB，請先壓縮或裁剪",
+  'circle.video.posted': "影片已發布",
+  'circle.video.failed': "影片發布失敗，請重試",
+  'circle.video.loading': "影片載入中…",
+  'circle.video.title': "短影片",
 } satisfies Record<MessageKey, string>

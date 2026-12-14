@@ -293,4 +293,10 @@ export const ja = {
   'call.turn.hint': "この端末にのみ保存。複雑なネットワークでは TURN リレーが必要です。",
   'call.turn.saved': "TURN 設定を保存しました",
   'call.turn.cleared': "TURN 設定をクリアしました",
+  'circle.video.post': "動画を投稿",
+  'circle.video.tooLarge': "動画が15MBを超えています。圧縮かトリミングをしてください",
+  'circle.video.posted': "動画を投稿しました",
+  'circle.video.failed': "投稿に失敗しました。もう一度どうぞ",
+  'circle.video.loading': "動画を読み込み中…",
+  'circle.video.title': "ショート動画",
 } satisfies Record<MessageKey, string>

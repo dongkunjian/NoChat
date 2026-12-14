@@ -1310,4 +1310,10 @@ export const zhCN = {
   'call.turn.hint': "仅存本机。复杂网络（公司/酒店 WiFi）下需要 TURN 中继才能通话。",
   'call.turn.saved': "已保存 TURN 配置",
   'call.turn.cleared': "已清除 TURN 配置",
+  'circle.video.post': "发视频",
+  'circle.video.tooLarge': "视频超过 15MB，请先压缩或裁剪",
+  'circle.video.posted': "视频已发布",
+  'circle.video.failed': "视频发布失败，请重试",
+  'circle.video.loading': "视频加载中…",
+  'circle.video.title': "短视频",
 } as const
