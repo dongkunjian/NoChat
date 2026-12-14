@@ -117,6 +117,16 @@ pnpm test         # 跑测试（密码学、业务边界、抗封、fork 互通�
 - 聊天记录默认不进恢复码 / 备份（隐私优先）；可在「我」页主动打开「聊天记录自备份」。备份里是密文，只有持你恢复码的人能解。
 - 协议、源码全公开，欢迎审查：[github.com/mynochat/NoChat](https://github.com/mynochat/NoChat)。
 
+## 官方与非官方
+
+**官方版本只有一个入口：[github.com/mynochat/NoChat](https://github.com/mynochat/NoChat) 与 [mynochat.github.io/NoChat](https://mynochat.github.io/NoChat/)。**
+
+- 从其它地址打开的 NoChat，可能是任何人改过的版本。我们鼓励 fork、鼓励传播——但**非官方构建的安全性与行为不由本项目负责**。应用内「关于」页显示的官方地址才是判断依据。
+- 遇到声称是 NoChat 但要你输入私钥/身份码、或索要任何信息的网页，都是假的：**NoChat 的任何官方页面都不会向你索要身份码**。
+- 安全问题请按 [SECURITY.md](SECURITY.md) 私下报告，不要公开提 issue。
+
 ## License
 
-MIT —— 拿去改、拿去 fork、拿去传给朋友，都可以。没有主人，就没有「被关掉」这回事。
+**GNU AGPL-3.0**（[LICENSE](LICENSE)）——拿去改、拿去 fork、拿去传给朋友，都可以，永远免费。
+
+选 AGPL 而不是 MIT，原因只有一个：**NoChat 可以被改，但不能被偷偷改坏后再拿出来骗人。** AGPL 要求任何把这个程序放到网上给别人用的部署方，也必须公开它改过的源码。谁想加后门、加追踪、偷偷留一份你的消息，都必须把代码亮出来给人看。没有主人，就没有「被关掉」这回事；也没有「被偷偷改坏」这回事。
