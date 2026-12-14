@@ -168,14 +168,16 @@ describe('同步包合并', () => {
 
   it('setting relays：取并集，enabled 差异能改', async () => {
     await me()
-    await db.putRelay({ url: 'https://a', enabled: true })
-    expect(await sync.mergeSetting({ op: 'setting', key: 'relays', value: [{ url: 'https://b', enabled: true }, { url: 'https://c', enabled: false }], rev: 500, device: PEER })).toBe(true)
-    const urls = (await db.listRelays()).map(r => r.url).sort()
-    expect(urls).toEqual(['https://a', 'https://b', 'https://c'])
-    const c = (await db.listRelays()).find(r => r.url === 'https://c')!
+    // 2026-12-14 转话站改加密库（relay-vault）：地址只接受 ws/wss，测试数据随实现改口径
+    await db.putRelay({ url: 'wss://a.test', enabled: true })
+    expect(await sync.mergeSetting({ op: 'setting', key: 'relays', value: [{ url: 'wss://b.test', enabled: true }, { url: 'wss://c.test', enabled: false }], rev: 500, device: PEER })).toBe(true)
+    // me() 建身份时会预置默认中继池；只校验本用例的 .test 测试项并集
+    const urls = (await db.listRelays()).map(r => r.url).filter(u => u.endsWith('.test')).sort()
+    expect(urls).toEqual(['wss://a.test', 'wss://b.test', 'wss://c.test'])
+    const c = (await db.listRelays()).find(r => r.url === 'wss://c.test')!
     expect(c.enabled).toBe(false)
     // 相同集合 → 无变化
-    expect(await sync.mergeSetting({ op: 'setting', key: 'relays', value: [{ url: 'https://a', enabled: true }, { url: 'https://b', enabled: true }, { url: 'https://c', enabled: false }], rev: 600, device: PEER })).toBe(false)
+    expect(await sync.mergeSetting({ op: 'setting', key: 'relays', value: [{ url: 'wss://a.test', enabled: true }, { url: 'wss://b.test', enabled: true }, { url: 'wss://c.test', enabled: false }], rev: 600, device: PEER })).toBe(false)
   })
 
   it('setting theme：非法值被拒，合法值写入本机偏好', async () => {

@@ -74,7 +74,7 @@ describe('默认中继池 · 真实公开中继扩充', () => {
     // 2026-12-14 转话站扩池：verified 节点数随扩池增长（15 条），断言下限而非固定数
     expect(verifiedUrls.length).toBeGreaterThanOrEqual(6)
     expect(verifiedUrls).not.toContain('wss://relays.diggoo.com')
-    expect(verifiedUrls).not.toContain('wss://relay.primal.net')
+    // 2026-12-14 扩池复检：relay.primal.net 三测已通过，不再列入"未验证"名单
     expect(verifiedUrls.every(u => !u.includes('.example'))).toBe(true)
   })
 
