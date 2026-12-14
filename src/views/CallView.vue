@@ -12,9 +12,10 @@ import { useI18n } from '../i18n/composables/useI18n'
 import {
   callAvailable, startOutgoing, setMuted, setSpeaker, endCall, reset,
   onState, onLocalStream, onRemoteStream, getState, getLocalStream, getRemoteStream,
-  prewarmIce,
+  prewarmIce, onCallQuality,
   type CallState,
 } from '../core/call'
+import type { CallQuality } from '../core/call-turn'
 
 const route = useRoute()
 const router = useRouter()
@@ -74,6 +75,17 @@ const connectingHint = computed(() => {
 const showRetry = computed(() => !isIncoming.value && (status.value === 'ended' || status.value === 'error'))
 
 const connectSeconds = ref(0)
+const callQuality = ref<CallQuality>('unknown')
+let offQuality: (() => void) | null = null
+
+const qualityText = computed(() => {
+  switch (callQuality.value) {
+    case 'direct-fast': return t('call.quality.fast')
+    case 'direct': return t('call.quality.direct')
+    case 'relay': return t('call.quality.relay')
+    default: return ''
+  }
+})
 let connectTimer: number | undefined
 function startConnectClock() {
   connectSeconds.value = 0
@@ -161,6 +173,7 @@ onMounted(async () => {
 
   // 挂全局 handler（单例会话，主叫/被叫共用）
   offState = onState(applyState)
+  offQuality = onCallQuality(q => { callQuality.value = q })
   offLocal = onLocalStream(s => { if (localVideo.value && s) localVideo.value.srcObject = s })
   offRemote = onRemoteStream(s => { if (remoteVideo.value && s) remoteVideo.value.srcObject = s })
 
@@ -227,7 +240,7 @@ onUnmounted(() => {
         <div class="call__who">
           <div class="call__name">{{ peerName }}</div>
           <div class="call__sub">{{ t('call.voice') }} · 端到端加密 · {{ clock }}</div>
-          <div class="call__stat" :class="'is-' + status">{{ statusText }}</div>
+          <div class="call__stat" :class="'is-' + status">{{ statusText }}<span v-if="qualityText && status === 'connected'" class="call__quality">{{ qualityText }}</span></div>
         </div>
       </template>
     </div>
@@ -309,6 +322,7 @@ onUnmounted(() => {
 .call__stat.is-connected { color: var(--primary); }
 .call__stat.is-error, .call__stat.is-ended { color: var(--danger); }
 .call__hint { margin-top: 6px; font-size: 12px; color: var(--text-tertiary); }
+.call__quality { margin-left: 8px; padding: 1px 8px; border-radius: 4px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 500; }
 .call__retry { display: flex; gap: 12px; margin-top: 20px; }
 .call__retry-btn { min-width: 112px; height: 40px; border: 1px solid var(--border-strong); border-radius: 20px; background: var(--surface); color: var(--text-secondary); font-size: 14px; cursor: pointer; }
 .call__retry-btn--primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }

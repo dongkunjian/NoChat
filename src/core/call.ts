@@ -10,8 +10,8 @@
 //          或 rejectIncoming() 发 bye 拒接。绝不偷偷自动接听。
 //  - 通话页(CallView) 与 来电浮层(App.vue) 通过全局 handler 注册共享同一会话。
 //
-// 诚实口径：仅配公共 STUN，未配 TURN。同网/有公网 IP 时可直连；
-// 复杂 NAT 下可能需要自建 TURN——这里不谎报，连不上时如实置 error。
+// P0-2 通话真实化：默认公共 STUN 池（Google+Cloudflare+Twilio），
+// 用户可在设置页自填 TURN 服务器（存 IndexedDB）；getStats 质量分层（直连优/直连/中继）。
 //
 // 2026-12-14 多管齐下接通（层 0）：
 //  - 主叫超时：offer 发出 30 秒无 answer 自动结束，UI 提示「对方可能不在手机旁」。
@@ -26,6 +26,7 @@ import type { WireEvent } from './types'
 import { relay } from './relay'
 import { randomUuid } from './capabilities'
 import { callkeepReportIncoming, callkeepAvailable } from './callkeep'
+import { getIceServers, getCallQuality, type CallQuality } from './call-turn'
 
 export type CallState = 'idle' | 'connecting' | 'connected' | 'ended' | 'error'
 
@@ -83,6 +84,22 @@ export interface MissedCall {
 let outgoingTimer: ReturnType<typeof setTimeout> | null = null
 let prewarmPc: RTCPeerConnection | null = null
 
+// P0-2：iceServers 缓存（避免每次 newPeerConnection 都 await IndexedDB）。
+let cachedIceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }]
+
+/** 刷新 iceServers（启动时调一次；用户在设置页改 TURN 后调一次）。 */
+export async function refreshIceServers(): Promise<void> {
+  try { cachedIceServers = await getIceServers() } catch { /* 保持旧配置 */ }
+}
+
+/** 通话质量回调（CallView 订阅显示徽标）。 */
+let qualityHandler: ((q: CallQuality) => void) | null = null
+export function onCallQuality(cb: (q: CallQuality) => void) { qualityHandler = cb; return () => { if (qualityHandler === cb) qualityHandler = null } }
+async function reportQuality(pc: RTCPeerConnection) {
+  const q = await getCallQuality(pc)
+  qualityHandler?.(q)
+}
+
 function clearOutgoingTimer() {
   if (outgoingTimer) { clearTimeout(outgoingTimer); outgoingTimer = null }
 }
@@ -119,6 +136,7 @@ export async function clearMissedCall(sid: string): Promise<void> {
 /** ICE 预热：后台建一条不传媒体的 pc，只收集候选，真正来电时连接更快。 */
 export function prewarmIce(): void {
   if (!callAvailable() || prewarmPc) return
+  void refreshIceServers() // P0-2：预热时刷新
   try {
     prewarmPc = newPeerConnection()
     // 无媒体 offer，只为触发 ICE 收集
@@ -191,16 +209,20 @@ function waitIce(connection: RTCPeerConnection, ms = 4000): Promise<void> {
 }
 
 function newPeerConnection(): RTCPeerConnection {
-  const conn = new RTCPeerConnection({
-    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
-  })
+  // P0-2：异步获取合并后的 iceServers（STUN 池 + 用户自填 TURN）。
+  // newPeerConnection 本身是同步的——这里改成由调用方先 await getIceServers 再传入。
+  // 为了最小改动：保持函数签名同步，在内部用缓存的 iceServers（首次调用后生效）。
+  const conn = new RTCPeerConnection({ iceServers: cachedIceServers })
   conn.onicecandidate = (e) => {
     if (e.candidate && peer) {
       void publishSignal({ t: 'ice', sid: mySession, candidate: e.candidate.toJSON() })
     }
   }
   conn.oniceconnectionstatechange = () => {
-    if (conn.iceConnectionState === 'connected') setState('connected')
+    if (conn.iceConnectionState === 'connected') {
+      setState('connected')
+      void reportQuality(conn) // P0-2：连上后读 getStats，通知 UI 显示质量徽标
+    }
     else if (conn.iceConnectionState === 'failed' || conn.iceConnectionState === 'disconnected') {
       if (currentState === 'connected') setState('ended')
     }
@@ -286,6 +308,7 @@ function installIncoming() {
 export async function startOutgoing(opts: { video: boolean; peer: CallPeer }): Promise<boolean> {
   installIncoming()
   reset(false)
+  await refreshIceServers() // P0-2：确保用最新的 STUN/TURN 配置
   peer = opts.peer
   currentVideo = opts.video
   mySession = randomUuid()
@@ -327,6 +350,7 @@ export async function startOutgoing(opts: { video: boolean; peer: CallPeer }): P
 /** 被叫接听（App.vue 来电浮层点接听调用）：建媒体 + 回 answer。 */
 export async function acceptIncoming(): Promise<boolean> {
   installIncoming()
+  await refreshIceServers() // P0-2：被叫接听时也刷新
   void import('./callkeep').then(m => m.callkeepStopRinging())
   if (!peer || !pendingOfferSdp) { setState('error'); return false }
   setState('connecting')

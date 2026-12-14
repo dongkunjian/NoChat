@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
+import { getTurnConfig, saveTurnConfig, clearTurnConfig, testTurnConnection, type TurnConfig } from '../core/call-turn'
 import { probeNetworkVersion } from '../core/version-beacon'
 import { relay } from '../core/relay'
 import { useI18n } from '../i18n/composables/useI18n'
@@ -47,6 +48,50 @@ let relayTimer: ReturnType<typeof setInterval> | null = null
 const pushOn = computed(() => store.pushEnabled)
 const pushBusy = ref(false)
 const pushGatewayUrl = ref('')
+// P0-2：TURN 自填
+const turnUrls = ref('')
+const turnUsername = ref('')
+const turnCredential = ref('')
+const turnTesting = ref(false)
+const turnTestResult = ref('')
+
+async function loadTurnConfig() {
+  const c = await getTurnConfig()
+  if (c) {
+    turnUrls.value = c.urls.join('\n')
+    turnUsername.value = c.username
+    turnCredential.value = c.credential
+  }
+}
+
+async function saveTurn() {
+  const urls = turnUrls.value.split(/[\n,]/).map(u => u.trim()).filter(Boolean)
+  await saveTurnConfig({ urls, username: turnUsername.value.trim(), credential: turnCredential.value.trim() })
+  flash(t('call.turn.saved'))
+}
+
+async function clearTurn() {
+  await clearTurnConfig()
+  turnUrls.value = ''
+  turnUsername.value = ''
+  turnCredential.value = ''
+  turnTestResult.value = ''
+  flash(t('call.turn.cleared'))
+}
+
+async function testTurn() {
+  if (turnTesting.value) return
+  turnTesting.value = true
+  turnTestResult.value = ''
+  try {
+    // 先保存再测试
+    const urls = turnUrls.value.split(/[\n,]/).map(u => u.trim()).filter(Boolean)
+    await saveTurnConfig({ urls, username: turnUsername.value.trim(), credential: turnCredential.value.trim() })
+    const r = await testTurnConnection()
+    turnTestResult.value = r.detail
+    flash(r.ok ? r.detail : 'TURN 测试失败')
+  } finally { turnTesting.value = false }
+}
 const pushGatewayEdit = ref(false)
 
 async function loadPushGateway() {
@@ -150,6 +195,7 @@ function loadMyProfile() {
 onMounted(() => {
   refreshNotifyState()
   void loadPushGateway()
+  void loadTurnConfig()
   autoEnableNotify()
   loadMyProfile()
   relayTimer = setInterval(() => { relayStatus.value = relay.getStatus(); relayCounts.value = relay.getStatusCounts() }, 2000)
@@ -244,6 +290,36 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
           <span class="nc-cell__label">{{ t('settings.language') }}</span>
           <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
+        <!-- P0-2：通话 TURN 中继 -->
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/network')">
+          <span class="nc-cell__label">{{ t('call.turn.title') }}</span>
+          <span class="nc-cell__value">{{ turnUrls ? t('call.turn.on') : t('call.turn.off') }}</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
+        </div>
+
+        <!-- TURN 详情：只在配置了或展开时显示 -->
+        <div v-if="turnUrls || turnUsername" class="nc-turn-detail">
+          <div class="nc-turn-row">
+            <span class="nc-turn-label">{{ t('call.turn.urls') }}</span>
+            <textarea v-model="turnUrls" class="nc-input nc-turn-textarea" rows="2" placeholder="turn:host:3478" />
+          </div>
+          <div class="nc-turn-row">
+            <span class="nc-turn-label">{{ t('call.turn.username') }}</span>
+            <input v-model="turnUsername" class="nc-input" placeholder="TURN 用户名" />
+          </div>
+          <div class="nc-turn-row">
+            <span class="nc-turn-label">{{ t('call.turn.password') }}</span>
+            <input v-model="turnCredential" class="nc-input" type="password" placeholder="TURN 密码" />
+          </div>
+          <div class="nc-turn-actions">
+            <button class="nc-btn nc-btn--primary nc-btn--sm" :disabled="turnTesting" @click="testTurn">{{ turnTesting ? t('common.loading') : t('call.turn.test') }}</button>
+            <button class="nc-btn nc-btn--ghost nc-btn--sm" @click="saveTurn">{{ t('call.turn.save') }}</button>
+            <button class="nc-btn nc-btn--ghost nc-btn--sm" @click="clearTurn">{{ t('call.turn.clear') }}</button>
+          </div>
+          <p v-if="turnTestResult" class="nc-turn-result">{{ turnTestResult }}</p>
+          <p class="nc-turn-hint">{{ t('call.turn.hint') }}</p>
+        </div>
+
         <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/network')">
           <span class="nc-cell__label">{{ t('settings.relayStation') }}</span>
           <span class="nc-cell__value">
@@ -304,6 +380,13 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
 .nc-push-switch__dot { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left 0.2s; }
 .nc-push-switch.is-on .nc-push-switch__dot { left: 21px; }
 .nc-push-gw { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-turn-detail { padding: 12px 16px; background: var(--surface-tint); border-top: 1px solid var(--row-line); }
+.nc-turn-row { margin-bottom: 10px; }
+.nc-turn-label { display: block; margin-bottom: 4px; font-size: 11px; color: var(--text-tertiary); }
+.nc-turn-textarea { min-height: 60px; resize: vertical; font-family: monospace; font-size: 12px; }
+.nc-turn-actions { display: flex; gap: 8px; }
+.nc-turn-result { margin: 8px 0 0; font-size: 12px; color: var(--text-secondary); }
+.nc-turn-hint { margin: 8px 0 0; font-size: 11px; color: var(--text-tertiary); line-height: 1.4; }
 .nc-push-test { margin-left: 8px; border: 0; background: transparent; color: var(--primary); font-size: 12px; cursor: pointer; flex: none; }
 
 .nc-meet-entry__label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
