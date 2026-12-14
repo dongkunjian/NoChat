@@ -62,8 +62,8 @@ function goRecover() { router.push('/recovery') }
 </script>
 
 <template>
-  <section class="nc-page nc-page--list install">
-    <img class="install__logo" :src="logoSrc" alt="NoChat" />
+  <section class="nc-page nc-page--list install" :class="{ 'install--desktop': desktopMode }">
+    <img v-if="!desktopMode" class="install__logo" :src="logoSrc" alt="NoChat" />
 
     <template v-if="desktopMode">
       <div class="pcw">
@@ -151,6 +151,7 @@ function goRecover() { router.push('/recovery') }
   flex: 1; display: flex; flex-direction: column; align-items: center;
   padding: 96px 24px 32px; background: var(--bg); text-align: center;
 }
+.install--desktop { position: fixed; inset: 0; padding: 0; display: block; overflow: auto; background: #fff; text-align: left; z-index: 40; }
 .install__logo { width: 70px; height: 70px; border-radius: 16px; flex: none; }
 .install__h2 { margin: 30px 0 0; font-size: 22px; line-height: 29px; font-weight: 700; color: var(--text); }
 .install__tag { margin: 9px 0 0; max-width: 308px; font-size: 14px; line-height: 22px; color: var(--text-secondary); }
