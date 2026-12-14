@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
+import { upgradeInPlace } from '../core/upgrade'
 import { getTurnConfig, saveTurnConfig, clearTurnConfig, testTurnConnection, type TurnConfig } from '../core/call-turn'
 import { isP2PRelayEnabled, setP2PRelayEnabled, runP2PRelayPoC } from '../core/p2p-relay-poc'
 import { probeNetworkVersion } from '../core/version-beacon'
@@ -204,6 +205,11 @@ async function doCheck() {
   if (!updateInfo.value) flash(t('about.check.fail'))
 }
 
+/** 应用内升级：让 SW 拉新包 + 同源重载，身份与消息都在本 App 内 */
+function doUpgrade() {
+  flash('正在更新…')
+  void upgradeInPlace()
+}
 function loadMyProfile() {
   if (!store.myPub) return
   getProfile(store.myPub).then(p => {
@@ -404,7 +410,8 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
       <div v-if="updateInfo" class="nc-card nc-u-mt-4">
         <template v-if="updateInfo.hasUpdate">
           <div class="nc-u-title-primary">{{ t('about.check.available', { version: updateInfo.latest }) }}</div>
-          <a :href="updateInfo.url" target="_blank" rel="noopener">{{ t('about.download', { version: updateInfo.latest }) }}</a>
+          <!-- 2026-12-14：升级一律在 App 内做，绝不开外部浏览器（那边没身份，会落到安装/创建页） -->
+          <button class="nc-btn nc-btn--primary nc-btn--block" @click="doUpgrade">{{ t('about.download', { version: updateInfo.latest }) }}</button>
         </template>
         <div v-else class="nc-u-success nc-u-strong">{{ t('about.check.latest') }} · v{{ updateInfo.current }}</div>
       </div>

@@ -4,6 +4,7 @@ import NcEmptyState from '../components/NcEmptyState.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { entriesToRecord } from '../core/capabilities'
 import type { Contact, FriendRequest } from '../core/types'
 import type { Intro } from '../core/intro'
 import { useI18n } from '../i18n/composables/useI18n'
@@ -46,7 +47,7 @@ async function loadMutuals() {
     try { return [pub, await store.mutualOf(pub)] as const }
     catch { return [pub, [] as Contact[]] as const }
   }))
-  mutuals.value = Object.fromEntries(entries)
+  mutuals.value = entriesToRecord(entries)
 }
 
 watch(() => list.value.map(r => r.pub).join(','), () => { void loadMutuals() }, { immediate: true })

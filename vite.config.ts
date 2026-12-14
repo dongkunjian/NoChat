@@ -43,7 +43,7 @@ export default defineConfig({
       // manifest 换全新文件名：破 Chromium 已装 PWA 对旧 manifest 的缓存，
       // 让系统重新读取图标地址（否则桌面一直显示旧 logo）。
       manifestFilename: 'nc-manifest-v5.webmanifest',
-      includeAssets: ['nc-logo-vector.svg', 'nc-round-v5.png', 'nc-maskable-v5.png'],
+      includeAssets: ['nc-logo-vector.svg', 'nc-round-v5.png', 'nc-round-192.png', 'nc-touch-180.png', 'nc-maskable-v5.png'],
       manifest: {
         name: 'NoChat 无聊',
         short_name: 'NoChat',
@@ -51,6 +51,8 @@ export default defineConfig({
         theme_color: '#2E3A8C',
         background_color: '#FFFFFF',
         display: 'standalone',
+        id: './',
+        lang: 'zh-CN',
         start_url: './',
         scope: './',
         // 矢量优先：nc-logo-vector.svg(gzip 12.8KB) 一份全尺寸复用，解决 logo 加载慢。
@@ -58,6 +60,7 @@ export default defineConfig({
         // apple-touch-icon(iOS 加桌面)在 index.html 保留 PNG——iOS 强制要位图。
         icons: [
           { src: 'nc-logo-vector.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: 'nc-round-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: 'nc-round-v5.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           { src: 'nc-maskable-v5.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]

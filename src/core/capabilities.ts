@@ -126,9 +126,9 @@ export function randomUuid(): string {
 }
 
 /** 等价 Object.fromEntries（iOS 12 无此 API）。 */
-export function entriesToRecord<K extends string | number, V>(entries: readonly [K, V][]): Record<K, V> {
+export function entriesToRecord<K extends string | number, V>(entries: ReadonlyArray<readonly [K, V]>): Record<K, V> {
   try {
-    if (caps().fromEntries) return Object.fromEntries(entries) as Record<K, V>
+    if (caps().fromEntries) return Object.fromEntries(entries as any) as Record<K, V>
   } catch { /* 走兜底 */ }
   const out = {} as Record<K, V>
   for (const [k, v] of entries) out[k] = v

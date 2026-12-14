@@ -167,6 +167,7 @@ function setVideoEl(q: string, el: unknown) {
 }
 
 function setupObserver() {
+  if (typeof IntersectionObserver === 'undefined') return // iOS 12.0 等旧浏览器：保留滚动，不依赖观察器
   observer?.disconnect()
   ratios.clear()
   if (!scroller.value) return

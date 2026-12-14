@@ -29,7 +29,7 @@ export function startInstallWatch() {
 export function getInstallState() {
   return {
     prompt: pending,
-    installed: installed || window.matchMedia?.('(display-mode: standalone)').matches ||
+    installed: installed || (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true
   }
 }

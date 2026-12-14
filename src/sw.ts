@@ -27,8 +27,18 @@ self.addEventListener('activate', (event) => {
 // Vite PWA 注入的 precache 清单
 precacheAndRoute(self.__WB_MANIFEST)
 
-// SPA 导航回退
-registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')))
+// SPA 导航回退：在线一律先取网络（no-store），离线才用预缓存 index.html。
+// 2026-12-14 老板实测：旧 SW 缓存优先会把旧 index.html 喂给浏览器，删掉 PWA 后
+// 用浏览器打开仍跑旧落地逻辑（直接跳创建身份）。导航必须网络优先。
+const fallbackIndex = createHandlerBoundToURL('index.html')
+const networkFirstNavigation = async ({ request, event }: any) => {
+  try {
+    const res = await fetch(request, { cache: 'no-store' })
+    if (res && res.ok) return res
+  } catch { /* 离线回退 */ }
+  return fallbackIndex({ event } as never)
+}
+registerRoute(new NavigationRoute(networkFirstNavigation))
 
 // ---------- 推送 payload 结构（网关发出） ----------
 interface PushPayload {

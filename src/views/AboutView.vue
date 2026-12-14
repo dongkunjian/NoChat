@@ -11,6 +11,7 @@ import NcIcon from '../components/NcIcon.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
+import { upgradeInPlace } from '../core/upgrade'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
@@ -55,9 +56,11 @@ async function doCheck() {
 }
 
 function openRelease() {
-  const url = info.value?.url
-  if (!url) return
-  try { window.open(url, '_blank', 'noopener') } catch { flash(t('about.link.openFailed')) }
+  // 2026-12-14 老板手机实测：以前这里 window.open 外部浏览器，那边是另一份存储、没有身份，
+  // 点「新版本」后直接落到「创建身份」，看着像身份丢了。升级一律在本 App 内完成。
+  if (!info.value?.hasUpdate) return
+  flash('正在更新…')
+  void upgradeInPlace()
 }
 </script>
 

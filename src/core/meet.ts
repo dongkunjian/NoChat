@@ -10,6 +10,7 @@ import { mySignedCard } from './friend-request'
 import { EVENT_KIND, TAGS } from './types'
 import type { IdentityKeys, Profile, WireEvent } from './types'
 import { relay } from './relay'
+import { entriesToRecord } from './capabilities'
 
 export const MEET_IDENTITY_KEY = 'meet-identity'
 export const MEET_AREA_KEY = 'meet-area'
@@ -920,7 +921,7 @@ async function loadOutbox(): Promise<Record<string, MeetOutboxEntry>> {
 async function saveOutbox(outbox: Record<string, MeetOutboxEntry>): Promise<void> {
   const cutoff = Date.now() - MEET_CHAT_TTL
   const list = Object.values(outbox).filter(e => e.ts >= cutoff).sort((a, b) => b.ts - a.ts).slice(0, MEET_OUTBOX_MAX)
-  await setKV(MEET_OUTBOX_KEY, Object.fromEntries(list.map(e => [e.msgId, e])))
+  await setKV(MEET_OUTBOX_KEY, entriesToRecord(list.map(e => [e.msgId, e] as [string, typeof e])))
 }
 
 async function putOutbox(entry: MeetOutboxEntry): Promise<void> {
@@ -994,7 +995,7 @@ export async function markChatSeen(tempPub: string): Promise<void> {
 
 async function dropOutboxForPeer(tempPub: string): Promise<void> {
   const outbox = await loadOutbox()
-  const kept = Object.fromEntries(Object.entries(outbox).filter(([, e]) => e.tempPub !== tempPub))
+  const kept = entriesToRecord(Object.entries(outbox).filter(([, e]) => e.tempPub !== tempPub) as Array<[string, typeof outbox[string]]>)
   if (Object.keys(kept).length !== Object.keys(outbox).length) await saveOutbox(kept)
 }
 
@@ -1046,7 +1047,7 @@ export async function pruneExpired(now = Date.now()): Promise<{ cards: number; c
     if (now - (Number(b.value?.createdAt) || 0) > MEET_MEDIA_TTL || !livePeers.has(b.value?.tempPub || '')) await delKV(b.key)
   }
   const keptOutbox = Object.entries(outbox).filter(([, e]) => now - e.ts < MEET_CHAT_TTL && livePeers.has(e.tempPub))
-  if (keptOutbox.length !== Object.keys(outbox).length) await saveOutbox(Object.fromEntries(keptOutbox))
+  if (keptOutbox.length !== Object.keys(outbox).length) await saveOutbox(entriesToRecord(keptOutbox as Array<[string, typeof outbox[string]]>))
 
   const my = await getMyMeetCard()
   const pending = (await listNewHellos()).length
