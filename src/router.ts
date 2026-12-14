@@ -18,6 +18,15 @@ export function resolveLanding(hasIdentity: boolean, ua: string, touchTablet = f
   return '/pc'
 }
 
+/**
+ * 新统一入口（批次 4）：有身份一律进 /messages，由 useLayout 按视口宽度选 phone/tablet/pc 壳。
+ * 老的 /pc、/tablet 整页仍注册可达（书签兼容），但不再作为首启落点。
+ */
+export function resolveEntry(hasIdentity: boolean, ua: string, touchTablet = false): string {
+  if (!hasIdentity) return resolveLanding(false, ua, touchTablet)
+  return '/messages'
+}
+
 /** 无身份时 '/' 与通配不得裸落 /messages 空壳（首启统一回欢迎页）。 */
 function landingRoute(): string {
   let hasIdentity = false
@@ -25,7 +34,7 @@ function landingRoute(): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
   const touchTablet = typeof navigator !== 'undefined' && /Macintosh/i.test(ua)
     && (navigator as Navigator & { maxTouchPoints?: number }).maxTouchPoints > 1
-  return resolveLanding(hasIdentity, ua, touchTablet)
+  return resolveEntry(hasIdentity, ua, touchTablet)
 }
 
 // 路由总表：与 docs/dev-spec/02-前端架构规格.md §3.2（59 条）逐条对齐。

@@ -1321,6 +1321,24 @@ svg { display: block; flex: none; }
   .nc-tabbar { flex: none; position: sticky; bottom: 0; z-index: 20; }
 }
 
+/* ---------- 批次 4：平板两栏口径（768–1023） ---------- */
+@media (min-width: 768px) and (max-width: 1023px) {
+  /* 列表型路由：主区显示占位，不重复挂列表 */
+  .nc-tab-shell .nc-shell__detail--list > :not(.nc-detail-placeholder) { display: none; }
+  .nc-tab-shell .nc-shell__detail--list > .nc-detail-placeholder { display: flex !important; }
+
+  /* 我 / 设置 / 加好友：详情区居中 720 */
+  .nc-tab-shell .nc-shell__detail--center { background: var(--bg); }
+  .nc-tab-shell .nc-shell__detail--center > .nc-page {
+    width: 100%; max-width: 720px; margin: 0 auto; background: var(--surface);
+    border-left: 1px solid var(--border); border-right: 1px solid var(--border);
+  }
+
+  /* 两栏没有「上一页」，隐藏返回箭头 */
+  .nc-tab-shell .nc-shell__detail .nc-header .nc-icon-btn[aria-label="返回"],
+  .nc-tab-shell .nc-shell__detail .nc-topbar .nc-icon-btn[aria-label="返回"] { display: none; }
+  .nc-tab-shell .nc-shell__detail .nc-page--add-friend .nc-header .nc-icon-btn { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }

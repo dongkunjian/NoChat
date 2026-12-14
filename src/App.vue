@@ -2,12 +2,12 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
-import { setRecoveryConfirmed, getProfile } from './core/db'
+import { setRecoveryConfirmed } from './core/db'
 import { startVersionBeaconLoop } from './core/version-beacon'
 import { applyTheme, watchSystemTheme } from './core/theme'
 import { applyFontScale } from './core/font-size'
 import { deviceType } from './core/device'
-import { resolveLanding } from './router'
+import { resolveEntry, resolveLanding } from './router'
 import { DEFAULT_ORIGIN, LEGACY_ORIGIN } from './core/config'
 import { useI18n } from './i18n/composables/useI18n'
 import {
@@ -15,9 +15,7 @@ import {
   type IncomingCall,
 } from './core/call'
 import { callkeepAvailable, onCallAnswered, onCallRejected } from './core/callkeep'
-import MessagesView from './views/MessagesView.vue'
-import ContactsView from './views/ContactsView.vue'
-import CircleView from './views/CircleView.vue'
+import AppMainLayout from './layouts/AppMainLayout.vue'
 
 const store = useAppStore()
 const router = useRouter()
@@ -30,7 +28,6 @@ const isPhone = deviceType() === 'phone'
 // 老板反馈「扫码打开/加到桌面后 logo 要加载很久」——矢量只下一份且更小，彻底解决。
 // manifest 安装图标仍保留 PNG（iOS/安卓加桌面强制要位图，SVG 会丢图标），不走页面加载路径。
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-logo-vector.svg')
-const myAvatar = ref('')
 // Fork 治理：非官方域名显示社区镜像提示（不改功能，只做诚实告知）。
 const mirrorNotice = ref(false)
 try {
@@ -145,31 +142,7 @@ const tutorial = [
   { title: '安全须知', body: '请勿将身份码告知他人、发送至群聊或上传至网盘。' }
 ]
 
-// label 存 i18n key（问题5：切英文后底部导航不能再是中文）
-const tabs = [
-  { path: '/messages', label: 'nav.messages', icon: 'chat' },
-  { path: '/contacts', label: 'nav.contacts', icon: 'contacts' },
-  { path: '/circle', label: 'nav.circle', icon: 'circle' },
-  { path: '/me', label: 'nav.me', icon: 'me' }
-] as const
-
-// PC 三栏：中栏按“频道”常驻，右栏跟随路由渲染详情
-const section = computed(() => {
-  const p = route.path
-  if (p.startsWith('/contacts') || p === '/requests') return 'contacts'
-  if (p.startsWith('/circle')) return 'circles'
-  if (p === '/me' || p.startsWith('/profile') || p.startsWith('/add-friend') || p === '/invite' || p === '/devices' || p === '/add-device') return 'me'
-  return 'messages'
-})
-const isListRoute = computed(() => route.path === '/messages' || (route.path === '/contacts' && !route.query.c) || route.path === '/circle')
-const detailProps = computed<Record<string, unknown>>(() =>
-  route.path === '/contacts' && route.query.c ? { pane: 'detail' } : {}
-)
-const detailCentered = computed(() => section.value === 'me'
-  || route.path.startsWith('/add-friend') || route.path === '/invite' || route.path === '/requests')
-function tabActive(path: string) {
-  return section.value === (path === '/contacts' ? 'contacts' : path === '/circle' ? 'circles' : path === '/me' ? 'me' : 'messages')
-}
+// 主壳导航与布局交给 AppMainLayout（phone/tablet/pc 三套壳共用一份页面逻辑）。
 
 // 恢复/添加设备这些页面在没有身份时也要能独立渲染，不能被欢迎页盖住
 const showRecovery = computed(() => route.path.startsWith('/recovery') || route.path.startsWith('/add-device'))
@@ -177,9 +150,7 @@ const showRecovery = computed(() => route.path.startsWith('/recovery') || route.
 const showGrant = computed(() => route.path.startsWith('/add-device') && !!route.query.s)
 // 全屏独立壳（02 篇 §3.2 形态 B）：锁屏 / 唤醒 / 退出 / 通话，不套主壳、不带侧栏与 TabBar。
 // 锁屏路由必须能在没有身份的冷启动下直接渲染，否则守卫跳过来会撞成白屏。
-const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true)
-// 主界面需要：有身份 + 已确认身份码（或恢复流程已走完）
-const inMain = computed(() => !!store.myPub && (store.recoveryConfirmed || showRecovery.value))
+const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true || route.path.startsWith('/recovery'))
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
 
 async function copyPhrase() {
@@ -204,8 +175,6 @@ async function enterMain() {
   const invite = new URLSearchParams(location.hash.split('?')[1] || '').get('c')
   router.replace(invite ? `/invite?c=${encodeURIComponent(invite)}` : '/messages')
 }
-
-function goTab(path: string) { router.push(path) }
 
 watch(() => store.deviceRemoved, (removed) => {
   // 被移出不再锁全屏，只在顶部给一条提示条（方案 §3.4.4 / U2-8）
@@ -286,13 +255,10 @@ onMounted(async () => {
     if (store.myPub) {
       const stuckOnEntry = (route.path === '/identity' || route.path === '/add-device')
         && !store.deviceRemoved && !route.query.s
-      if (stuckOnEntry) router.replace(resolveLanding(true, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1))
+      if (stuckOnEntry) router.replace(resolveEntry(true, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1))
     } else if (!['/identity', '/add-device', '/recovery'].some(x => route.path.startsWith(x))) {
       // 带上 query（如邀请码 ?c=）：建完身份 enterMain 还要靠它续上加好友流程
       router.replace({ path: resolveLanding(false, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1), query: route.query })
-    }
-    if (store.myPub) {
-      try { myAvatar.value = (await getProfile(store.myPub))?.avatar || '' } catch { /* 还没资料 */ }
     }
     if (store.myPub && !store.recoveryConfirmed) {
       phrase.value = sessionStorage.getItem('nochat_pending_phrase') || ''
@@ -406,98 +372,8 @@ function onRoleButtonKey(e: KeyboardEvent) {
     </div>
   </div>
 
-  <!-- 主界面：≥1024px 三栏，手机单栏 -->
-  <div v-else class="nc-shell">
-    <!-- 左栏：导航聚拢在顶部 -->
-    <nav class="nc-nav-rail">
-      <div class="nc-nav-rail__brand">
-        <img class="nc-nav-rail__logo" :src="logoSrc" alt="NoChat" />
-        <span>NoChat</span>
-      </div>
-      <div class="nc-nav-rail__me" @click="goTab('/me')">
-        <span class="nc-avatar">
-          <img v-if="myAvatar" :src="myAvatar" :alt="t('me.avatar')" />
-          <template v-else>{{ t('nav.me') }}</template>
-        </span>
-        <span class="nc-nav-rail__me-name">{{ t('me.myProfile') }}</span>
-      </div>
-      <div class="nc-nav-rail__group">
-        <button v-for="tab in tabs" :key="tab.path" class="nc-tab"
-          :class="{ 'nc-tab--active': tabActive(tab.path) }" @click="goTab(tab.path)">
-          <svg v-if="tab.icon === 'chat'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
-          <svg v-else-if="tab.icon === 'contacts'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14c1.8.9 3 2.7 3 4.8"/></svg>
-          <svg v-else-if="tab.icon === 'circle'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
-          <svg v-else class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c0-4 3.4-7 7.5-7s7.5 3 7.5 7"/></svg>
-          <span>{{ t(tab.label) }}</span>
-        </button>
-      </div>
-      <div class="nc-nav-rail__foot">{{ t('nav.tagline') }}</div>
-    </nav>
-
-    <!-- 中栏：会话 / 通讯录 / 设置导航（手机隐藏） -->
-    <div class="nc-shell__list">
-      <MessagesView v-if="section === 'messages'" />
-      <ContactsView v-else-if="section === 'contacts'" />
-      <CircleView v-else-if="section === 'circles'" />
-      <div v-else class="nc-page nc-page--list nc-pane-settings">
-        <header class="nc-header"><span class="nc-header__title">{{ t('nav.me') }}</span></header>
-        <div class="nc-page__body">
-          <ul class="nc-list">
-            <li class="nc-list-item" @click="goTab('/me')">
-              <div class="nc-list-item__body">
-                <div class="nc-list-item__title">我的资料</div>
-                <div class="nc-list-item__desc">昵称、头像、签名</div>
-              </div>
-            </li>
-            <li class="nc-list-item" @click="goTab('/profile/edit')">
-              <div class="nc-list-item__body">
-                <div class="nc-list-item__title">编辑资料</div>
-                <div class="nc-list-item__desc">让大家更认识你</div>
-              </div>
-            </li>
-            <li class="nc-list-item" @click="goTab('/add-friend/no')">
-              <div class="nc-list-item__body">
-                <div class="nc-list-item__title">加好友</div>
-                <div class="nc-list-item__desc">用NC号加人，或面对面扫码</div>
-              </div>
-            </li>
-            <li class="nc-list-item" @click="goTab('/messages')">
-              <div class="nc-list-item__body">
-                <div class="nc-list-item__title">回到消息</div>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-
-    <!-- 右栏：详情 / 聊天（手机整页） -->
-    <div class="nc-shell__detail"
-      :class="{ 'nc-shell__detail--center': detailCentered, 'nc-shell__detail--list': isListRoute }">
-      <router-view v-slot="{ Component }">
-        <component :is="Component" v-bind="detailProps" />
-      </router-view>
-      <div class="nc-detail-placeholder">
-        <div class="nc-empty__icon">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
-        </div>
-        <div class="nc-empty__title">选择会话</div>
-        <p class="nc-empty__desc">仅显示你添加的联系人的消息。</p>
-      </div>
-    </div>
-
-    <!-- 手机底部 TabBar -->
-    <nav class="nc-tabbar nc-tabbar--desktop">
-      <button v-for="tab in tabs" :key="tab.path" class="nc-tab"
-        :class="{ 'nc-tab--active': tabActive(tab.path) }" @click="goTab(tab.path)">
-        <svg v-if="tab.icon === 'chat'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>
-        <svg v-else-if="tab.icon === 'contacts'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14c1.8.9 3 2.7 3 4.8"/></svg>
-        <svg v-else-if="tab.icon === 'circle'" class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/></svg>
-        <svg v-else class="nc-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c0-4 3.4-7 7.5-7s7.5 3 7.5 7"/></svg>
-        <span>{{ t(tab.label) }}</span>
-      </button>
-    </nav>
-  </div>
+  <!-- 主界面：布局由 AppMainLayout 按视口切换三套壳（电话/平板/PC） -->
+  <AppMainLayout v-else />
 
   <div v-if="mirrorNotice" class="nc-mirror-note" role="status">
     <span class="nc-mirror-note__text">{{ t('fork.mirrorNote') }}</span>
