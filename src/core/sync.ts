@@ -88,7 +88,7 @@ export interface SelfSyncMsgInput {
   conv: string
   kind: 'dm' | 'group' | 'note'
   from: string
-  body: { v: string; type: MessageType | 'group-key'; text?: string; media?: any; clientId: string; seq?: number }
+  body: { v: string; type: MessageType | 'group-key'; text?: string; media?: any; clientId: string; seq?: number; replyTo?: string; forwarded?: boolean; forwardFrom?: string }
   orig?: { kind: number; tags: string[][]; content: string }
   ts: number
 }
@@ -185,6 +185,9 @@ export async function receiveSelfSync(ev: WireEvent): Promise<Message | null> {
     ts, status: 'sent',
     seq: typeof body.seq === 'number' ? body.seq : undefined,
     clientId: sid,
+    replyTo: body.replyTo,
+    forwarded: body.forwarded === true ? true : undefined,
+    forwardFrom: body.forwardFrom,
     syncedFrom: dTag || undefined
   }
   await putMessage(msg)

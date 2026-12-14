@@ -15,6 +15,9 @@ export interface MessageBody {
   groupId?: string   // group-key 分发的群 id
   key?: string       // group-key 分发的新群钥匙
   keyVersion?: number // 群钥匙版本号，递增防重放
+  replyTo?: string   // 引用消息：被引用消息的事件 id
+  forwarded?: boolean // 转发消息标记
+  forwardFrom?: string // 转发消息的原作者摘要（昵称/公钥前缀）
 }
 
 async function sha256Hex(s: string): Promise<string> {

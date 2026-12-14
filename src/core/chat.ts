@@ -1,9 +1,9 @@
 // 消息服务：单聊加密收发、群聊收发、拉人踢人换钥匙。
 // 多端（方案 §3.1）：发出去的每一条都会额外投一份「给自己的副本」（SELF_SYNC / op:'msg'），
 // 同号的其他设备解开来落库，于是三端都能看到；本机自己不吃这份副本（按 d 标签跳过）。
-import { getIdentity, getContact, putContact, listContacts, getGroup, putGroup, putMessage, listMessages, getProfile, putProfile, nextSeq, markSeen, bumpSeqFloor } from './db'
+import { getIdentity, getContact, putContact, listContacts, getGroup, putGroup, putMessage, listMessages, getMessage, delMessage, getProfile, putProfile, nextSeq, markSeen, bumpSeqFloor } from './db'
 import { encryptFor, decryptFrom, encryptSym, decryptSym, makeGroupKey, sign, verify } from './crypto'
-import { buildSignedEvent, bodyToJson, jsonToBody, profileCanonical, type MessageBody } from './events'
+import { buildSignedEvent, bodyToJson, jsonToBody, profileCanonical, recallTags, readRoute, verifyEvent, type MessageBody } from './events'
 import { EVENT_KIND, type Message, type MessageStatus, type WireEvent, type Member, type Group } from './types'
 import { relay, type AckResult } from './relay'
 import { randomUuid } from './capabilities'
@@ -17,6 +17,8 @@ const RETRY_DELAYS = [1000, 2000, 4000]
 const ACK_WAIT_MS = RETRY_DELAYS[0]
 /** 初始投递 + 3 次退避重试；之后收敛：明确失败才 failed，未确认保持 sending。 */
 const MAX_SEND_ATTEMPTS = RETRY_DELAYS.length + 1
+/** 撤回窗口：发送后 2 分钟内可撤回（含边界 120000ms）。 */
+export const RECALL_WINDOW_MS = 120_000
 
 type SendOutcome = 'delivered' | 'unconfirmed' | 'offline' | 'rejected'
 
@@ -237,7 +239,10 @@ function selfSyncPacket(opts: {
       // 媒体复用本地明文 dataUrl（整包已用我自己的公钥加密，不再多套一层）
       media: opts.body.media ? { ...opts.body.media } : undefined,
       clientId: opts.body.clientId,
-      seq: opts.body.seq
+      seq: opts.body.seq,
+      replyTo: opts.body.replyTo,
+      forwarded: opts.body.forwarded,
+      forwardFrom: opts.body.forwardFrom
     },
     orig: { kind: opts.ev.kind, tags: opts.ev.tags, content: opts.ev.content },
     ts: opts.ts
@@ -257,7 +262,8 @@ export async function sendSelfNote(body: Omit<MessageBody, 'v' | 'clientId'>): P
     id: randomUuid(), convId: SELF_CONV, kind: 'dm', from: id.edPubHex, to: id.edPubHex,
     type: full.type as Message['type'], plaintext: full.text || '',
     media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
-    ciphertext: content, ts: Date.now(), status: 'sending', seq, clientId: full.clientId
+    ciphertext: content, ts: Date.now(), status: 'sending', seq, clientId: full.clientId,
+    replyTo: full.replyTo, forwarded: full.forwarded === true ? true : undefined, forwardFrom: full.forwardFrom
   }
   await putMessage(msg)
   // 发出去的事件就是一份 SELF_SYNC（op:'note' 副本），其他端靠它拿到这条笔记。
@@ -286,7 +292,8 @@ export async function sendDM(toPub: string, body: Omit<MessageBody, 'v' | 'clien
     id: ev.id, convId: toPub, kind: 'dm', from: id.edPubHex, to: toPub,
     type: full.type as Message['type'], plaintext: full.text || '',
     media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
-    ciphertext: content, ts: ev.created_at * 1000, status: 'sending', seq, clientId: full.clientId
+    ciphertext: content, ts: ev.created_at * 1000, status: 'sending', seq, clientId: full.clientId,
+    replyTo: full.replyTo, forwarded: full.forwarded === true ? true : undefined, forwardFrom: full.forwardFrom
   }
   await putMessage(msg)
   // 三步互不阻塞：本地落库 → 入队投递对外 → 入队投递副本（方案 §3.1.4）
@@ -312,7 +319,8 @@ export async function sendGroup(groupId: string, body: Omit<MessageBody, 'v' | '
     id: ev.id, convId: groupId, kind: 'group', from: id.edPubHex, groupId,
     type: full.type as Message['type'], plaintext: full.text || '',
     media: full.media ? { mime: full.media.mime, dataUrl: full.media.dataUrl, durationMs: full.media.durationMs, fileName: full.media.fileName, cipher: content } : undefined,
-    ciphertext: content, ts: ev.created_at * 1000, status: 'sending', seq, clientId: full.clientId
+    ciphertext: content, ts: ev.created_at * 1000, status: 'sending', seq, clientId: full.clientId,
+    replyTo: full.replyTo, forwarded: full.forwarded === true ? true : undefined, forwardFrom: full.forwardFrom
   }
   await putMessage(msg)
   // 群消息副本同理：conv = groupId，其他端解开来直接进该群的会话
@@ -322,6 +330,36 @@ export async function sendGroup(groupId: string, body: Omit<MessageBody, 'v' | '
     from: id.edPubHex, body: full, ev, ts: msg.ts
   }))
   return msg
+}
+
+// ---------- 撤回（本机发起） ----------
+/**
+ * 撤回自己的消息：2 分钟内可撤回；构造 1030 事件（e=原消息 id），本机先标记并持久化。
+ * 只做本机状态变更 + 尽力发布，不删除原记录（保留时间与气泡位置）。
+ */
+export async function recallMessage(msg: Message): Promise<boolean> {
+  const id = await getIdentity()
+  if (!id) return false
+  if (msg.from !== id.edPubHex) return false
+  if (msg.recalled) return true // 重复撤回幂等，不重复发事件
+  if (Date.now() - msg.ts > RECALL_WINDOW_MS) return false
+  const route = msg.kind === 'group'
+    ? { groupId: msg.groupId || msg.convId }
+    : { toPub: msg.to || (msg.convId === SELF_CONV ? id.edPubHex : msg.convId) }
+  const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.MSG_RECALL, recallTags(msg.id, route), '')
+  try { relay.publish(ev) } catch { /* 离线也不影响本机撤回状态 */ }
+  msg.recalled = true
+  msg.plaintext = ''
+  msg.media = undefined
+  await putMessage(msg)
+  return true
+}
+
+// ---------- 删除单条（仅本机） ----------
+/** 只删本机 DB 记录；不通知对方、不发布任何事件。 */
+export async function deleteMessageLocal(msg: Message): Promise<void> {
+  statusWrites.delete(msg.id)
+  await delMessage(msg.id)
 }
 
 // ---------- 失败重发：用已存的密文重新发布，不改内容 ----------
@@ -378,6 +416,13 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
     return receiveLegacySelfNote(ev, id.edPubHex, id.xSeedHex)
   }
 
+  // 撤回事件：必须验签 + 校验路由；只标记目标消息，不删除记录。
+  // 放在“自己发的丢弃”之前：同号其他设备也需要看到本机发出的撤回。
+  if (ev.kind === EVENT_KIND.MSG_RECALL) {
+    await receiveRecall(ev, id.edPubHex)
+    return null
+  }
+
   if (ev.pub === id.edPubHex) return null
   let contentText: string
   let kind: 'dm' | 'group'
@@ -421,10 +466,40 @@ export async function receiveEvent(ev: WireEvent): Promise<Message | null> {
     id: ev.id, convId, kind, from: ev.pub,
     type: body.type, plaintext: body.text || '',
     media: body.media ? { mime: body.media.mime, dataUrl: body.media.dataUrl, durationMs: body.media.durationMs, fileName: body.media.fileName, cipher: ev.content } : undefined,
-    ciphertext: ev.content, ts: ev.created_at * 1000, status: 'sent', seq: body.seq, clientId: body.clientId
+    ciphertext: ev.content, ts: ev.created_at * 1000, status: 'sent', seq: body.seq, clientId: body.clientId,
+    replyTo: body.replyTo, forwarded: body.forwarded === true ? true : undefined, forwardFrom: body.forwardFrom
   }
   await putMessage(msg)
   return msg
+}
+
+// 收到撤回：验签 → 路由校验 → 找到目标消息 → 标记 recalled（幂等）。
+async function receiveRecall(ev: WireEvent, myPub: string): Promise<void> {
+  if (!(await verifyEvent(ev))) return
+  const route = readRoute(ev.tags)
+  if (!route.eventId) return
+  const target = await getMessage(route.eventId)
+  if (!target || target.recalled) return
+  // 只有原作者能撤回自己的消息，防止伪造 e 标签撤回别人的消息。
+  if (target.from !== ev.pub) return
+  if (route.groupId) {
+    if (target.kind !== 'group' || target.convId !== route.groupId) return
+    const g = await getGroup(route.groupId)
+    if (!g || !g.members.some(m => m.pubkey === ev.pub)) return
+  } else if (route.to) {
+    if (route.to !== myPub || target.kind !== 'dm') return
+    if (ev.pub !== myPub && !(await getContact(ev.pub))) return
+  } else {
+    return
+  }
+  target.recalled = true
+  target.plaintext = ''
+  target.media = undefined
+  await putMessage(target)
+  // store 不能改（只允许改 ChatView/core），用窗口事件通知当前聊天页即时更新。
+  if (typeof window !== 'undefined') {
+    try { window.dispatchEvent(new CustomEvent('nochat:message-recalled', { detail: { id: target.id, convId: target.convId } })) } catch { /* 非浏览器环境忽略 */ }
+  }
 }
 
 // 旧版自我副本（SELF_NOTE 1013）：老版本发的笔记仍要能收。
@@ -442,7 +517,8 @@ async function receiveLegacySelfNote(ev: WireEvent, myPub: string, xSeedHex: str
     id: ev.id, convId: SELF_CONV, kind: 'dm', from: myPub, to: myPub,
     type: body.type as Message['type'], plaintext: body.text || '',
     media: body.media ? { mime: body.media.mime, dataUrl: body.media.dataUrl, durationMs: body.media.durationMs, fileName: body.media.fileName, cipher: ev.content } : undefined,
-    ciphertext: ev.content, ts: ev.created_at * 1000, status: 'sent', seq: body.seq, clientId: body.clientId
+    ciphertext: ev.content, ts: ev.created_at * 1000, status: 'sent', seq: body.seq, clientId: body.clientId,
+    replyTo: body.replyTo, forwarded: body.forwarded === true ? true : undefined, forwardFrom: body.forwardFrom
   }
   await putMessage(msg)
   if (typeof body.seq === 'number') await bumpSeqFloor(SELF_CONV, body.seq)

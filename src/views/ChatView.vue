@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { compressImage } from '../core/image'
 import { getProfile } from '../core/db'
+import { recallMessage, deleteMessageLocal, RECALL_WINDOW_MS } from '../core/chat'
 import type { Contact, Message } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
 import {
@@ -26,6 +27,169 @@ const transRecords = ref<Map<string, TranslationRecord>>(new Map())
 const transViews = ref<Map<string, TransView>>(new Map())
 const transBusy = ref<Set<string>>(new Set())
 const transMenu = ref<{ id: string; x: number; y: number } | null>(null)
+
+// ===== 消息能力包（批次 1）：多选 / 转发 / 引用 / 撤回 / 本机删除 =====
+const selectMode = ref(false)
+const selectedIds = ref<Set<string>>(new Set())
+const forwardOpen = ref(false)
+const forwardTarget = ref('')
+const replyDraft = ref<Message | null>(null)
+
+const menuMessage = computed(() => transMenu.value ? store.messages.find(m => m.id === transMenu.value!.id) : undefined)
+const selectedCount = computed(() => selectedIds.value.size)
+const allVisibleSelected = computed(() => store.messages.length > 0 && store.messages.every(m => selectedIds.value.has(m.id)))
+
+const forwardConversations = computed(() => [
+  ...(store.contactList || []).map(c => ({ id: c.pubkey, name: contactName(c), kind: 'dm' as const })),
+  ...(store.groupList || []).map(g => ({ id: g.id, name: g.name || '群聊', kind: 'group' as const })),
+])
+
+function senderLabel(m: Message): string {
+  if (m.from === store.myPub) return '我'
+  const c = (store.contactList || []).find(x => x.pubkey === m.from)
+  return c?.profile?.displayName || c?.remark || m.from.slice(0, 8)
+}
+
+function messageSummary(m: Message): string {
+  if (m.recalled) return '原消息已撤回'
+  if (m.type === 'image') return '[图片]'
+  if (m.type === 'voice') return '[语音]'
+  if (m.type === 'file') return `[文件] ${m.media?.fileName || ''}`.trim()
+  if (m.type === 'emoji') return m.plaintext || '[表情]'
+  return (m.plaintext || '').slice(0, 50)
+}
+
+function replySource(m: Message): Message | undefined {
+  return m.replyTo ? store.messages.find(x => x.id === m.replyTo) : undefined
+}
+
+function replySourceText(m: Message): string {
+  const src = replySource(m)
+  if (!src) return '原消息不可用'
+  if (src.recalled) return '原消息已撤回'
+  return `${senderLabel(src)}：${messageSummary(src)}`
+}
+
+function jumpToMessage(id: string) {
+  const el = document.getElementById('msg-' + id)
+  if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+function canRecall(m: Message): boolean {
+  return m.from === store.myPub && !m.recalled && Date.now() - m.ts <= RECALL_WINDOW_MS
+}
+function recallExpired(m: Message): boolean {
+  return m.from === store.myPub && !m.recalled && Date.now() - m.ts > RECALL_WINDOW_MS
+}
+
+async function doRecall(m: Message) {
+  closeTransMenu()
+  if (!canRecall(m)) { flash('超过 2 分钟，无法撤回'); return }
+  try {
+    const ok = await recallMessage(m)
+    flash(ok ? '已撤回' : '撤回失败')
+  } catch { flash('撤回失败') }
+}
+
+function startQuote(id: string) {
+  const m = store.messages.find(x => x.id === id)
+  if (m) replyDraft.value = m
+  closeTransMenu()
+}
+
+function startMulti(id: string) {
+  selectMode.value = true
+  selectedIds.value = new Set([id])
+  closeTransMenu()
+}
+
+function toggleSelect(id: string) {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id); else next.add(id)
+  selectedIds.value = next
+}
+
+function selectAllVisible() {
+  selectedIds.value = allVisibleSelected.value ? new Set() : new Set(store.messages.map(m => m.id))
+}
+
+function exitSelectMode() {
+  selectMode.value = false
+  selectedIds.value = new Set()
+}
+
+function openForward(id: string) {
+  selectedIds.value = new Set([id])
+  forwardTarget.value = ''
+  forwardOpen.value = true
+  closeTransMenu()
+}
+
+function openBatchForward() {
+  if (!selectedIds.value.size) { flash('请先选择消息'); return }
+  forwardTarget.value = ''
+  forwardOpen.value = true
+}
+
+async function confirmForward() {
+  if (!forwardTarget.value) { flash('请选择会话'); return }
+  const ids = Array.from(selectedIds.value)
+  if (!ids.length) return
+  forwardOpen.value = false
+  let ok = 0
+  const failed: string[] = []
+  for (const msgId of ids) {
+    const m = store.messages.find(x => x.id === msgId)
+    if (!m || m.recalled) { failed.push(m ? messageSummary(m) : '已删除消息'); continue }
+    const body: any = {
+      type: m.type,
+      text: m.plaintext || undefined,
+      media: m.media ? { mime: m.media.mime, dataUrl: m.media.dataUrl, durationMs: m.media.durationMs, fileName: m.media.fileName } : undefined,
+      forwarded: true,
+      forwardFrom: senderLabel(m),
+    }
+    try { await store.send(forwardTarget.value, body); ok++ }
+    catch { failed.push(messageSummary(m)) }
+  }
+  if (failed.length) flash(`已转发 ${ok} 条；失败 ${failed.length} 条：${failed.slice(0, 3).join('、')}`)
+  else flash(`已转发 ${ok} 条`)
+  exitSelectMode()
+}
+
+async function deleteSelected() {
+  const ids = Array.from(selectedIds.value)
+  if (!ids.length) return
+  if (typeof window !== 'undefined' && !window.confirm('仅删除本机记录，对方仍可见。确定删除？')) return
+  let ok = 0
+  for (const msgId of ids) {
+    const m = store.messages.find(x => x.id === msgId)
+    if (!m) continue
+    await deleteMessageLocal(m)
+    const idx = store.messages.findIndex(x => x.id === msgId)
+    if (idx >= 0) store.messages.splice(idx, 1)
+    ok++
+  }
+  flash(`已删除 ${ok} 条（仅本机）`)
+  exitSelectMode()
+}
+
+async function deleteSingle(id: string) {
+  closeTransMenu()
+  const m = store.messages.find(x => x.id === id)
+  if (!m) return
+  if (typeof window !== 'undefined' && !window.confirm('仅删除本机记录，对方仍可见。确定删除？')) return
+  await deleteMessageLocal(m)
+  const idx = store.messages.findIndex(x => x.id === id)
+  if (idx >= 0) store.messages.splice(idx, 1)
+  flash('已删除 1 条（仅本机）')
+}
+
+function onMessageRecalledEvent(e: Event) {
+  const d = (e as CustomEvent).detail as { id?: string; convId?: string } | undefined
+  if (!d?.id || d.convId !== id.value) return
+  const m = store.messages.find(x => x.id === d.id)
+  if (m) { m.recalled = true; m.plaintext = ''; m.media = undefined }
+}
 
 /** 翻译一条消息（微信：长按→翻译）。永不翻译命中只提示，不产出译文。 */
 async function doTranslate(m: Message) {
@@ -54,6 +218,7 @@ function toggleTransView(m: Message) {
 /** 长按/右键消息菜单（微信式）。触摸长按 500ms 触发。 */
 let pressTimer: number | undefined
 function onTouchStart(m: Message, e: TouchEvent) {
+  if (selectMode.value) return
   const t = e.touches[0]
   pressTimer = window.setTimeout(() => {
     transMenu.value = { id: m.id, x: t.clientX, y: t.clientY }
@@ -62,6 +227,7 @@ function onTouchStart(m: Message, e: TouchEvent) {
 function onTouchEnd() { if (pressTimer) { clearTimeout(pressTimer); pressTimer = undefined } }
 function onContextMenu(m: Message, e: MouseEvent) {
   e.preventDefault()
+  if (selectMode.value) return
   transMenu.value = { id: m.id, x: e.clientX, y: e.clientY }
 }
 function closeTransMenu() { transMenu.value = null }
@@ -169,7 +335,12 @@ async function sendText() {
   if (!text) return
   draft.value = ''
   showEmoji.value = false
-  try { await store.send(id.value, { type: 'text', text }) } catch { flash(t('chat.send.failed')); draft.value = text }
+  const body: any = { type: 'text', text }
+  if (replyDraft.value) body.replyTo = replyDraft.value.id
+  try {
+    await store.send(id.value, body)
+    replyDraft.value = null
+  } catch { flash(t('chat.send.failed')); draft.value = text }
   scrollBottom()
 }
 
@@ -314,6 +485,7 @@ watch(() => store.messages.map(m => m.id).join(','), scrollBottom)
 watch(autoTranslate, (on) => { if (on) void onAutoTranslateEnabled() })
 
 onMounted(async () => {
+  if (typeof window !== 'undefined') window.addEventListener('nochat:message-recalled', onMessageRecalledEvent)
   if (autoTranslate.value) void onAutoTranslateEnabled()
   store.onDirectState((s) => { directState.value = s })
   if (isSelf.value) void store.refresh()
@@ -325,6 +497,7 @@ onMounted(async () => {
   scrollBottom()
 })
 onUnmounted(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('nochat:message-recalled', onMessageRecalledEvent)
   if (timer) window.clearInterval(timer)
   if (recorder?.state === 'recording') recorder.stop()
   store.resetDirect()
@@ -343,6 +516,11 @@ onUnmounted(() => {
         {{ t('chat.direct.title') }}
       </button>
     </header>
+
+    <div v-if="selectMode" class="nc-select-bar">
+      <span class="nc-select-bar__count">已选 {{ selectedCount }} 条</span>
+      <button type="button" class="nc-select-bar__all" @click="selectAllVisible">{{ allVisibleSelected ? '取消全选' : '全选' }}</button>
+    </div>
 
     <button v-if="showMutual && mutuals.length" type="button" class="nc-mutual-bar" @click="openMutual">
       <NcIcon name="users" :size="14" />
@@ -364,7 +542,9 @@ onUnmounted(() => {
           <button class="nc-btn nc-btn--ghost nc-btn--block" @click="router.push('/add-friend/no')">{{ t('chat.goAddFriend') }}</button>
         </template>
       </NcEmptyState>
-      <div v-for="m in store.messages" :key="m.id" class="nc-msg" :class="{ 'nc-msg--self': m.from === store.myPub }"
+      <div v-for="m in store.messages" :key="m.id" :id="'msg-' + m.id" class="nc-msg"
+        :class="{ 'nc-msg--self': m.from === store.myPub, 'nc-msg--selecting': selectMode }"
+        @click="selectMode && toggleSelect(m.id)"
         @contextmenu="onContextMenu(m, $event)" @touchstart.passive="onTouchStart(m, $event)"
         @touchend.passive="onTouchEnd" @touchcancel.passive="onTouchEnd">
         <span class="nc-avatar nc-avatar--sm">
@@ -372,56 +552,82 @@ onUnmounted(() => {
           <img v-else-if="m.from !== store.myPub && peer?.profile?.avatar" :src="peer.profile.avatar" alt="" />
           <template v-else>{{ m.from === store.myPub ? (myProfileData?.displayName || t('me.title')).slice(0, 1) : title.slice(0, 1) }}</template>
         </span>
+        <span v-if="selectMode" class="nc-select-check" :class="{ 'is-on': selectedIds.has(m.id) }" @click.stop="toggleSelect(m.id)" aria-hidden="true">
+          <svg v-if="selectedIds.has(m.id)" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+        </span>
         <div class="nc-msg__body">
+          <span v-if="selectMode" class="nc-msg__select-hit" @click.stop="toggleSelect(m.id)"></span>
           <!-- 画布 .mname：只有对方的消息显示名字；自己的气泡不挂名字（时间在顶部 chat-time） -->
           <div v-if="m.from !== store.myPub" class="nc-msg__sender">{{ title }}</div>
-          <!-- text（长按可翻译，1:1 微信：气泡内译文细线分隔 + 原文/译文切换） -->
-          <div v-if="m.type === 'text'" class="nc-bubble">
-            <div>{{ m.plaintext }}</div>
-            <template v-if="transRecords.has(m.id) && transViews.get(m.id) !== 'original'">
-              <div class="nc-bubble__trans">
-                <div class="nc-bubble__trans-text">{{ transRecords.get(m.id)!.text }}</div>
-                <div class="nc-bubble__trans-toggle">
-                  <button class="is-on">{{ t('chat.trans.label') }}</button>
-                  <button @click.stop="transViews.set(m.id, 'original')">{{ t('chat.trans.original') }}</button>
+          <!-- 已撤回：保留时间与气泡位置，不显示原文/媒体 -->
+          <div v-if="m.recalled" class="nc-bubble nc-bubble--recalled">
+            <span>{{ m.from === store.myPub ? '你撤回了一条消息' : '对方撤回了一条消息' }}</span>
+            <span class="nc-recall-time">{{ timeLabel(m.ts) }}</span>
+          </div>
+          <template v-else>
+            <!-- 引用块：原消息撤回时显示提示；点击跳到原消息 -->
+            <button v-if="m.replyTo" type="button" class="nc-quote" @click.stop="jumpToMessage(m.replyTo!)">
+              <span class="nc-quote__bar"></span>
+              <span class="nc-quote__text">{{ replySourceText(m) }}</span>
+            </button>
+            <!-- 转发小标 + 原作者摘要 -->
+            <div v-if="m.forwarded" class="nc-fwd-tag">
+              <span class="nc-fwd-badge">转发</span>
+              <span v-if="m.forwardFrom" class="nc-fwd-from">{{ m.forwardFrom }}</span>
+            </div>
+            <!-- text（长按可翻译，1:1 微信：气泡内译文细线分隔 + 原文/译文切换） -->
+            <div v-if="m.type === 'text'" class="nc-bubble" :class="{ 'nc-bubble--forwarded': m.forwarded }">
+              <div>{{ m.plaintext }}</div>
+              <template v-if="transRecords.has(m.id) && transViews.get(m.id) !== 'original'">
+                <div class="nc-bubble__trans">
+                  <div class="nc-bubble__trans-text">{{ transRecords.get(m.id)!.text }}</div>
+                  <div class="nc-bubble__trans-toggle">
+                    <button class="is-on">{{ t('chat.trans.label') }}</button>
+                    <button @click.stop="transViews.set(m.id, 'original')">{{ t('chat.trans.original') }}</button>
+                  </div>
                 </div>
-              </div>
-            </template>
-            <button v-else-if="transRecords.has(m.id)" class="nc-bubble__show-trans" @click.stop="transViews.set(m.id, 'translated')">{{ t('chat.trans.show') }}</button>
-          </div>
-          <!-- emoji -->
-          <div v-else-if="m.type === 'emoji'" class="nc-bubble nc-bubble--emoji">{{ m.plaintext }}</div>
-          <!-- image -->
-          <div v-else-if="m.type === 'image'" class="nc-bubble nc-bubble--image">
-            <img v-if="m.media?.dataUrl" :src="m.media.dataUrl" :alt="t('group.chat.imageAlt')" />
-            <span v-else>{{ t('chat.image.placeholder') }}</span>
-          </div>
-          <!-- file -->
-          <a v-else-if="m.type === 'file' && m.media?.dataUrl" class="nc-bubble nc-file"
-            :href="m.media.dataUrl" :download="m.media.fileName || t('chat.file.defaultName')">
-            <span class="nc-file__icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
-            </span>
-            <span class="nc-file__body">
-              <span class="nc-file__name">{{ m.media.fileName || t('chat.file.defaultName') }}</span>
-              <span class="nc-file__size">{{ fileSize(m.media.dataUrl) }} · {{ t('chat.file.tapSave') }}</span>
-            </span>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>
-          </a>
-          <div v-else-if="m.type === 'file'" class="nc-bubble">{{ m.media?.fileName || t('chat.file.placeholder') }}</div>
-          <!-- voice -->
-          <button v-else-if="m.type === 'voice'" class="nc-bubble nc-voice" @click="playVoice(m)">
-            <span class="nc-voice__play">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-            </span>
-            <span>{{ voiceLabel(m) }}</span>
-          </button>
-          <div v-else class="nc-bubble">{{ m.plaintext || t('chat.msg.placeholder') }}</div>
+              </template>
+              <button v-else-if="transRecords.has(m.id)" class="nc-bubble__show-trans" @click.stop="transViews.set(m.id, 'translated')">{{ t('chat.trans.show') }}</button>
+            </div>
+            <!-- emoji -->
+            <div v-else-if="m.type === 'emoji'" class="nc-bubble nc-bubble--emoji">{{ m.plaintext }}</div>
+            <!-- image -->
+            <div v-else-if="m.type === 'image'" class="nc-bubble nc-bubble--image">
+              <img v-if="m.media?.dataUrl" :src="m.media.dataUrl" :alt="t('group.chat.imageAlt')" />
+              <span v-else>{{ t('chat.image.placeholder') }}</span>
+            </div>
+            <!-- file -->
+            <a v-else-if="m.type === 'file' && m.media?.dataUrl" class="nc-bubble nc-file"
+              :href="m.media.dataUrl" :download="m.media.fileName || t('chat.file.defaultName')">
+              <span class="nc-file__icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+              </span>
+              <span class="nc-file__body">
+                <span class="nc-file__name">{{ m.media.fileName || t('chat.file.defaultName') }}</span>
+                <span class="nc-file__size">{{ fileSize(m.media.dataUrl) }} · {{ t('chat.file.tapSave') }}</span>
+              </span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>
+            </a>
+            <div v-else-if="m.type === 'file'" class="nc-bubble">{{ m.media?.fileName || t('chat.file.placeholder') }}</div>
+            <!-- voice -->
+            <button v-else-if="m.type === 'voice'" class="nc-bubble nc-voice" @click.stop="playVoice(m)">
+              <span class="nc-voice__play">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              </span>
+              <span>{{ voiceLabel(m) }}</span>
+            </button>
+            <div v-else class="nc-bubble">{{ m.plaintext || t('chat.msg.placeholder') }}</div>
+          </template>
         </div>
       </div>
     </div>
 
-    <div class="nc-compose">
+    <div v-if="!selectMode" class="nc-compose">
+      <div v-if="replyDraft" class="nc-reply-bar">
+        <span class="nc-reply-bar__line"></span>
+        <span class="nc-reply-bar__text">引用 {{ senderLabel(replyDraft) }}：{{ messageSummary(replyDraft) }}</span>
+        <button type="button" class="nc-reply-bar__close" aria-label="取消引用" @click="replyDraft = null">×</button>
+      </div>
       <div v-if="recording" class="nc-compose__recording">{{ t('chat.recording.hint', { n: recordingSeconds }) }}</div>
       <div class="nc-compose__row">
         <button class="nc-icon-btn" :aria-label="t('aria.emoji')" @click="showEmoji = !showEmoji">
@@ -445,6 +651,11 @@ onUnmounted(() => {
       <div v-if="showEmoji" class="nc-emoji-panel">
         <button v-for="e in EMOJIS" :key="e" @click="sendEmoji(e)">{{ e }}</button>
       </div>
+    </div>
+    <div v-if="selectMode" class="nc-select-actions">
+      <button type="button" class="nc-select-actions__danger" @click="deleteSelected">删除</button>
+      <button type="button" @click="openBatchForward">转发</button>
+      <button type="button" @click="exitSelectMode">取消</button>
     </div>
     <!-- 直连传文件：同一 WiFi 下设备间直连，不经服务器 -->
     <div v-if="directOpen" class="nc-overlay" @click.self="directOpen = false">
@@ -476,11 +687,39 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 长按/右键消息菜单（微信式：复制 / 翻译） -->
+    <!-- 转发会话选择器：复用 store 的会话数据 -->
+    <div v-if="forwardOpen" class="nc-overlay" @click.self="forwardOpen = false">
+      <div class="nc-sheet nc-forward-sheet">
+        <div class="nc-sheet__title">转发到</div>
+        <div v-if="!forwardConversations.length" class="nc-hint">暂无可转发的会话</div>
+        <div v-else class="nc-forward-list">
+          <button v-for="c in forwardConversations" :key="c.id" type="button" class="nc-forward-item"
+            :class="{ 'is-on': forwardTarget === c.id }" @click="forwardTarget = c.id">
+            <span class="nc-forward-item__name">{{ c.name }}</span>
+            <span class="nc-forward-item__kind">{{ c.kind === 'group' ? '群聊' : '好友' }}</span>
+          </button>
+        </div>
+        <div class="nc-forward-actions">
+          <button type="button" class="nc-btn nc-btn--ghost" @click="forwardOpen = false">取消</button>
+          <button type="button" class="nc-btn nc-btn--primary" :disabled="!forwardTarget" @click="confirmForward">确认转发</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 长按/右键消息菜单（微信式） -->
     <div v-if="transMenu" class="nc-trans-menu-overlay" @click="closeTransMenu" @contextmenu.prevent="closeTransMenu">
       <div class="nc-trans-menu" :style="{ left: transMenu.x + 'px', top: transMenu.y + 'px' }" @click.stop>
-        <button @click="copyMessage(transMenu.id); closeTransMenu()">{{ t('common.copy') }}</button>
-        <button class="nc-trans-menu__hi" @click="findMessageAndTranslate(transMenu!.id)">{{ t('chat.trans.short') }}</button>
+        <template v-if="menuMessage && !menuMessage.recalled">
+          <button @click="copyMessage(transMenu.id); closeTransMenu()">{{ t('common.copy') }}</button>
+          <button v-if="menuMessage.type === 'text'" class="nc-trans-menu__hi" @click="findMessageAndTranslate(transMenu!.id)">{{ t('chat.trans.short') }}</button>
+          <button @click="startQuote(transMenu.id)">引用</button>
+          <button @click="openForward(transMenu.id)">转发</button>
+          <button @click="startMulti(transMenu.id)">多选</button>
+          <button v-if="menuMessage.from === store.myPub && !recallExpired(menuMessage)" @click="doRecall(menuMessage!)">撤回</button>
+          <div v-else-if="recallExpired(menuMessage)" class="nc-trans-menu__hint">超过 2 分钟，无法撤回</div>
+        </template>
+        <button class="nc-u-danger" @click="deleteSingle(transMenu.id)">删除</button>
+        <button @click="closeTransMenu()">取消</button>
       </div>
     </div>
 
@@ -504,5 +743,68 @@ onUnmounted(() => {
   font-size: var(--font-xs); cursor: pointer;
 }
 .nc-mutual-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== 消息能力包（批次 1）===== */
+.nc-msg__body { position: relative; }
+.nc-msg__select-hit { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 3; cursor: pointer; }
+.nc-select-check {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 22px; height: 22px; margin-right: 4px; border-radius: 50%;
+  border: 1.5px solid var(--border-strong, var(--border)); background: var(--surface, #fff);
+  color: #fff; cursor: pointer;
+}
+.nc-select-check.is-on { background: var(--primary, #087BFA); border-color: var(--primary, #087BFA); }
+.nc-select-bar {
+  display: flex; align-items: center; justify-content: space-between; flex: none;
+  padding: 8px var(--space-3); border-bottom: 1px solid var(--border);
+  background: var(--surface-tint); color: var(--text-secondary); font-size: var(--font-sm);
+}
+.nc-select-bar__count { font-weight: 600; color: var(--text); }
+.nc-select-bar__all { border: 0; background: transparent; color: var(--primary, #087BFA); cursor: pointer; font-size: var(--font-sm); }
+.nc-bubble--recalled {
+  display: flex; align-items: center; gap: 8px;
+  color: var(--text-secondary); font-size: var(--font-xs);
+  background: var(--bg-subtle); border: 1px dashed var(--border);
+}
+.nc-recall-time { color: var(--text-tertiary); }
+.nc-quote {
+  display: flex; align-items: stretch; gap: 6px; max-width: 72%; margin-bottom: 4px;
+  padding: 4px 8px; border: 0; border-radius: 6px; text-align: left; cursor: pointer;
+  background: var(--surface-tint); color: var(--text-secondary); font-size: var(--font-xs);
+}
+.nc-quote__bar { width: 3px; border-radius: 2px; background: var(--primary, #087BFA); flex: none; }
+.nc-quote__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-fwd-tag { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; font-size: var(--font-xs); color: var(--text-tertiary); }
+.nc-fwd-badge {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+  background: var(--surface-tint); color: var(--text-secondary); font-size: 11px;
+}
+.nc-fwd-from { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-bubble--forwarded { border-left: 3px solid var(--border-strong, var(--border)); }
+.nc-trans-menu__hint { padding: 6px 12px; color: var(--text-tertiary); font-size: var(--font-xs); white-space: nowrap; }
+.nc-reply-bar {
+  display: flex; align-items: center; gap: 6px; padding: 6px var(--space-3);
+  border-bottom: 1px solid var(--border); background: var(--surface-tint); font-size: var(--font-xs);
+}
+.nc-reply-bar__line { width: 3px; height: 16px; border-radius: 2px; background: var(--primary, #087BFA); flex: none; }
+.nc-reply-bar__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.nc-reply-bar__close { border: 0; background: transparent; color: var(--text-tertiary); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.nc-select-actions {
+  display: flex; align-items: center; justify-content: space-around; flex: none;
+  padding: 10px var(--space-3); border-top: 1px solid var(--border); background: var(--surface, #fff);
+}
+.nc-select-actions button { border: 0; background: transparent; color: var(--text); font-size: var(--font-sm); cursor: pointer; padding: 6px 14px; }
+.nc-select-actions__danger { color: var(--danger, #e5484d) !important; }
+.nc-forward-sheet { max-height: 70vh; display: flex; flex-direction: column; }
+.nc-forward-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; margin-top: 8px; }
+.nc-forward-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: transparent; color: var(--text); text-align: left; cursor: pointer;
+}
+.nc-forward-item.is-on { border-color: var(--primary, #087BFA); background: var(--surface-tint); }
+.nc-forward-item__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-forward-item__kind { flex: none; color: var(--text-tertiary); font-size: var(--font-xs); }
+.nc-forward-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 </style>
 

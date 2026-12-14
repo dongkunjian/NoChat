@@ -70,6 +70,10 @@ export interface Message {
   seq?: number        // 发送端本地单调计数，只用于同一发送端内检测重放/丢失（不跨设备比较）
   clientId?: string   // 发送端生成的全局唯一 id，跨设备去重（L2 去重主键）
   syncedFrom?: string // 来自另一台设备的同步副本（记录发送端 deviceId，仅调试/角标用）
+  recalled?: boolean  // 已撤回：保留记录与时间，不展示原文/媒体
+  replyTo?: string    // 引用消息：被引用消息的 id
+  forwarded?: boolean // 转发消息标记
+  forwardFrom?: string // 转发消息的原作者摘要（昵称或公钥前缀）
 }
 
 // 中继上传输的事件（Nostr 风格），密文 + 签名，中继看不到内容
@@ -295,7 +299,7 @@ export interface SelfSyncMsg {
   conv: string                      // 对方pub / groupId / 'self'
   kind: 'dm' | 'group' | 'note'
   from: string                      // = myPub
-  body: { v: string; type: MessageType | 'group-key'; text?: string; media?: MediaPayload; clientId: string; seq?: number }
+  body: { v: string; type: MessageType | 'group-key'; text?: string; media?: MediaPayload; clientId: string; seq?: number; replyTo?: string; forwarded?: boolean; forwardFrom?: string }
   orig?: { kind: number; tags: string[][]; content: string }  // 原始对外事件（审计/重签）
   ts: number
 }
@@ -307,7 +311,7 @@ export interface SelfSyncNote {
   conv: string
   kind: 'note'
   from: string
-  body: { v: string; type: MessageType | 'group-key'; text?: string; media?: MediaPayload; clientId: string; seq?: number }
+  body: { v: string; type: MessageType | 'group-key'; text?: string; media?: MediaPayload; clientId: string; seq?: number; replyTo?: string; forwarded?: boolean; forwardFrom?: string }
   orig?: { kind: number; tags: string[][]; content: string }
   ts: number
 }
