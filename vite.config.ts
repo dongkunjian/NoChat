@@ -58,6 +58,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // 离线种子 nochat-seed.html 随全球区域数据涨到 2.67MB，超过 workbox 默认
+        // 2MiB precache 上限会让构建直接失败。种子是断网自救的核心资产，必须预缓存。
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // 相对路径，适配 GitHub Pages 子路径部署（/NoChat/）。
         // 用绝对路径 '/index.html' 会错误指向站点根，导致子路径离线导航失效。
         navigateFallback: 'index.html'
