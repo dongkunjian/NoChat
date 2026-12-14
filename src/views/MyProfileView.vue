@@ -48,7 +48,7 @@ onMounted(() => {
     </header>
 
     <div class="nc-page__body nc-page__scroll">
-      <p class="nc-hint mp-privacy">这些信息只有你的好友能看到。</p>
+      <p class="nc-hint mp-privacy">{{ t('me.profile.privacyHint') }}</p>
       <div class="nc-profile-hero">
         <span class="nc-avatar nc-avatar--lg">
           <img v-if="avatar" :src="avatar" :alt="displayName || t('me.title')" />
@@ -66,7 +66,7 @@ onMounted(() => {
           <span class="nc-cell__value">{{ displayNC }}</span>
         </div>
       </div>
-      <p class="nc-hint mp-copy-hint">点击号码即可复制</p>
+      <p class="nc-hint mp-copy-hint">{{ t('me.profile.copyHint') }}</p>
     </div>
 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>

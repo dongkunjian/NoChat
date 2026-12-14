@@ -9,6 +9,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '../i18n/composables/useI18n'
 import { createIdentity, hasIdentity } from '../core/identity'
+import { canCreateIdentity } from '../core/device'
 import { setRecoveryConfirmed } from '../core/db'
 import { useAppStore } from '../stores/app'
 
@@ -76,7 +77,9 @@ async function enter() {
   } finally { busy.value = false }
 }
 
-onMounted(ensureIdentity)
+// 消费端硬闸（2026-12-15 全局审查）：PC / 平板绝不生成新身份。
+const allowed = canCreateIdentity()
+onMounted(() => { if (allowed) void ensureIdentity() })
 </script>
 
 <template>
@@ -86,6 +89,18 @@ onMounted(ensureIdentity)
         <NcIcon name="arrow-left" :size="20" />
       </button>
 
+      <!-- PC / 平板：不生成身份，只给接入出口 -->
+      <template v-if="!allowed">
+        <h2 class="nc-subpage__h2">这台电脑不能新建身份</h2>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-4">
+          身份只能在手机上创建。这台电脑请用手机扫码接入，或输入 12 词身份码。
+        </p>
+        <button class="btn-main" @click="router.push('/add-device?role=new')">用手机扫码接入（显示登录码）</button>
+        <button class="btn-main btn-main--copy nc-u-mt-3" @click="router.push('/identity/input')">输入 12 词身份码</button>
+        <p class="nc-hint nc-u-mt-3">已有 12 个词？直接输入即可接入；通讯录会同步，聊天记录不会。</p>
+      </template>
+
+      <template v-else>
       <h2 class="nc-subpage__h2">{{ t('identity.code.title') }}</h2>
       <div class="nc-subpage__lead">
         {{ leadParts[0] }}<b>{{ leadParts[1] }}</b>{{ leadParts[2] }}
@@ -115,6 +130,7 @@ onMounted(ensureIdentity)
         {{ busy ? t('identity.code.entering') : t('identity.code.enter') }}
       </button>
       <p v-if="error" class="nc-hint nc-warn">{{ error }}</p>
+      </template>
     </div>
   </section>
 </template>

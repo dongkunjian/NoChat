@@ -26,6 +26,26 @@ const standalone = ref(false)
 const busy = ref(false)
 const note = ref('')
 const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+
+/**
+ * 手机侧三环境（设计稿 NC-400 / NC-401 / NC-402），按 UA 判定：
+ *   inapp   内置浏览器（微信 / QQ / UC / 微博 / 支付宝）——最优先，它连「添加到主屏幕」都没有；
+ *   ios     iPhone / iPad / iPod；
+ *   android 其余安卓；
+ *   other   其它（走原来那套通用引导）。
+ * 只用于这一段手机文案与按钮分支，不碰桌面引导（desktopGuideMode / 状态 A、B）的逻辑。
+ */
+type MobileEnv = 'inapp' | 'ios' | 'android' | 'other'
+const INAPP_UA = /MicroMessenger|QQ\/|MQQBrowser|UCBrowser|Weibo|AlipayClient/i
+function detectMobileEnv(value: string): MobileEnv {
+  if (INAPP_UA.test(value)) return 'inapp'
+  if (/iPhone|iPad|iPod/i.test(value)) return 'ios'
+  if (/Android/i.test(value)) return 'android'
+  return 'other'
+}
+const mobileEnv = computed<MobileEnv>(() => detectMobileEnv(ua))
+/** iOS 的主按钮点下去才展开「分享 → 添加到主屏幕」的详细步骤（iOS 无法用代码唤起安装） */
+const showSteps = ref(false)
 const guide = ref<InstallGuide>(detectInstallGuide({ ua }))
 const desktopMode = computed(() => route.query.mode === 'desktop' || guide.value.platform === 'desktop')
 /** 桌面浏览器「安装到电脑」分步引导（按 Chrome / Edge / Opera / Firefox 给不同步骤） */
@@ -36,6 +56,67 @@ const desktopSteps = computed(() => desktopInstallInstructions(ua))
  *   · 已安装 PWA（独立窗口）或用户主动选「直接接入」→ 显示「这台电脑还没有身份」接入页。
  */
 const desktopGuideMode = computed(() => desktopMode.value && !standalone.value && route.query.login !== '1')
+
+/* ---- 手机侧文案：三种环境各一套（设计稿 NC-400 / NC-401 / NC-402），全部走 i18n ---- */
+const isInstalled = computed(() => installed.value || guide.value.kind === 'installed')
+/** 内置浏览器连菜单入口都没有，只能在页内给「换个浏览器打开」的说明 */
+const envTitle = computed(() => (mobileEnv.value === 'inapp' ? t('install.env.inapp.title') : t('install.title')))
+const envSub = computed(() => {
+  if (mobileEnv.value === 'inapp') return t('install.env.inapp.sub')
+  if (mobileEnv.value === 'ios') return t('install.env.ios.sub')
+  if (mobileEnv.value === 'android') return t('install.env.android.sub')
+  return t('install.desc')
+})
+const envCta = computed(() => {
+  if (mobileEnv.value === 'inapp') return t('install.env.inapp.cta')
+  if (mobileEnv.value === 'ios') return t('install.env.ios.cta')
+  if (mobileEnv.value === 'android') return t('install.env.android.cta')
+  return t('install.cta')
+})
+/**
+ * 主按钮只在「点下去真有事发生」时出现：
+ *   · 内置浏览器 → 拷走本页链接（用户自己在 ⋯ 里换 Safari / Chrome 打开），绝不用 window.open 跳外部；
+ *   · iOS → 展开「分享 → 添加到主屏幕」步骤（iOS 没有可编程安装接口）；
+ *   · Android → 只有真拿到 beforeinstallprompt 才显示一键安装；没有就**不显示假按钮**，改给手动步骤。
+ */
+const showMainCta = computed(() => {
+  if (isInstalled.value) return false
+  if (mobileEnv.value === 'android') return guide.value.canOneTap
+  return true
+})
+const envHint = computed(() => {
+  if (mobileEnv.value === 'inapp') return t('install.env.inapp.hint')
+  if (mobileEnv.value === 'android' && guide.value.canOneTap) return t('install.env.android.hint')
+  return ''
+})
+const envNote1 = computed(() => (mobileEnv.value === 'inapp' ? t('install.env.inapp.note1') : t('install.note1')))
+const envNote2 = computed(() => (mobileEnv.value === 'inapp' ? t('install.env.inapp.note2') : t('install.note2')))
+/** 手动步骤块：安卓没有一键安装时必须给，内置浏览器给了也没用，iOS 点主按钮后展开 */
+const stepsVisible = computed(() => {
+  if (showSteps.value) return guide.value.steps.length > 0
+  if (isInstalled.value) return false
+  if (mobileEnv.value === 'android') return !guide.value.canOneTap && guide.value.steps.length > 0
+  if (mobileEnv.value === 'inapp') return false
+  return mobileEnv.value === 'other' && guide.value.steps.length > 0
+})
+
+/** 内置浏览器：把本页链接复制走，让用户自己在系统浏览器里粘贴打开（不跳外部浏览器） */
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(window.location.href)
+    note.value = t('common.copied')
+  } catch {
+    note.value = t('common.copyFail')
+  }
+}
+
+/** 手机侧主按钮：按环境分发，三套文案三件真事，没有一件是假装能装 */
+function onMainCta() {
+  if (mobileEnv.value === 'inapp') { void copyLink(); return }
+  if (mobileEnv.value === 'ios') { showSteps.value = true; return }
+  if (mobileEnv.value === 'android' || guide.value.canOneTap) { void installNow(); return }
+  showSteps.value = true
+}
 
 function refreshGuide() {
   let state: { prompt: unknown; installed: boolean } = { prompt: null, installed: false }
@@ -67,8 +148,8 @@ async function installNow() {
   busy.value = true
   try {
     const r = await doInstall()
-    if (r === 'accepted') { installed.value = true; note.value = '已安装到桌面' }
-    else if (r === 'dismissed') note.value = '已取消安装，可随时按下面的步骤手动安装'
+    if (r === 'accepted') { installed.value = true; note.value = t('install.done') }
+    else if (r === 'dismissed') note.value = t('common.cancel')
     else { note.value = '' }
     refreshGuide()
   } finally { busy.value = false }
@@ -174,19 +255,21 @@ function goInstallGuide() { router.replace('/install?mode=desktop') }
       </div>
     </template>
     <template v-else>
-    <h2 class="install__h2">{{ t('install.title') }}</h2>
-    <p class="install__tag">{{ t('install.desc') }}</p>
+    <h2 class="install__h2">{{ envTitle }}</h2>
+    <p class="install__tag">{{ envSub }}</p>
 
-    <button v-if="guide.canOneTap" class="install__main" :disabled="busy" @click="installNow">
-      {{ guide.title }}
+    <!-- 主按钮按环境给三套文案（NC-400/401/402）：没有可用安装接口时宁可不给按钮，也不假装能装 -->
+    <button v-if="showMainCta" class="install__main" :disabled="busy" @click="onMainCta">
+      {{ envCta }}
     </button>
-    <button v-else-if="installed || guide.kind === 'installed'" class="install__main install__main--done" disabled>
+    <button v-else-if="isInstalled" class="install__main install__main--done" disabled>
       <NcIcon name="check" :size="18" />
-      已安装到桌面
+      {{ t('install.done') }}
     </button>
 
+    <p v-if="envHint" class="install__hint">{{ envHint }}</p>
     <p v-if="note" class="install__hint">{{ note }}</p>
-    <div v-if="guide.steps.length" class="install__steps">
+    <div v-if="stepsVisible" class="install__steps">
       <p class="install__steps-title">{{ guide.title }}</p>
       <ol>
         <li v-for="(step, i) in guide.steps" :key="i">{{ step }}</li>
@@ -197,8 +280,8 @@ function goInstallGuide() { router.replace('/install?mode=desktop') }
     <div class="install__note">
       <NcIcon name="shield" :size="18" class="install__note-ico" />
       <div class="install__note-body">
-        <span>{{ t('install.note1') }}</span>
-        <span>{{ t('install.note2') }}</span>
+        <span>{{ envNote1 }}</span>
+        <span>{{ envNote2 }}</span>
       </div>
     </div>
 

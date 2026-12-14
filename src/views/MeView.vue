@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
-import { upgradeInPlace } from '../core/upgrade'
+import UpgradeFlow from '../components/UpgradeFlow.vue'
 import { getTurnConfig, saveTurnConfig, clearTurnConfig, testTurnConnection, type TurnConfig } from '../core/call-turn'
 import { isP2PRelayEnabled, setP2PRelayEnabled, runP2PRelayPoC } from '../core/p2p-relay-poc'
 import { probeNetworkVersion } from '../core/version-beacon'
@@ -205,11 +205,8 @@ async function doCheck() {
   if (!updateInfo.value) flash(t('about.check.fail'))
 }
 
-/** 应用内升级：让 SW 拉新包 + 同源重载，身份与消息都在本 App 内 */
-function doUpgrade() {
-  flash('正在更新…')
-  void upgradeInPlace()
-}
+// 应用内升级：四态（发现新版本 / 更新中 / 更新完成 / 更新失败）统一由 UpgradeFlow 组件负责，
+// 与 AboutView 的「检查更新」共用同一份实现——升级永远在本 App 内完成，绝不开外部浏览器。
 function loadMyProfile() {
   if (!store.myPub) return
   getProfile(store.myPub).then(p => {
@@ -408,13 +405,12 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
 
       <!-- 检查结果：只在有结果时出现，不再铺长文 -->
       <div v-if="updateInfo" class="nc-card nc-u-mt-4">
-        <template v-if="updateInfo.hasUpdate">
-          <div class="nc-u-title-primary">{{ t('about.check.available', { version: updateInfo.latest }) }}</div>
-          <!-- 2026-12-14：升级一律在 App 内做，绝不开外部浏览器（那边没身份，会落到安装/创建页） -->
-          <button class="nc-btn nc-btn--primary nc-btn--block" @click="doUpgrade">{{ t('about.download', { version: updateInfo.latest }) }}</button>
-        </template>
+        <!-- 2026-12-14：升级一律在 App 内做，绝不开外部浏览器（那边没身份，会落到安装/创建页） -->
+        <div v-if="updateInfo.hasUpdate" class="nc-u-title-primary">{{ t('about.check.available', { version: updateInfo.latest }) }}</div>
         <div v-else class="nc-u-success nc-u-strong">{{ t('about.check.latest') }} · v{{ updateInfo.current }}</div>
       </div>
+      <!-- 升级四态卡片：重载回来（说明本次升级可能已生效）时即便没有检查结果也要显示完成态 -->
+      <UpgradeFlow class="nc-u-mt-3" :info="updateInfo" />
     </div>
 
     <!-- 关于 -->

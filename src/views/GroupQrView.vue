@@ -32,7 +32,7 @@ async function refresh() {
   error.value = ''
   try {
     const invite = await createGroupInvite(gid.value)
-    qr.value = await makeQr(invite.code, { width: 340, margin: 2 })
+    qr.value = await makeQr(invite.code, { width: 340, margin: 4 })
   } catch (e) {
     qr.value = ''
     error.value = e instanceof Error && e.message ? e.message : '生成群二维码失败'

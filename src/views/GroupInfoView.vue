@@ -154,7 +154,7 @@ onMounted(async () => {
       <!-- 画布 .btn-line：整宽、白底、--brand-deep 字、--brand-line 描边；本页按画布改红字红边 -->
       <button v-if="isOwner" class="g-btn-line" @click="go('manage')">{{ t('group.manage.title') }}</button>
 
-      <p class="g-e2e">群聊内容端到端加密，NoChat 看不到。</p>
+      <p class="g-e2e">{{ t('group.info.e2e') }}</p>
     </div>
 
     <div v-if="menuOpen" class="nc-overlay" @click.self="menuOpen = false">

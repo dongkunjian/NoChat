@@ -13,15 +13,17 @@
 //      成功盖一层对勾 + 一行「已发送好友请求」，1.2s 后返回上一页。
 //   4) 其余任何码（WiFi、网址、纯文本、别人家的码）→ 什么都不做，继续扫，不弹窗不报错不留字。
 //
-// 唯一允许出现的文字：相机打不开时的一行提示（点屏幕重试），以及上面那一行结果。
+// 唯一允许出现的文字：取景提示行 / 相册·手电筒标签 / 相机打不开时的兜底屏（NC-407 / NC-408）/
+// 相册识码失败提示，以及上面那一行结果。
 // 复用 core/qrScan 的统一扫码能力（BarcodeDetector 快路径 + 内置 jsQR 兜底），不自己写 getUserMedia。
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQrScanner } from '../core/qrScan'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
 import { looksLikeGroupInviteCode, parseGroupInviteCode } from '../core/group'
 import jsQR from '../core/vendor/jsQR.esm.js'
+import NcIcon from '../components/NcIcon.vue'
 
 const router = useRouter()
 const store = useAppStore()
@@ -45,12 +47,119 @@ const albumBusy = ref(false)
 const albumTip = ref('')
 let albumTipTimer: ReturnType<typeof setTimeout> | null = null
 
-const { state, start, stop } = useQrScanner({ video: videoEl, onCode })
+/** 最近一次 getUserMedia 失败抛出的异常名：qrScan 只给 denied/unsupported/failed 三档，细分靠它 */
+const camErrorName = ref('')
+/** navigator.permissions 查到的 camera 权限态（granted/prompt/denied；查不到留空） */
+type CameraPermissionState = '' | 'granted' | 'prompt' | 'denied'
+const camPermission = ref<CameraPermissionState>('')
+/** 点「去设置里打开」但浏览器不允许直接跳设置时，给用户的平台提示（沿用现有 i18n） */
+const settingsTip = ref('')
 
-/** 相机不可用（被拒 / 无 API / 打开失败）：这是本屏唯一允许出现提示文字的情况 */
-const camError = computed(
-  () => state.value === 'denied' || state.value === 'unsupported' || state.value === 'failed'
-)
+/** 手电筒：只有当前视频轨声明 torch 能力时才可用；不支持就保持关闭（按钮置灰，不发请求） */
+const torchSupported = ref(false)
+const torchOn = ref(false)
+
+const { state, start, stop } = useQrScanner({ video: videoEl, onCode, onError: onCamError })
+
+type CamErrorKind = '' | 'denied' | 'unavailable'
+
+/**
+ * 相机错误两态（沿用 qrScan 的 state，再结合异常名 + permissions 细分，不另起状态变量）：
+ *  - denied（NC-407）：NotAllowedError / SecurityError / Permission 类异常，或 permissions 的 camera 为 denied；
+ *  - unavailable（NC-408）：NotFoundError / NotReadableError / OverconstrainedError / 无 mediaDevices（unsupported）。
+ * qrScan 未改动：失败时它通过 onError 把原始异常交出来，本屏据此细分。
+ */
+const camErrorKind = computed<CamErrorKind>(() => {
+  const s = state.value
+  if (s === 'denied') return 'denied'
+  if (s === 'unsupported') return 'unavailable'
+  if (s !== 'failed') return ''
+  if (/^(NotAllowed|Permission|Security)/i.test(camErrorName.value)) return 'denied'
+  if (camPermission.value === 'denied') return 'denied'
+  return 'unavailable'
+})
+/** 相机不可用（权限被拒 / 无相机或被占用）：取景层让位给兜底屏 */
+const camError = computed(() => camErrorKind.value !== '')
+
+/** 查 camera 权限态；浏览器不支持/拒绝查询时返回空串（不抛错、不当成 denied） */
+async function refreshCameraPermission(): Promise<CameraPermissionState> {
+  try {
+    const perms = navigator.permissions
+    if (!perms || typeof perms.query !== 'function') {
+      camPermission.value = ''
+      return ''
+    }
+    const status = await perms.query({ name: 'camera' } as unknown as PermissionDescriptor)
+    const s = status?.state
+    camPermission.value = s === 'granted' || s === 'prompt' || s === 'denied' ? s : ''
+    return camPermission.value
+  } catch {
+    camPermission.value = ''
+    return ''
+  }
+}
+
+/** qrScan 在 getUserMedia 失败后回调：记下异常名，并查一次 camera 权限态供两态判定 */
+function onCamError(error: unknown) {
+  camErrorName.value = String((error as { name?: unknown } | null)?.name || '')
+  void refreshCameraPermission()
+}
+
+function getCameraTrack(): MediaStreamTrack | null {
+  const stream = videoEl.value?.srcObject as MediaStream | null
+  return stream?.getVideoTracks?.()[0] ?? null
+}
+
+/** 从当前视频轨的 getCapabilities() 判断是否支持 torch（iOS Safari 等不暴露就视为不支持） */
+function refreshTorchSupport() {
+  const track = getCameraTrack()
+  const caps = track && typeof track.getCapabilities === 'function'
+    ? (track.getCapabilities() as MediaTrackCapabilities & { torch?: boolean })
+    : null
+  const supported = !!caps?.torch
+  torchSupported.value = supported
+  if (!supported) torchOn.value = false
+}
+
+async function toggleTorch() {
+  const track = getCameraTrack()
+  if (!track || !torchSupported.value) return
+  const next = !torchOn.value
+  try {
+    await track.applyConstraints({ advanced: [{ torch: next }] } as unknown as MediaTrackConstraints)
+    torchOn.value = next
+  } catch {
+    // 设备中途收回能力 / 不支持该约束：退回关闭，不弹错
+    torchSupported.value = false
+    torchOn.value = false
+  }
+}
+
+/** 相机从 starting → scanning 时刷新手电筒能力；离开取景就复位 */
+watch(state, (s) => {
+  if (s === 'scanning') {
+    refreshTorchSupport()
+    return
+  }
+  torchSupported.value = false
+  torchOn.value = false
+  if (s === 'failed') void refreshCameraPermission()
+})
+
+/**
+ * 「去设置里打开」：网页没有直接跳系统/浏览器设置的通用 API，写死 URL 只会是死链。
+ *  - 权限还能再问（prompt）：直接重走 getUserMedia，把浏览器权限弹窗调出来；
+ *  - 已被拒（denied）或查不到 permissions：给平台提示（沿用现有 i18n 文案），请用户自己到设置里开。
+ */
+async function openSettings() {
+  const perm = await refreshCameraPermission()
+  if (perm === 'prompt') {
+    settingsTip.value = ''
+    retry()
+    return
+  }
+  settingsTip.value = t('friend.scan.noCamera')
+}
 /** 只有真在扫的时候才画扫描线，别在相机没开时假装在扫 */
 const lineVisible = computed(
   () => phase.value === 'scan' && !albumBusy.value && (state.value === 'starting' || state.value === 'scanning')
@@ -136,12 +245,17 @@ function isCardShape(json: string): boolean {
 async function resume() {
   if (restarting) return
   restarting = true
+  // 每次重新请求相机前清掉上一轮的失败细分与设置提示，避免旧异常名/旧权限态误判新一轮
+  camErrorName.value = ''
+  camPermission.value = ''
+  settingsTip.value = ''
   try { await start() } finally { restarting = false }
 }
 
-/** 相机打不开时点屏幕重试（成功扫到码时不做任何事） */
+/** 兜底屏点整屏 / 点底部「点屏幕重试」：重新 getUserMedia（正常取景时不做任何事） */
 function retry() {
   if (!camError.value) return
+  settingsTip.value = ''
   void resume()
 }
 
@@ -158,6 +272,7 @@ function flashAlbumTip(msg: string) {
 
 function pickAlbum() {
   if (albumBusy.value) return
+  settingsTip.value = ''
   albumInput.value?.click()
 }
 
@@ -232,13 +347,13 @@ async function onAlbumFile(e: Event) {
   try {
     const text = await decodeQrFromImage(file)
     if (!text) {
-      flashAlbumTip('这张图里没有二维码')
+      flashAlbumTip(t('friend.result.failLong'))
       void resume()
       return
     }
     await onCode(text)
   } catch {
-    flashAlbumTip('这张图里没有二维码')
+    flashAlbumTip(t('friend.result.failLong'))
     void resume()
   } finally {
     albumBusy.value = false
@@ -336,30 +451,93 @@ onUnmounted(() => {
 
 <template>
   <!-- 全屏相机：fixed inset:0 盖住整个视口（含底部 tabbar），z-index 高于现有最高层 80 -->
-  <div class="nc-scan" @click="retry">
+  <div class="nc-scan" :class="{ 'nc-scan--fallback': camError }" @click="retry">
     <video ref="videoEl" class="nc-scan__video" playsinline muted></video>
-    <!-- 从相册选择：不依赖相机，本地解码；按钮区域高度 >= 40px，无阴影/渐变 -->
-    <div v-if="phase === 'scan'" class="nc-scan__album" @click.stop>
-      <input ref="albumInput" class="nc-scan__file" type="file" accept="image/*" @change="onAlbumFile" />
+
+    <!-- 相册输入始终在 DOM 里：取景态与 NC-407 / NC-408 两个兜底态共用同一个 input，不依赖相机 -->
+    <input ref="albumInput" class="nc-scan__file" type="file" accept="image/*" @change="onAlbumFile" />
+
+    <!-- 取景态（NC-409）：提示行 + 208×208 四角框 + 扫描线 + 底部相册 / 手电筒 -->
+    <template v-if="phase === 'scan' && !camError">
+      <div class="nc-scan__view">
+        <p class="nc-scan__hint">{{ t('scan.frame.hint') }}</p>
+        <div class="nc-scan__frame" aria-hidden="true">
+          <span class="nc-scan__corner nc-scan__corner--tl"></span>
+          <span class="nc-scan__corner nc-scan__corner--tr"></span>
+          <span class="nc-scan__corner nc-scan__corner--bl"></span>
+          <span class="nc-scan__corner nc-scan__corner--br"></span>
+          <div v-if="lineVisible" class="nc-scan__line"></div>
+        </div>
+      </div>
+
       <p v-if="albumTip" class="nc-scan__album-tip" role="status">{{ albumTip }}</p>
-      <button type="button" class="nc-scan__album-btn" :disabled="albumBusy" @click.stop="pickAlbum">
-        {{ albumBusy ? '识别中…' : '从相册选择' }}
+
+      <div class="nc-scan__tools" @click.stop>
+        <button
+          type="button"
+          class="nc-scan__tool"
+          :disabled="albumBusy"
+          :aria-label="t('scan.frame.album')"
+          :aria-busy="albumBusy ? 'true' : undefined"
+          @click.stop="pickAlbum"
+        >
+          <NcIcon name="image" :size="20" />
+          <span class="nc-scan__tool-label">{{ t('scan.frame.album') }}</span>
+        </button>
+        <button
+          type="button"
+          class="nc-scan__tool"
+          :class="{ 'is-on': torchOn }"
+          :disabled="!torchSupported"
+          :aria-label="t('scan.frame.torch')"
+          :aria-pressed="torchSupported ? (torchOn ? 'true' : 'false') : undefined"
+          @click.stop="toggleTorch"
+        >
+          <NcIcon name="sun" :size="20" />
+          <span class="nc-scan__tool-label">{{ t('scan.frame.torch') }}</span>
+        </button>
+      </div>
+    </template>
+
+    <!-- NC-407 相机权限被拒 / NC-408 无相机或被占用：深色相机底，标题 + 说明 + 主按钮 + 点屏幕重试 -->
+    <div v-else-if="phase === 'scan' && camError" class="nc-scan__fallback" role="alert">
+      <div class="nc-scan__fallback-body">
+        <p class="nc-scan__fallback-title">
+          {{ camErrorKind === 'denied' ? t('scan.cam.denied') : t('scan.cam.unavailable') }}
+        </p>
+        <p class="nc-scan__fallback-desc">
+          {{ camErrorKind === 'denied' ? t('scan.cam.deniedDesc') : t('scan.cam.unavailableDesc') }}
+        </p>
+        <p class="nc-scan__fallback-alt">
+          {{ camErrorKind === 'denied' ? t('scan.cam.deniedAlt') : t('scan.cam.unavailableAlt') }}
+        </p>
+        <p v-if="settingsTip" class="nc-scan__fallback-tip" role="status">{{ settingsTip }}</p>
+        <div class="nc-scan__fallback-actions" @click.stop>
+          <button
+            v-if="camErrorKind === 'denied'"
+            type="button"
+            class="nc-scan__cta"
+            @click.stop="openSettings"
+          >
+            {{ t('scan.cam.deniedCta') }}
+          </button>
+          <button
+            type="button"
+            class="nc-scan__cta"
+            :class="{ 'nc-scan__cta--ghost': camErrorKind === 'denied' }"
+            :disabled="albumBusy"
+            :aria-busy="albumBusy ? 'true' : undefined"
+            @click.stop="pickAlbum"
+          >
+            {{ t('scan.cam.album') }}
+          </button>
+        </div>
+        <p v-if="albumTip" class="nc-scan__album-tip" role="status">{{ albumTip }}</p>
+      </div>
+      <button type="button" class="nc-scan__retry" @click.stop="retry">
+        {{ t('scan.cam.tapRetry') }}
       </button>
     </div>
-
-    <!-- 取景框：只有四角 + 一条扫描线，一个字都没有 -->
-    <div v-if="phase === 'scan'" class="nc-scan__frame" aria-hidden="true">
-      <span class="nc-scan__corner nc-scan__corner--tl"></span>
-      <span class="nc-scan__corner nc-scan__corner--tr"></span>
-      <span class="nc-scan__corner nc-scan__corner--bl"></span>
-      <span class="nc-scan__corner nc-scan__corner--br"></span>
-      <div v-if="lineVisible" class="nc-scan__line"></div>
-    </div>
-
-    <!-- 相机不可用：唯一允许的一行提示，点屏幕重试 -->
-    <p v-if="state === 'denied'" class="nc-scan__err">{{ t('friend.scan.noCamera') }}</p>
-    <p v-else-if="state === 'unsupported'" class="nc-scan__err">{{ t('friend.scan.unsupported') }}</p>
-    <p v-else-if="state === 'failed'" class="nc-scan__err">{{ t('friend.scan.camFailed') }}</p>
 
     <!-- 好友请求已发出：对勾 + 一行字，1.2s 后自动返回 -->
     <div v-if="phase === 'ok'" class="nc-scan__done">
@@ -399,66 +577,229 @@ onUnmounted(() => {
   background: #000;
 }
 
-/* 取景框：居中正方形，四角白色 3px 描边，无边框无底色 */
-.nc-scan__frame {
-  --scan-size: min(64vmin, 300px);
-  position: relative;
-  width: var(--scan-size);
-  height: var(--scan-size);
+/* 取景层（NC-409 · 390×844 基准）：整块水平居中 + 距顶 286px（390 宽 → x91），取景框 208×208 */
+.nc-scan__view {
+  position: absolute;
+  left: 50%;
+  top: 286px;
+  z-index: 2;
+  width: 208px;
+  height: 208px;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
+/* 提示行：取景框上方 18px，不遮挡框 */
+.nc-scan__hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 18px);
+  width: max-content;
+  max-width: min(78vw, 320px);
+  margin: 0;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .82);
+}
+
+/* 取景框：208×208，无边框无底色，只有四角白线 */
+.nc-scan__frame {
+  position: relative;
+  width: 208px;
+  height: 208px;
+}
+
+/* 角标：每角一条 30 长 3 粗的白色边角线 */
 .nc-scan__corner {
   position: absolute;
   width: 30px;
   height: 30px;
   border: 3px solid #fff;
-  border-radius: 8px;
-  opacity: .92;
 }
-.nc-scan__corner--tl { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
-.nc-scan__corner--tr { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }
-.nc-scan__corner--bl { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 8px; }
-.nc-scan__corner--br { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 8px 0; }
+.nc-scan__corner--tl { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+.nc-scan__corner--tr { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+.nc-scan__corner--bl { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+.nc-scan__corner--br { bottom: 0; right: 0; border-left: 0; border-top: 0; }
 
-/* 扫描线：品牌色 + 微光，上下扫 */
+/* 扫描线：194×2（框内左右各留 7px），静态落在距框顶 98px（390 宽 → x98 y384 相对画布）；
+   用 transform 上下平移，减少重排 */
 .nc-scan__line {
   position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 8%;
+  left: 7px;
+  right: 7px;
+  top: 98px;
   height: 2px;
-  background: var(--primary);
+  border-radius: 1px;
+  background: var(--primary, #2f6fed);
+  box-shadow: 0 0 8px rgba(47, 111, 237, .7);
   animation: nc-scan-sweep 2.2s ease-in-out infinite;
 }
 @keyframes nc-scan-sweep {
-  0%, 100% { top: 8%; }
-  50% { top: 90%; }
+  0%, 100% { transform: translateY(-90px); }
+  50% { transform: translateY(90px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nc-scan__line { animation: none; top: 50%; }
+  /* 静态位置就是画布坐标 y384，不假装在扫 */
+  .nc-scan__line { animation: none; }
 }
 
-/* 相机不可用：底部一行，白字 + 半透明压暗底，保证任何画面上都读得清 */
-.nc-scan__err {
+/* 底部工具条：相册在左 40、手电筒在右 40，距底 80（390×844 → y720） */
+.nc-scan__tools {
+  position: absolute;
+  left: 40px;
+  right: 40px;
+  bottom: calc(80px + var(--safe-bottom));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 44×44 命中区：白色图标 + 图标下方文字标签 */
+.nc-scan__tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, .38);
+  color: #fff;
+  -webkit-tap-highlight-color: transparent;
+}
+.nc-scan__tool:disabled { opacity: .38; }
+.nc-scan__tool.is-on { background: rgba(255, 255, 255, .24); }
+.nc-scan__tool-label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* 相册输入：不可见，但保留 file 选择能力（两态共用） */
+.nc-scan__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* 相册识码失败提示：取景态在工具条上方一行；兜底态回到按钮下方（见文件末尾覆盖） */
+.nc-scan__album-tip {
   position: absolute;
   left: 50%;
-  bottom: calc(96px + var(--safe-bottom));
-  transform: translateX(-50%);
-  max-width: min(84vw, 420px);
+  bottom: calc(140px + var(--safe-bottom));
+  z-index: 3;
+  max-width: min(84vw, 340px);
   margin: 0;
-  padding: 10px 16px;
+  padding: 8px 14px;
+  transform: translateX(-50%);
   border-radius: 999px;
-  background: rgba(0, 0, 0, .58);
+  background: rgba(0, 0, 0, .62);
   color: #fff;
   font-size: var(--font-sm);
   line-height: 1.4;
   text-align: center;
 }
 
+/* NC-407 / NC-408 兜底屏：深色相机底 #12161B，白字，主按钮 + 点屏幕重试 */
+.nc-scan__fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 28px calc(96px + var(--safe-bottom));
+  background: #12161B;
+  color: #fff;
+  text-align: center;
+}
+.nc-scan__fallback-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 320px;
+}
+.nc-scan__fallback-title {
+  margin: 0;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.nc-scan__fallback-desc {
+  margin: 12px 0 0;
+  color: rgba(255, 255, 255, .76);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.nc-scan__fallback-alt {
+  margin: 8px 0 0;
+  color: rgba(255, 255, 255, .52);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.nc-scan__fallback-tip {
+  margin: 12px 0 0;
+  color: rgba(255, 255, 255, .76);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.nc-scan__fallback-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  max-width: 240px;
+  margin-top: 28px;
+}
+.nc-scan__cta {
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary, #2f6fed);
+  color: #fff;
+  font-size: var(--font-md);
+  font-weight: 600;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+.nc-scan__cta:disabled { opacity: .6; }
+.nc-scan__cta--ghost {
+  border: 1px solid rgba(255, 255, 255, .32);
+  background: transparent;
+}
+.nc-scan__retry {
+  position: absolute;
+  left: 50%;
+  bottom: calc(40px + var(--safe-bottom));
+  margin: 0;
+  padding: 10px 18px;
+  transform: translateX(-50%);
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, .62);
+  font-size: var(--font-sm);
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+}
+.nc-scan__fallback .nc-scan__album-tip {
+  position: static;
+  margin-top: 14px;
+  transform: none;
+}
 /* 结果层：压暗整屏，居中图标 + 一行字 */
 .nc-scan__done {
   position: absolute;
   inset: 0;
+  z-index: 7;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -482,44 +823,6 @@ onUnmounted(() => {
   font-size: var(--font-md);
   font-weight: 600;
   text-align: center;
-}
-
-/* 相册识码入口：底部居中药丸按钮，纯色半透明底 + 描边，不加阴影/渐变 */
-.nc-scan__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.nc-scan__album {
-  position: absolute;
-  left: 50%;
-  bottom: calc(30px + var(--safe-bottom));
-  z-index: 3;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-.nc-scan__album-btn {
-  min-width: 132px;
-  height: 44px;
-  padding: 0 20px;
-  border: 1px solid rgba(255, 255, 255, .62);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, .46);
-  color: #fff;
-  font-size: var(--font-sm);
-  font-weight: 500;
-  line-height: 1;
-  -webkit-tap-highlight-color: transparent;
-}
-.nc-scan__album-btn:disabled { opacity: .6; }
-.nc-scan__album-tip {
-  margin: 0;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, .62);
-  color: #fff;
-  font-size: var(--font-sm);
-  line-height: 1.4;
-  white-space: nowrap;
 }
 
 .nc-scan-view { background: #000; color: #fff; }

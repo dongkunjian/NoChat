@@ -70,7 +70,7 @@ async function build() {
     const card = JSON.stringify(await store.myCard(shownName.value))
     const cmd = makeSpreadCommand(card)
     spreadCode.value = cmd
-    qr.value = await makeQr(cmd, { width: 372, margin: 2 })
+    qr.value = await makeQr(cmd, { width: 372, margin: 4 })
   } catch {
     qr.value = ''
     flash(t('qr.buildFail'))

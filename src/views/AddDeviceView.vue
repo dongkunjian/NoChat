@@ -198,7 +198,7 @@ async function beginClaim() {
     resetVerify()
     approval.value = null
     const claim = await store.addDeviceClaim()
-    qr.value = await makeQr(claim.url, { width: 300, margin: 2 })
+    qr.value = await makeQr(claim.url, { width: 300, margin: 4 })
     expired.value = false
     role.value = 'new'
     startCountdown(Date.now() + TTL_MS)
@@ -359,6 +359,8 @@ async function confirmApprove() {
 }
 
 function goRecovery() { router.push('/recovery') }
+/** 登录码页的兜底出口：直接输入 12 词身份码（设计稿「输入身份码」） */
+function goInput() { router.push('/identity/input') }
 function back() {
   if (window.history.length > 1) router.back()
   else router.replace(store.myPub ? '/devices' : '/')
@@ -441,7 +443,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
       <button class="nc-icon-btn" aria-label="返回" @click="back">
         <NcIcon name="arrow-left" :size="20" />
       </button>
-      <span class="nc-header__title">{{ t('device.title') }}</span>
+      <span class="nc-header__title">{{ role === 'new' || role === 'init' ? '登录码' : t('device.title') }}</span>
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-u-p-4">
@@ -496,10 +498,11 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
           <button v-if="expired" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="restart">
             {{ t('device.qr.refresh') }}
           </button>
-          <button v-else class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" @click="goRecovery">
+          <button v-else class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" @click="goInput">
             {{ t('identity.import.manual') }}
           </button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="backToScan">{{ t('friend.scan.title') }}</button>
+          <!-- 方向铁律：本机没有身份时不能去扫别人的码（PC 永远出码，手机才扫） -->
+          <button v-if="store.myPub" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="backToScan">{{ t('friend.scan.title') }}</button>
           <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="back">{{ t('common.back') }}</button>
         </div>
 

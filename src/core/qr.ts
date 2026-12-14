@@ -29,10 +29,16 @@ export function qrColors(): { dark: string; light: string } {
   }
 }
 
+/**
+ * 静区（quiet zone）模块数下限：QR 规范要求 ≥4 个模块。
+ * 2026-12-15 全局审查发现全站 5 处都传了 2，扫码识别在弱光/缩放时不可靠 —— 统一提到 4。
+ */
+export const QR_QUIET_ZONE = 4
+
 export interface MakeQrOptions {
   /** 像素宽度，默认 260 */
   width?: number
-  /** 静区（白边）格数，默认 2 */
+  /** 静区（白边）格数，最低 4（规范要求）；传更小会被抬到 4 */
   margin?: number
 }
 
@@ -40,7 +46,7 @@ export interface MakeQrOptions {
 export async function makeQr(text: string, opts: MakeQrOptions = {}): Promise<string> {
   return QRCode.toDataURL(text, {
     width: opts.width ?? 260,
-    margin: opts.margin ?? 2,
+    margin: Math.max(QR_QUIET_ZONE, opts.margin ?? QR_QUIET_ZONE),
     color: qrColors()
   })
 }

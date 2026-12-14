@@ -189,13 +189,13 @@ function back() {
       </button>
 
       <div v-if="errKind" class="nc-adderr" role="alert">
-        <div class="nc-adderr__title">{{ errKind === 'format' ? '格式错' : errKind === 'notFound' ? '查无结果' : '网络异常' }}</div>
+        <div class="nc-adderr__title">{{ errKind === 'format' ? t('friend.nc.formatTitle') : errKind === 'notFound' ? t('friend.nc.notFoundTitle') : t('friend.nc.netFailTitle') }}</div>
         <p class="nc-adderr__desc">{{ error }}</p>
-        <p v-if="errKind === 'format'" class="nc-adderr__hint">NC 号 6-20 位 · 请检查后重新输入</p>
-        <p v-else-if="errKind === 'notFound'" class="nc-adderr__hint">可能是号输错，或对方关闭了被搜索 · NC 号由身份公钥生成，不可自填</p>
-        <p v-else class="nc-adderr__hint">连接失败 · 请检查网络后重试</p>
-        <button v-if="errKind === 'network'" class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" :disabled="busy" @click="retrySearch">重试</button>
-        <button v-else class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="resetInput">重新输入</button>
+        <p v-if="errKind === 'format'" class="nc-adderr__hint">{{ t('friend.nc.formatHint') }}</p>
+        <p v-else-if="errKind === 'notFound'" class="nc-adderr__hint">{{ t('friend.nc.notFoundHint') }}</p>
+        <p v-else class="nc-adderr__hint">{{ t('friend.nc.netFailHint') }}</p>
+        <button v-if="errKind === 'network'" class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" :disabled="busy" @click="retrySearch">{{ t('common.retry') }}</button>
+        <button v-else class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="resetInput">{{ t('friend.nc.reinput') }}</button>
       </div>
       <p v-else class="nc-hint nc-u-mt-3">{{ t('friend.nc.explain') }}</p>
     </div>

@@ -83,11 +83,11 @@ const showScanning = computed(() => !phraseMode.value &&
 const showProgress = computed(() => percent.value > 0)
 /** 设计稿 NC-247 的进度标签：「可进入 · 30%」「失败 · 0%」「部分完成 · 85%」 */
 const stateBadge = computed(() => {
-  const p = `${percent.value}%`
-  if (recoverState.value === 'degraded_empty') return `可进入 · ${p}`
-  if (recoverState.value === 'failed_offline' || recoverState.value === 'failed_no_data') return `失败 · ${p}`
-  if (recoverState.value === 'partial' || recoverState.value === 'partial_ready') return `部分完成 · ${p}`
-  if (recoverState.value === 'complete') return `完成 · ${p}`
+  const params = { percent: percent.value }
+  if (recoverState.value === 'degraded_empty') return t('recovery.badge.enter', params)
+  if (recoverState.value === 'failed_offline' || recoverState.value === 'failed_no_data') return t('recovery.badge.fail', params)
+  if (recoverState.value === 'partial' || recoverState.value === 'partial_ready') return t('recovery.badge.partial', params)
+  if (recoverState.value === 'complete') return t('recovery.badge.complete', params)
   return ''
 })
 const failedState = computed(() => recoverState.value === 'failed_offline' || recoverState.value === 'failed_no_data')
@@ -187,7 +187,7 @@ async function restore() {
 <template>
   <section class="nc-page nc-page--list">
     <header class="nc-header">
-      <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
+      <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.back()">
         <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('recovery.title') }}</span>
@@ -249,8 +249,8 @@ async function restore() {
         <button class="nc-btn nc-btn--primary nc-btn--block nc-btn--lg nc-subpage__main" :disabled="busy" @click="restore">
           {{ busy ? t('identity.input.connecting') : t('identity.import.submit') }}
         </button>
-        <button v-if="failedState" class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" @click="retryRecovery">重试</button>
-        <p v-if="failedState" class="nc-hint nc-u-mt-2">请检查网络后重试；也可以直接输入身份码重新接入。</p>
+        <button v-if="failedState" class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" @click="retryRecovery">{{ t('common.retry') }}</button>
+        <p v-if="failedState" class="nc-hint nc-u-mt-2">{{ t('recovery.failedHint') }}</p>
       </template>
 
       <!-- 身份码已验证、可先进去用；1032 仍在后台继续找 -->

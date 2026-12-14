@@ -11,7 +11,7 @@ import NcIcon from '../components/NcIcon.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { checkUpdate, VERSION, type UpdateInfo } from '../core/update'
-import { upgradeInPlace } from '../core/upgrade'
+import UpgradeFlow from '../components/UpgradeFlow.vue'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
@@ -55,19 +55,16 @@ async function doCheck() {
   }
 }
 
-function openRelease() {
-  // 2026-12-14 老板手机实测：以前这里 window.open 外部浏览器，那边是另一份存储、没有身份，
-  // 点「新版本」后直接落到「创建身份」，看着像身份丢了。升级一律在本 App 内完成。
-  if (!info.value?.hasUpdate) return
-  flash('正在更新…')
-  void upgradeInPlace()
-}
+// 2026-12-14 老板手机实测：以前这里 window.open 外部浏览器，那边是另一份存储、没有身份，
+// 点「新版本」后直接落到「创建身份」，看着像身份丢了。
+// 现在升级四态（发现新版本 / 更新中 / 更新完成 / 更新失败）统一由 UpgradeFlow 组件负责，
+// 流程与 MeView 的升级卡片共用同一份实现，一律在本 App 内完成。
 </script>
 
 <template>
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
-      <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
+      <button class="nc-icon-btn" :aria-label="t('common.back')" @click="router.back()">
         <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('settings.about') }}</span>
@@ -114,9 +111,8 @@ function openRelease() {
       <!-- 结果放单独一行：.nc-cell__value 是单行省略号，塞不下「已是最新版」这类话 -->
       <p v-if="checkMsg" class="nc-hint a-note">{{ checkMsg }}</p>
 
-      <button v-if="info?.hasUpdate" class="nc-btn nc-btn--primary nc-btn--block a-dl" @click="openRelease">
-        {{ t('about.download', { version: info.latest }) }}
-      </button>
+      <!-- 应用内升级四态（发现新版本 / 更新中 / 更新完成 / 更新失败），与 MeView 共用同一套流程 -->
+      <UpgradeFlow class="a-upgrade" :info="info" />
     </div>
 
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
@@ -130,6 +126,9 @@ function openRelease() {
 .a-note { margin: 0 0 var(--space-2); word-break: break-all; }
 
 .a-dl { margin-top: var(--space-3); }
+
+/* 升级四态卡片：与上方检查结果留一点间距 */
+.a-upgrade { margin-top: var(--space-3); }
 
 /* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
 .nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }

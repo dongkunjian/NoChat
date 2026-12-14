@@ -16,28 +16,49 @@ import NcIcon from '../components/NcIcon.vue'
 // 且缺「12 个词」提示行与安全说明卡 —— 全部按画布改掉。铁律：按钮内不放图标。
 import { useRouter } from 'vue-router'
 import { VERSION } from '../core/update'
+import { canCreateIdentity } from '../core/device'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const { t } = useI18n()
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-logo-vector.svg')
 
+// 消费端硬闸（2026-12-15 全局审查）：PC / 平板不能在本机新建身份，只能接入已有身份。
+const canCreate = canCreateIdentity()
+
 function create() { router.push('/identity/create') }
 /** 已有身份 → 接入（选扫描 / 输入身份码），本机不出码 */
 function existing() { router.push('/identity/restore') }
+/** PC / 平板接入：本机出登录码，手机扫码批准 */
+function scanIn() { router.push('/add-device?role=new') }
+/** PC / 平板接入：直接输入 12 词身份码 */
+function inputCode() { router.push('/identity/input') }
 </script>
 
 <template>
   <section class="nc-page nc-page--list identity">
     <img class="identity__logo" :src="logoSrc" alt="NoChat" />
 
-    <h2 class="identity__h2">{{ t('identity.create.title') }}</h2>
-    <p class="identity__tag">{{ t('identity.create.desc') }}</p>
+    <!-- PC / 平板：不能在本机创建身份，只能接入已有身份 -->
+    <template v-if="!canCreate">
+      <h2 class="identity__h2">这台电脑还不能创建身份</h2>
+      <p class="identity__tag">身份只能在手机上创建。这台电脑请用手机扫码接入，或输入 12 词身份码。</p>
 
-    <button class="identity__main" @click="create">{{ t('identity.create.cta') }}</button>
-    <button class="identity__sub" @click="existing">{{ t('identity.create.have') }}</button>
+      <button class="identity__main" @click="scanIn">用手机扫码接入</button>
+      <button class="identity__sub" @click="inputCode">输入身份码</button>
 
-    <p class="identity__hint">{{ t('identity.create.hint') }}</p>
+      <p class="identity__hint">已有 12 个词？直接输入即可接入；通讯录会同步，聊天记录不会。</p>
+    </template>
+
+    <template v-else>
+      <h2 class="identity__h2">{{ t('identity.create.title') }}</h2>
+      <p class="identity__tag">{{ t('identity.create.desc') }}</p>
+
+      <button class="identity__main" @click="create">{{ t('identity.create.cta') }}</button>
+      <button class="identity__sub" @click="existing">{{ t('identity.create.have') }}</button>
+
+      <p class="identity__hint">{{ t('identity.create.hint') }}</p>
+    </template>
 
     <div class="identity__note">
       <NcIcon name="shield" :size="18" class="identity__note-ico" />

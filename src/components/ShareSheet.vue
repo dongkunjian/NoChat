@@ -83,7 +83,7 @@ async function makeQrCode() {
   if (!link.value) return
   busy.value = true
   try {
-    qr.value = await makeQr(link.value, { width: 220, margin: 2 })
+    qr.value = await makeQr(link.value, { width: 220, margin: 4 })
     showQr.value = true
   } catch {
     emit('toast', '二维码生成失败')

@@ -76,7 +76,7 @@ onUnmounted(() => { words.value = [] })
 <template>
   <section class="nc-page">
     <header class="nc-header">
-      <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
+      <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.back()">
         <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('clear.title') }}</span>
@@ -87,22 +87,22 @@ onUnmounted(() => { words.value = [] })
       <template v-if="step === 3">
         <div class="nc-clear-done">
           <div class="nc-clear-done__ico">✓</div>
-          <h2 class="nc-dev-lead">清除成功</h2>
-          <p class="nc-hint nc-u-hint-flush">已清除本机全部数据</p>
+          <h2 class="nc-dev-lead">{{ t('clear.doneTitle') }}</h2>
+          <p class="nc-hint nc-u-hint-flush">{{ t('clear.doneDesc') }}</p>
         </div>
-        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.replace('/identity')">返回身份入口</button>
-        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.replace('/identity')">回到入口</button>
+        <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="router.replace('/identity')">{{ t('clear.doneBack') }}</button>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.replace('/identity')">{{ t('clear.backToEntry') }}</button>
       </template>
 
       <!-- 第 1 步：先抄身份码 -->
       <template v-else-if="step === 1">
         <template v-if="readFailed">
           <div class="nc-clear-fail" role="alert">
-            <h2 class="nc-dev-lead">读取身份码失败</h2>
-            <p class="nc-hint nc-u-hint-flush">读取失败 · 可稍后再试</p>
+            <h2 class="nc-dev-lead">{{ t('clear.phrase.readError') }}</h2>
+            <p class="nc-hint nc-u-hint-flush">{{ t('clear.readFailHint') }}</p>
           </div>
-          <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="busy" @click="showPhrase">{{ busy ? t('clear.step1.reading') : '重试' }}</button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.replace('/identity')">回到入口</button>
+          <button class="nc-btn nc-btn--primary nc-btn--block" :disabled="busy" @click="showPhrase">{{ busy ? t('clear.step1.reading') : t('common.retry') }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.replace('/identity')">{{ t('clear.backToEntry') }}</button>
         </template>
         <template v-else>
         <h2 class="nc-dev-lead">{{ t('clear.step1.lead') }}</h2>
@@ -156,7 +156,7 @@ onUnmounted(() => { words.value = [] })
         <button class="nc-btn nc-btn--danger-solid nc-btn--block nc-u-mt-3" :disabled="!canClear || busy" @click="doClear">
           {{ busy ? t('clear.step2.clearing') : t('clear.step2.clearAll') }}
         </button>
-        <p v-if="busy" class="nc-hint nc-u-mt-2 nc-clear-busy" role="status" aria-live="polite">清除中 · 正在清除本机数据…</p>
+        <p v-if="busy" class="nc-hint nc-u-mt-2 nc-clear-busy" role="status" aria-live="polite">{{ t('clear.step2.busyStatus') }}</p>
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-3" @click="router.back()">{{ t('common.cancel') }}</button>
 
         <div class="nc-honest nc-u-mt-5">

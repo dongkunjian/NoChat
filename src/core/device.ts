@@ -26,6 +26,15 @@ export function deviceType(): DeviceInfo['type'] {
   return 'desktop'
 }
 
+/**
+ * 本机是否允许「新建身份」：只有手机可以。
+ * PC / 平板是消费端：只能接入已有身份（登录码接入 / 输入 12 词身份码），不能在本地生成新身份。
+ * 2026-12-15 全局画布审查：PC/平板设计帧大量出现「新建身份 / 生成 12 个词」，代码侧补硬闸。
+ */
+export function canCreateIdentity(): boolean {
+  return deviceType() === 'phone'
+}
+
 function defaultDeviceName(type: DeviceInfo['type']): string {
   return type === 'phone' ? '我的手机' : type === 'tablet' ? '我的平板' : '我的电脑'
 }
