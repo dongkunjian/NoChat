@@ -42,6 +42,13 @@ onMounted(() => {
           class="nc-choice" :class="{ 'nc-choice--on': themePref === o.value }"
           @click="chooseTheme(o.value)">{{ o.label }}</button>
       </div>
+      <div class="nc-section-label">字体</div>
+      <div class="nc-cellgrp">
+        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/settings/font')">
+          <span>字体大小</span>
+          <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
+        </div>
+      </div>
     </div>
   </section>
 </template>
