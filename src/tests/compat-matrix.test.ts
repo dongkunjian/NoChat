@@ -51,11 +51,11 @@ const LINUX_CHROME =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 const MATRIX: Row[] = [
-  { name: 'iPhone / iOS 17 Safari', ua: IPHONE_17, touchPoints: 5, kind: 'phone', landingNoIdentity: '/identity', landingWithIdentity: '/messages' },
-  { name: 'iPhone / iOS 12 Safari（低版本）', ua: IPHONE_12, touchPoints: 5, kind: 'phone', landingNoIdentity: '/identity', landingWithIdentity: '/messages' },
-  { name: 'Android 手机 Chrome', ua: ANDROID_PHONE, touchPoints: 5, kind: 'phone', landingNoIdentity: '/identity', landingWithIdentity: '/messages' },
-  { name: 'Android WebView（App 内嵌）', ua: ANDROID_WEBVIEW, touchPoints: 5, kind: 'phone', landingNoIdentity: '/identity', landingWithIdentity: '/messages' },
-  { name: 'HarmonyOS 手机 ArkWeb', ua: HARMONY_PHONE, touchPoints: 5, kind: 'phone', landingNoIdentity: '/identity', landingWithIdentity: '/messages' },
+  { name: 'iPhone / iOS 17 Safari', ua: IPHONE_17, touchPoints: 5, kind: 'phone', landingNoIdentity: '/install', landingWithIdentity: '/messages' },
+  { name: 'iPhone / iOS 12 Safari（低版本）', ua: IPHONE_12, touchPoints: 5, kind: 'phone', landingNoIdentity: '/install', landingWithIdentity: '/messages' },
+  { name: 'Android 手机 Chrome', ua: ANDROID_PHONE, touchPoints: 5, kind: 'phone', landingNoIdentity: '/install', landingWithIdentity: '/messages' },
+  { name: 'Android WebView（App 内嵌）', ua: ANDROID_WEBVIEW, touchPoints: 5, kind: 'phone', landingNoIdentity: '/install', landingWithIdentity: '/messages' },
+  { name: 'HarmonyOS 手机 ArkWeb', ua: HARMONY_PHONE, touchPoints: 5, kind: 'phone', landingNoIdentity: '/install', landingWithIdentity: '/messages' },
   { name: 'iPad / iPadOS Safari', ua: IPAD_17, touchPoints: 5, kind: 'tablet', landingNoIdentity: '/add-device', landingWithIdentity: '/tablet' },
   { name: 'iPadOS 13+ 伪装 Macintosh + 多点触控', ua: IPADOS_AS_MAC, touchPoints: 5, kind: 'tablet', landingNoIdentity: '/add-device', landingWithIdentity: '/tablet' },
   { name: 'Android 平板 Chrome', ua: ANDROID_TABLET, touchPoints: 5, kind: 'tablet', landingNoIdentity: '/add-device', landingWithIdentity: '/tablet' },
@@ -98,7 +98,8 @@ describe('三端兼容矩阵 · deviceType 与 resolveLanding 必须同口径', 
   it('只有手机在无身份时才进身份创建/恢复页', () => {
     for (const row of MATRIX.filter(r => r.kind === 'phone')) {
       setUA(row.ua, row.touchPoints)
-      expect(resolveLanding(false, row.ua), row.name).toBe('/identity')
+      expect(resolveLanding(false, row.ua), row.name).toBe('/install')
+      expect(resolveLanding(false, row.ua, false, true), row.name + ' 独立窗口').toBe('/identity')
     }
   })
 

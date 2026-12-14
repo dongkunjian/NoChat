@@ -1,102 +1,116 @@
 <script setup lang="ts">
 import NcIcon from '../components/NcIcon.vue'
-// 身份生成页 · 画布 #identity（01 篇 S03）
-// logo 70/radius 16、h2 22「创建/登录身份」、两行 tag 14-1.7、主按钮「创建身份」、
-// 次按钮「我已有身份」、底部版本号「NoChat vX.Y.Z」（版本读构建注入，不写死）。
-// 画布 caption 硬口径：身份只在这台手机上生成；已有身份走「接入」，本机不出码。
+// 身份入口页 · 严格对齐画布 **NC-147｜浅色｜身份入口**（2026-12-14 重做）
+//
+// 画布实测（390×844，图层坐标直接换算成 CSS）：
+//   logo      70×70  @ y150
+//   标题      22px  @ y254「创建或接入身份」
+//   副标题    14px/22 @ y292、y314 两行（#5f6772）
+//   主按钮    326×48 @ y406 底 #2f6fed 白字 16-600，**无图标**
+//   次按钮    326×48 @ y464 底 #ededed 深字 16-600，**无图标**
+//   提示行    12px  @ y546（#7e858f）「已有 12 个词，或旧设备还在手上，都可以接进来。」
+//   说明卡    342×92 @ y584 白底 1px 描边，18px 盾牌图标 + 两行 12px（#5f6772）
+//   版本号    12px  @ y790 居中（#7e858f）
+//
+// 与旧版的差别（老板 2026-12-14 指出）：旧版两个按钮都带图标、次按钮是白底蓝字描边、
+// 且缺「12 个词」提示行与安全说明卡 —— 全部按画布改掉。铁律：按钮内不放图标。
 import { useRouter } from 'vue-router'
 import { VERSION } from '../core/update'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const logoSrc = (window as any).__NC_LOGO__ || (import.meta.env.BASE_URL + 'nc-logo-vector.svg')
 
 function create() { router.push('/identity/create') }
-/** 我已有身份 → 接入已有身份（选扫描 / 输入身份码） */
+/** 已有身份 → 接入（选扫描 / 输入身份码），本机不出码 */
 function existing() { router.push('/identity/restore') }
 </script>
 
 <template>
   <section class="nc-page nc-page--list identity">
     <img class="identity__logo" :src="logoSrc" alt="NoChat" />
-    <h2 class="identity__h2">{{ t('identity.create.title') }}</h2>
-    <div class="identity__tag">
-      {{ t('identity.create.desc') }}
-    </div>
 
-    <button class="identity__main" @click="create">
-      <NcIcon name="user" :size="20" />
-      {{ t('identity.create.cta') }}
-    </button>
-    <button class="identity__sub" @click="existing">
-      <NcIcon name="key-round" :size="20" />
-      {{ t('identity.create.have') }}
-    </button>
+    <h2 class="identity__h2">{{ t('identity.create.title') }}</h2>
+    <p class="identity__tag">{{ t('identity.create.desc') }}</p>
+
+    <button class="identity__main" @click="create">{{ t('identity.create.cta') }}</button>
+    <button class="identity__sub" @click="existing">{{ t('identity.create.have') }}</button>
+
+    <p class="identity__hint">{{ t('identity.create.hint') }}</p>
+
+    <div class="identity__note">
+      <NcIcon name="shield" :size="18" class="identity__note-ico" />
+      <div class="identity__note-body">
+        <span>{{ t('identity.create.note1') }}</span>
+        <span>{{ t('identity.create.note2') }}</span>
+      </div>
+    </div>
 
     <div class="identity__version">{{ t('identity.version', { version: VERSION }) }}</div>
   </section>
 </template>
 
 <style scoped>
-/* 画布 .identity：底 --list-bg、padding 80 30 30、居中列 */
 .identity {
   flex: 1; display: flex; flex-direction: column; align-items: center;
-  padding: 80px 30px 30px; text-align: center;
+  /* 画布 y150 减去设计稿状态栏 44 = 106 */
+  padding: 106px 24px 24px; background: var(--bg); text-align: center;
 }
-.identity__logo { width: 70px; height: 70px; border-radius: 12px; flex: none; }
-.identity__h2 { margin: 22px 0 10px; font-size: var(--font-xl); font-weight: 700; color: var(--text); }
+
+.identity__logo { width: 70px; height: 70px; border-radius: 16px; flex: none; }
+
+/* y254：logo 底 220 + 34 */
+.identity__h2 {
+  margin: 34px 0 0; font-size: 22px; line-height: 29px; font-weight: 700;
+  color: var(--text); letter-spacing: 0;
+}
+
+/* y292：标题底 283 + 9；两行，宽 308 居中 */
 .identity__tag {
-  font-size: 14px; color: var(--text-secondary);
-  line-height: 1.7; margin-bottom: 36px; text-align: center;
+  margin: 9px 0 0; max-width: 308px;
+  font-size: 14px; line-height: 22px; color: var(--text-secondary);
 }
 
-/* 画布 .identity .btn-main：radius 12、padding 15、16-600、gap 8 */
+/* y406：副标题底 332 + 74；326 宽 = 342 - 8×2 */
 .identity__main {
-  width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
-  background: var(--primary); color: var(--on-primary); border: none;
-  border-radius: 12px; padding: 15px; font-size: var(--font-md); font-weight: 600;
-  cursor: pointer; font-family: inherit;
+  width: calc(100% - 16px); min-height: 48px; margin-top: 74px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary); color: var(--on-primary);
+  border: none; border-radius: 12px;
+  font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer;
 }
-.identity__main svg { width: 19px; height: 19px; }
 
-/* 画布 .identity .btn-sub：底 --card-bg、--brand-deep 字、品牌描边、radius 12、margin-top 12 */
+/* y464：主按钮底 454 + 10 */
 .identity__sub {
-  width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
-  margin-top: 12px; background: var(--surface); color: var(--primary-deep);
-  border: 1px solid var(--brand-line); border-radius: 12px;
-  padding: 14px; font-size: 15px; cursor: pointer; font-family: inherit;
+  width: calc(100% - 16px); min-height: 48px; margin-top: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: #ededed; color: var(--text);
+  border: none; border-radius: 12px;
+  font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer;
 }
-.identity__sub svg { width: 18px; height: 18px; }
 
-/* 画布 .identity .version：margin-top auto、padding-top 28、12px、--text-3 */
+/* y546：次按钮底 512 + 34 */
+.identity__hint {
+  margin: 34px 0 0; max-width: 274px;
+  font-size: 12px; line-height: 16px; color: var(--text-tertiary);
+}
+
+/* y584：提示行底 562 + 22；342×92，白底 1px 描边。
+   内边距按画布量：左 15 / 右 10 / 上下 18，图标 18 + 间距 11 → 文案区正好 288 宽（设计稿两行）。 */
+.identity__note {
+  width: 100%; min-height: 92px; margin-top: 22px; padding: 18px 10px 18px 15px;
+  display: flex; align-items: flex-start; gap: 11px; text-align: left;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+}
+.identity__note-ico { flex: none; color: var(--primary); margin-top: 1px; }
+.identity__note-body {
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: 12px; line-height: 16px; color: var(--text-secondary);
+}
+
 .identity__version {
   margin-top: auto; padding-top: 28px;
-  font-size: var(--font-xs); color: var(--text-tertiary); letter-spacing: .5px;
+  font-size: 12px; color: var(--text-tertiary); letter-spacing: .5px;
 }
-
-/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
-.nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
-.nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
-.nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
-.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
-.nc-cellgrp { border-radius: 12px; overflow: hidden; }
-.nc-cell { min-height: 52px; font-size: 15px; }
-.nc-cell__ico { color: var(--text-secondary); }
-.nc-cell__chev { color: var(--text-tertiary); }
-.nc-cell__value { color: var(--text-secondary); font-size: 13px; }
-.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
-.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-.nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
-.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
-.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
-.nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
-.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
-
-.identity { padding: 72px 24px 24px; background: var(--bg); }
-.identity__h2 { font-size: 24px; font-weight: 600; color: var(--text); }
-.identity__tag { font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
-.identity__main { min-height: 48px; border-radius: 8px; }
-.identity__sub { min-height: 48px; border-radius: 8px; color: var(--primary); border-color: var(--border); }
-.identity__version { font-size: 12px; color: var(--text-tertiary); }
 </style>

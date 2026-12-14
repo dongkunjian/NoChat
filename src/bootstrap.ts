@@ -3,6 +3,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
+import { runCacheGuard } from './core/cache-guard'
 import router from './router'
 import './styles/theme.css'
 import { i18n } from './i18n' // i18n 挂载：唯一一处入口修改，视图模板不动
@@ -35,3 +36,7 @@ if ('serviceWorker' in navigator) {
     })()
   })
 }
+
+// 层 2：缓存自愈（2026-12-14）：服务器版本比本包新 → 清 Cache Storage + 反注册旧 SW + 重载一次。
+// 目的：手机上删掉桌面图标后再用浏览器打开，不会还跑着旧包里的旧落地逻辑。
+void runCacheGuard()

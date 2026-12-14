@@ -8,9 +8,9 @@ import router from '../router'
 // me-phrase-reveal 全部废除；加好友汇聚页改成直接落 NC号页。
 // 原始 59 条契约 − 6 条废除 + settings-font 字体页 = 55 条；
 // 名字与路径不能重，兼容重定向不挤进契约里。
-describe('路由总表 · 67 条契约', () => {
-  it('恰好 67 条（55 条原契约 + 社交 9 页 + 视频号 3 页）', () => {
-    expect(ROUTE_SPECS.length).toBe(67)
+describe('路由总表 · 68 条契约', () => {
+  it('恰好 68 条（55 条原契约 + 社交 9 页 + 视频号 3 页 + 安装入口 1 页）', () => {
+    expect(ROUTE_SPECS.length).toBe(68)
   })
 
   it('废除路由确实不存在（welcome/lock/unlock/logout/identity-scan/me-phrase-reveal）', () => {
@@ -187,7 +187,8 @@ describe('锁屏已废除 · 死路由全部落地到身份入口', () => {
 describe('首启落地分家 · 老板 2026-12-12 定案', () => {
   it('无身份：手机 → 创建/恢复身份页，PC/平板 → 设备登录页（不再有欢迎页）', () => {
     expect(resolveLanding(false, '')).toBe('/add-device')
-    expect(resolveLanding(false, 'Mozilla/5.0 (iPhone)')).toBe('/identity')
+    expect(resolveLanding(false, 'Mozilla/5.0 (iPhone)')).toBe('/install')
+    expect(resolveLanding(false, 'Mozilla/5.0 (iPhone)', false, true)).toBe('/identity')
     expect(resolveLanding(false, 'Mozilla/5.0 (Windows NT 10.0)')).toBe('/add-device')
     expect(resolveLanding(false, 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)')).toBe('/add-device')
   })

@@ -7,7 +7,7 @@ const v = String(pkg.version || '').replace(/^v/, '')
 if (!/^\d+\.\d+\.\d+/.test(v)) throw new Error('invalid package version: ' + v)
 
 const vj = 'public/version.json'
-const old = existsSync(vj) ? JSON.parse(readFileSync(vj, 'utf8')) : {}
+const old = existsSync(vj) ? JSON.parse(readFileSync(vj, 'utf8').replace(/^\uFEFF/, '')) : {}
 writeFileSync(vj, JSON.stringify({ ...old, version: v }, null, 2) + '\n')
 
 const up = 'src/core/update.ts'

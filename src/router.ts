@@ -7,10 +7,13 @@ import { useAppStore } from './stores/app'
  * 有身份按微信式三端分流——手机进两栏消息壳 /messages，平板进平板整页 /tablet，桌面进 PC 三栏 /pc。
  * UA 判定与 core/device.ts::deviceType 保持一致（iPad/Tablet 优先于 Mobile）。
  */
-export function resolveLanding(hasIdentity: boolean, ua: string, touchTablet = false): string {
+export function resolveLanding(hasIdentity: boolean, ua: string, touchTablet = false, standalone = false): string {
   if (!hasIdentity) {
     if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || touchTablet) return '/add-device'
-    if (/Android|iPhone|iPod|Mobile/i.test(ua)) return '/identity'
+    // 2026-12-14 老板实测：手机上删掉桌面图标后，用浏览器打开站点会直接落到「创建身份」，
+    // 用户以为身份丢了（其实身份在已装的 App 里）。规矩：手机 + 无身份 + **不在独立窗口**里
+    // 一律先进「安装/更新入口页 /install」，由用户自己选：装到桌面 / 打开已装的 App / 创建 / 接入。
+    if (/Android|iPhone|iPod|Mobile/i.test(ua)) return standalone ? '/identity' : '/install'
     return '/add-device'
   }
   if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || touchTablet) return '/tablet'
@@ -22,8 +25,22 @@ export function resolveLanding(hasIdentity: boolean, ua: string, touchTablet = f
  * 新统一入口（批次 4）：有身份一律进 /messages，由 useLayout 按视口宽度选 phone/tablet/pc 壳。
  * 老的 /pc、/tablet 整页仍注册可达（书签兼容），但不再作为首启落点。
  */
-export function resolveEntry(hasIdentity: boolean, ua: string, touchTablet = false): string {
-  if (!hasIdentity) return resolveLanding(false, ua, touchTablet)
+/**
+ * 是否运行在「装到桌面」的独立窗口里（PWA standalone / iOS 主屏图标）。
+ * 2026-12-14 老板实测：手机上删掉桌面图标后用浏览器打开站点，会直接落到「创建身份」，
+ * 用户以为身份丢了（其实身份在已装的 App 里）。分家靠这个判断。
+ */
+export function isStandaloneShell(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    if (window.matchMedia?.('(display-mode: standalone)').matches) return true
+    if (window.matchMedia?.('(display-mode: fullscreen)').matches) return true
+  } catch { /* 老浏览器没有 matchMedia */ }
+  return (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+}
+
+export function resolveEntry(hasIdentity: boolean, ua: string, touchTablet = false, standalone = false): string {
+  if (!hasIdentity) return resolveLanding(false, ua, touchTablet, standalone)
   return '/messages'
 }
 
@@ -34,7 +51,7 @@ function landingRoute(): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
   const touchTablet = typeof navigator !== 'undefined' && /Macintosh/i.test(ua)
     && (navigator as Navigator & { maxTouchPoints?: number }).maxTouchPoints > 1
-  return resolveEntry(hasIdentity, ua, touchTablet)
+  return resolveEntry(hasIdentity, ua, touchTablet, isStandaloneShell())
 }
 
 // 路由总表：与 docs/dev-spec/02-前端架构规格.md §3.2（59 条）逐条对齐。
@@ -78,6 +95,8 @@ export const ROUTE_SPECS: RouteSpec[] = [
   // 手机唯一身份源头：/identity 创建或恢复；PC/平板 /add-device 只出登录码等手机扫。
   // 加好友只留两路：面对面扫码（/add-friend/scan 全屏相机）+ NC号（/add-friend/no）。
   { name: 'identity', path: '/identity', shell: 'B', component: () => import('./views/IdentityView.vue') },
+  // 安装/更新入口（2026-12-14）：手机浏览器里无身份时先来这，别直接把人推到「创建身份」。
+  { name: 'install', path: '/install', shell: 'B', component: () => import('./views/InstallView.vue') },
   { name: 'identity-create', path: '/identity/create', shell: 'O', component: () => import('./views/IdentityCreateView.vue') },
   // 第二波没有产出 IdentityRestoreView：恢复入口仍由 recovery 页承担（identity-restore 只做路径别名）
   { name: 'identity-restore', path: '/identity/restore', shell: 'O', redirectTo: '/recovery', pending: 'IdentityRestoreView' },
@@ -189,6 +208,7 @@ function groupRedirect(from: string) {
  */
 export const ROUTE_TITLES: Record<string, string> = {
   identity: '你的身份',
+  install: '安装 NoChat',
   'identity-create': '创建身份',
   'identity-restore': '找回身份',
   'identity-input': '输入身份码',

@@ -150,7 +150,7 @@ const showRecovery = computed(() => route.path.startsWith('/recovery') || route.
 const showGrant = computed(() => route.path.startsWith('/add-device') && !!route.query.s)
 // 全屏独立壳（02 篇 §3.2 形态 B）：锁屏 / 唤醒 / 退出 / 通话，不套主壳、不带侧栏与 TabBar。
 // 锁屏路由必须能在没有身份的冷启动下直接渲染，否则守卫跳过来会撞成白屏。
-const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true || route.path.startsWith('/recovery') || route.path === '/add-friend/scan')
+const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true || route.path.startsWith('/recovery') || route.path === '/add-friend/scan' || route.path === '/identity/create' || route.path === '/identity/input' || route.path === '/invite')
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
 
 async function copyPhrase() {
@@ -256,7 +256,7 @@ onMounted(async () => {
       const stuckOnEntry = (route.path === '/identity' || route.path === '/add-device')
         && !store.deviceRemoved && !route.query.s
       if (stuckOnEntry) router.replace(resolveEntry(true, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1))
-    } else if (!['/identity', '/add-device', '/recovery'].some(x => route.path.startsWith(x))) {
+    } else if (!['/identity', '/add-device', '/recovery', '/install'].some(x => route.path.startsWith(x))) {
       // 带上 query（如邀请码 ?c=）：建完身份 enterMain 还要靠它续上加好友流程
       router.replace({ path: resolveLanding(false, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1), query: route.query })
     }
