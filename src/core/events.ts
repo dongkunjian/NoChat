@@ -117,6 +117,28 @@ export function circleChunkTags(p: {
     versionTag()
   ]
 }
+/** 1024 短视频清单：q=取件暗号，o=作者，k=片数，t=时长秒，x=过期 Unix 秒 */
+export function circleVideoManifestTags(p: {
+  q: string; author: string; chunks: number; durationSec: number; expireAtSec: number
+}): string[][] {
+  return [
+    [TAGS.query, p.q], [TAGS.owner, p.author],
+    [TAGS.threshold, String(p.chunks)], [TAGS.topic, String(p.durationSec)],
+    [TAGS.expire, String(p.expireAtSec)], versionTag()
+  ]
+}
+
+/** 1025 短视频分片：q + o + s="i/n" + h=前16hex + x=过期 Unix 秒 */
+export function circleVideoChunkTags(p: {
+  q: string; author: string; index: number; total: number; hash16: string; expireAtSec: number
+}): string[][] {
+  return [
+    [TAGS.query, p.q], [TAGS.owner, p.author],
+    [TAGS.shard, p.index + "/" + p.total], [TAGS.hash, p.hash16],
+    [TAGS.expire, String(p.expireAtSec)], versionTag()
+  ]
+}
+
 /** 1023 取件请求：have 只放 content，不占标签字母 */
 export function circleFetchTags(q: string): string[][] {
   return [[TAGS.query, q], versionTag()]

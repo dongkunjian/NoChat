@@ -1,110 +1,79 @@
 <script setup lang="ts">
 import NcIcon from '../components/NcIcon.vue'
-// 网络与转话站（02 篇 §3.2 第 54 条 / §8.4 / §8.8；画布没有独立锚点）
+// 网络与转话站（P1：只显个数，不显任何 URL）
 //
-// 这一屏要回答三件事，且都不能糊：
-//   1. 现在连上了没有 —— 三色状态点 + 「x/y 条在线」，2 秒刷新一次；
-//   2. 境内/近场路由是否可用 —— 分布式可达：靠用户自助添加中继 + 公共种子中继 + P2P 直连，
-//      没有任何主体办 ICP 的义务；ICP 只是个别节点的可选展示信息，不作为启用门槛；
-//   3. 这条挂了怎么办 —— 列出每个节点 + 失败时给「换一个」。
-//
-// 视图不许 import core，所有默认池/体检结果都由 store 出（relayPool / relayPresets /
-// relayGaps / domesticRelayReady / failoverRelay）。
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+// 目标（老板原话）："转话站只显个数，所有的网址必须隐藏且加密"。
+// - 地址 AES-GCM 加密存 IndexedDB（core/db.ts relay-vault），UI 只读条数；
+// - 进阶设置可手动添加中继，添加后同样只存密文、列表不显明文；
+// - 诚实边界：加密防翻本地存储/抓静态包，防不了 F12 看运行时 WebSocket URL。
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { relay } from '../core/relay'
-import type { RelayHealth, RelayStatus } from '../core/relay'
-import type { RelayPreset } from '../core/config'
+import type { RelayStatus } from '../core/relay'
+import { getRelayCount, addRelay } from '../core/relay-vault'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
-const health = ref<RelayHealth[]>([])
 const status = ref<RelayStatus>(relay.getStatus())
 const counts = ref(relay.getStatusCounts())
+const relayCount = ref(0)
 const toast = ref('')
+const advanced = ref(false)
+const newRelay = ref('')
+const adding = ref(false)
 let timer: ReturnType<typeof setInterval> | null = null
 
-const presets = computed<RelayPreset[]>(() => store.relayPresets())
-const gaps = computed<string[]>(() => store.relayGaps())
-const domesticReady = computed(() => store.domesticRelayReady())
-
-/** 每个节点一行：预置信息（境内/境外、实测）+ 实时健康度/失败原因 */
-const rows = computed(() => presets.value.map(p => {
-  const h = health.value.find(x => x.url === p.url)
-  return {
-    preset: p,
-    state: h?.state ?? 'offline',
-    reason: h?.reason ?? '',
-    verified: p.verified,
-    reconnectCount: h?.reconnectCount ?? 0
-  }
-}))
-
-const statusText = computed(() => {
-  if (status.value === 'connected') return t('network.status.connected', { online: counts.value.online, total: counts.value.total })
-  if (status.value === 'partial') return t('network.status.partial', { online: counts.value.online, total: counts.value.total })
-  if (status.value === 'connecting') return t('network.status.connecting')
-  return t('network.status.offline')
-})
 const statusDot = computed(() => {
   if (status.value === 'connected') return 'nc-relay-dot--ok'
   if (status.value === 'partial' || status.value === 'connecting') return 'nc-relay-dot--wait'
   return 'nc-relay-dot--off'
 })
-
-function stateText(s: RelayHealth['state']) {
-  if (s === 'connected') return t('network.node.online')
-  if (s === 'connecting') return t('network.node.connecting')
+const statusText = computed(() => {
+  const { online, total } = counts.value
+  if (status.value === 'connected') return t('network.status.connected', { online, total })
+  if (status.value === 'partial') return t('network.status.partial', { online, total })
+  if (status.value === 'connecting') return t('network.status.connecting')
   return t('network.status.offline')
-}
-function stateDot(s: RelayHealth['state']) {
-  if (s === 'connected') return 'nc-relay-dot--ok'
-  if (s === 'connecting') return 'nc-relay-dot--wait'
-  return 'nc-relay-dot--off'
-}
-
-/** 节点短名：wss://relay.damus.io → relay.damus.io */
-function hostOf(url: string) {
-  return url.replace(/^wss?:\/\//, '').replace(/\/.*$/, '')
-}
+})
 
 function flash(msg: string) {
   toast.value = msg
-  setTimeout(() => { if (toast.value === msg) toast.value = '' }, 3200)
+  setTimeout(() => { if (toast.value === msg) toast.value = '' }, 3000)
 }
 
-function refresh() {
-  health.value = relay.getHealth()
+async function refresh() {
   status.value = relay.getStatus()
   counts.value = relay.getStatusCounts()
+  relayCount.value = await getRelayCount()
 }
 
 function retry() {
-  // 立刻清退避重建连接；只 configure 不建连，按钮点了等于没点
   relay.reconnect()
   store.configureRelay()
-  refresh()
   setTimeout(refresh, 300)
   flash(t('network.retry.toast'))
 }
 
-/** 换一个：真正切到下一条候选节点，不能再只弹提示不动作。 */
-function switchAway(url: string) {
-  const next = store.failoverRelay(url, [])
-  if (!next) { flash(t('network.switch.empty')); return }
-  relay.switchRelay(url, next.url)
-  refresh()
-  setTimeout(refresh, 300)
-  flash(t('network.switch.done', { host: hostOf(next.url) }))
+async function doAdd() {
+  if (adding.value) return
+  adding.value = true
+  try {
+    const ok = await addRelay(newRelay.value)
+    if (!ok) { flash(t('network.add.invalid')); return }
+    newRelay.value = ''
+    await refresh()
+    store.configureRelay()
+    flash(t('network.add.done'))
+  } finally { adding.value = false }
 }
 
 onMounted(() => {
-  refresh()
-  timer = setInterval(refresh, 2000)
+  void refresh()
+  timer = setInterval(() => { void refresh() }, 2000)
 })
 onUnmounted(() => { if (timer) clearInterval(timer) })
 </script>
@@ -112,7 +81,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 <template>
   <section class="nc-page nc-page--form">
     <header class="nc-header nc-header--center">
-      <button class="nc-icon-btn" aria-label="返回" @click="router.back()">
+      <button class="nc-icon-btn" :aria-label="t('aria.back')" @click="router.back()">
         <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('network.title') }}</span>
@@ -120,7 +89,6 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     </header>
 
     <div class="nc-page__body nc-page__scroll w-body">
-      <!-- 总状态 -->
       <div class="nc-cellgrp">
         <div class="nc-cell">
           <span class="nc-cell__label">{{ t('network.status.label') }}</span>
@@ -128,43 +96,31 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
             <span class="nc-relay-dot" :class="statusDot"></span>{{ statusText }}
           </span>
         </div>
+        <!-- P1：只显个数，不显任何地址 -->
         <div class="nc-cell">
-          <span class="nc-cell__label">{{ t('network.domestic.label') }}</span>
-          <span class="nc-cell__value">{{ domesticReady ? t('network.domestic.enabled') : t('network.domestic.disabled') }}</span>
-        </div>
-      </div>
-
-      <!-- 节点清单 -->
-      <div class="nc-cellgrp">
-        <div v-for="r in rows" :key="r.preset.url" class="nc-cell w-node">
-          <span class="w-node__main">
-            <span class="w-node__host">
-              <span class="nc-relay-dot" :class="stateDot(r.state)"></span>{{ hostOf(r.preset.url) }}
-            </span>
-            <span class="w-node__meta">
-              {{ r.preset.region === 'cn' ? t('network.region.cn') : t('network.region.overseas') }}
-              <template v-if="r.preset.region === 'cn'">
-                · {{ r.preset.icp ? t('network.node.filing', { icp: r.preset.icp }) : t('network.node.selfBuilt') }}
-              </template>
-              · {{ stateText(r.state) }}<template v-if="r.verified"> · 已实测可达</template><template v-if="r.state === 'offline' && r.reason"> · {{ r.reason }}</template>
-            </span>
-          </span>
-          <button v-if="r.state !== 'connected'" class="nc-cell__act" @click="switchAway(r.preset.url)">{{ t('network.node.switch') }}</button>
+          <span class="nc-cell__label">{{ t('network.count.label') }}</span>
+          <span class="nc-cell__value">{{ t('network.count.value', { n: relayCount }) }}</span>
         </div>
       </div>
 
       <button class="nc-btn nc-btn--secondary nc-btn--block" @click="retry">{{ t('network.reconnect') }}</button>
 
-      <!-- 体检缺口：路由冗余不足时如实说出来（分布式口径，不查 ICP） -->
-      <div v-if="gaps.length" class="w-gap">
-        <p v-for="g in gaps" :key="g" class="w-gap__line">{{ g }}</p>
-        <p class="w-gap__line">{{ t('network.gap.notice') }}</p>
+      <!-- 进阶设置：手动添加中继（折叠） -->
+      <button class="w-advanced-toggle" type="button" @click="advanced = !advanced">
+        {{ advanced ? '−' : '+' }} {{ t('network.add.title') }}
+      </button>
+      <div v-if="advanced" class="w-advanced">
+        <input v-model="newRelay" class="nc-input" :placeholder="t('network.add.placeholder')" @keyup.enter="doAdd" />
+        <button class="nc-btn nc-btn--primary nc-btn--sm" :disabled="adding || !newRelay.trim()" @click="doAdd">
+          {{ adding ? t('common.loading') : t('network.add.cta') }}
+        </button>
+        <p class="w-hint">{{ t('network.add.hint') }}</p>
       </div>
 
       <div class="nc-honest nc-u-mt-4">
         <p class="nc-honest__lead">{{ t('network.honest.lead') }}</p>
         <p>{{ t('network.honest.relay') }}</p>
-        <p>{{ t('network.honest.failover') }}</p>
+        <p>{{ t('network.honest.encrypted') }}</p>
       </div>
     </div>
 
@@ -173,46 +129,17 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 </template>
 
 <style scoped>
-/* 画布 .formpage：底 --form-bg、padding 16 */
 .w-body { padding: 16px; }
-
-/* 节点行：上下两行（地址 + 元信息），右侧留按钮 */
-.w-node { align-items: flex-start; gap: 10px; }
-.w-node__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.w-node__host {
-  display: flex; align-items: center;
-  font-size: 15px; color: var(--text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.w-node__meta { font-size: 12px; color: var(--text-tertiary); }
-
-/* 体检缺口提示条：画布 .banner--warn 的语义色，这里只做文字块 */
-.w-gap {
-  margin-top: 12px; padding: 12px 14px;
-  background: var(--danger-soft); border: 1px solid var(--danger-border); border-radius: 12px;
-  font-size: 13px; line-height: 1.6; color: var(--danger-ink);
-}
-.w-gap__line { margin: 0 0 6px; }
-.w-gap__line:last-child { margin-bottom: 0; }
-
-/* UI 接线批次3：顶栏 / 列表 / 按钮统一走设计 Token */
+.w-advanced-toggle { display: block; width: 100%; margin-top: 16px; padding: 8px 0; border: 0; background: transparent; color: var(--text-tertiary); font-size: 13px; text-align: left; cursor: pointer; }
+.w-advanced { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border: 1px solid var(--row-line); border-radius: 10px; background: var(--surface-tint); }
+.w-advanced .nc-input { flex: 1; min-width: 200px; }
+.w-hint { width: 100%; margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-tertiary); }
 .nc-header { min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--row-line); }
 .nc-header__title { font-size: 17px; font-weight: 600; color: var(--text); }
 .nc-icon-btn { min-width: 44px; min-height: 44px; color: var(--text); }
-.nc-section-label { margin: 16px 0 8px; font-size: 12px; color: var(--text-secondary); }
 .nc-cellgrp { border-radius: 12px; overflow: hidden; }
 .nc-cell { min-height: 52px; font-size: 15px; }
-.nc-cell__ico { color: var(--text-secondary); }
-.nc-cell__chev { color: var(--text-tertiary); }
 .nc-cell__value { color: var(--text-secondary); font-size: 13px; }
-.nc-choice { display: block; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); color: var(--text); font-size: 16px; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit; }
-.nc-choice--on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .nc-btn { min-height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; }
-.nc-dev-lead { font-size: 20px; font-weight: 600; color: var(--text); }
-.nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
 .nc-input, .nc-textarea { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; min-height: 46px; }
-.nc-sheet { border-radius: 12px; border: 1px solid var(--border); }
-
-.w-body { padding: 16px; }
-.nc-banner { border-radius: 8px; font-size: 13px; }
 </style>

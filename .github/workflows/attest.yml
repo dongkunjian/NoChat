@@ -1,0 +1,29 @@
+name: Attest build provenance
+
+on:
+  push:
+    branches: [main, dev, gh-pages]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/sync-version.mjs
+      - run: pnpm build
+      - name: Attest dist artifacts
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'dist/**'

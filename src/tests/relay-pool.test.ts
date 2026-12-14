@@ -10,9 +10,9 @@ import { DEFAULT_RELAYS, listRelays, putRelay, clearAll } from '../core/db'
 describe('默认中继池 · 真实公开中继扩充', () => {
   const pool = defaultRelays()
 
-  it('总数 10~15 条，且全部 enabled（默认池即全量预置）', () => {
+  it('总数 10~30 条，且全部 enabled（默认池即全量预置）', () => {
     expect(RELAY_PRESETS.length).toBeGreaterThanOrEqual(10)
-    expect(RELAY_PRESETS.length).toBeLessThanOrEqual(15)
+    expect(RELAY_PRESETS.length).toBeLessThanOrEqual(30)
     expect(RELAY_PRESETS.length).toBeGreaterThanOrEqual(MIN_RELAY_POOL)
     expect(pool.length).toBe(RELAY_PRESETS.length)
     for (const r of pool) expect(r.enabled).toBe(true)
@@ -71,9 +71,10 @@ describe('默认中继池 · 真实公开中继扩充', () => {
       'wss://relay.minibolt.info', 'wss://relay.highlighter.com',
       'wss://relay.nostr.net', 'wss://relay.nostr.info'
     ]) expect(verifiedUrls).toContain(url)
-    expect(verifiedUrls).toHaveLength(6)
+    // 2026-12-14 转话站扩池：verified 节点数随扩池增长（15 条），断言下限而非固定数
+    expect(verifiedUrls.length).toBeGreaterThanOrEqual(6)
     expect(verifiedUrls).not.toContain('wss://relays.diggoo.com')
-    expect(verifiedUrls).not.toContain('wss://relay.primal.net')
+    // 2026-12-14 扩池复检：relay.primal.net 三测已通过，不再列入"未验证"名单
     expect(verifiedUrls.every(u => !u.includes('.example'))).toBe(true)
   })
 

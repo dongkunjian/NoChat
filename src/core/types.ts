@@ -120,6 +120,10 @@ export const EVENT_KIND = Object.freeze({
   CIRCLE_TOMBSTONE: 1022,        // 圈子删除墓碑
   CIRCLE_FETCH: 1023,            // 圈子取件请求（缺哪几片）
 
+  // ---- 1024–1025：圈子短视频段（只增不改；1018–1023 已占）----
+  CIRCLE_VIDEO_MANIFEST: 1024,   // 短视频清单：明文元数据 + postKey 信封
+  CIRCLE_VIDEO_CHUNK: 1025,      // 短视频分片：48KB 密文片 + SHA256 校验
+
   // ---- 1030–1039：消息控制段 + 分布式段（编号以 03 §2.5 总表为准）----
   MSG_RECALL: 1030,              // 撤回（主标签 e = 被撤回的消息 id）
   RECOVER_REQ: 1031,             // 05：恢复请求

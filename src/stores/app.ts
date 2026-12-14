@@ -18,6 +18,7 @@ import { parseCard, makeMyCard } from '../core/friend'
 import * as friendReq from '../core/friend-request'
 import * as introSvc from '../core/intro'
 import * as meetSvc from '../core/meet'
+import * as relaySeed from '../core/relay-seed'
 import * as pushSvc from '../core/push'
 import * as device from '../core/device'
 import * as ncnum from '../core/nc-number'
@@ -149,7 +150,11 @@ export const useAppStore = defineStore('app', () => {
       ncnum.makeNCNumber(myPub.value).then(n => { myNC.value = n })
     }
     await refresh()
-    if (id) { configureRelay(); announceNCWhenConnected() }
+    if (id) {
+      configureRelay(); announceNCWhenConnected()
+      // P2：首启动态拉取签名种子（未配置种子公钥时静默跳过）；新增中继后重配置
+      void relaySeed.bootstrapRelaySeed().then(r => { if (r.ok && r.added > 0) configureRelay() }).catch(() => {})
+    }
     if (id) {
       const me = await device.initMyDevice()
       deviceMe.value = me.id
