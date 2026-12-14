@@ -4,7 +4,7 @@ import NcIcon from '../components/NcIcon.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
-import { MEET_REGIONS, areaOf, splitArea } from '../core/meet-regions'
+import { REGION_ROOTS, secondOptions, thirdOptions, areaOf, splitArea } from '../core/meet-regions'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
@@ -14,6 +14,7 @@ const { t } = useI18n()
 const province = ref('')
 const city = ref('')
 const district = ref('')
+const provinceOptions = REGION_ROOTS
 const alias = ref('')
 const avatar = ref('')
 const bio = ref('')
@@ -30,8 +31,8 @@ const online = computed(() => status.value?.status === 'online')
 const expired = computed(() => status.value?.status === 'expired')
 const hasCard = computed(() => !!status.value?.card)
 const badge = computed(() => store.meetBadge?.total || 0)
-const cityOptions = computed(() => MEET_REGIONS.find(p => p.province === province.value)?.cities || [])
-const districtOptions = computed(() => cityOptions.value.find(c => c.city === city.value)?.districts || [])
+const cityOptions = computed(() => secondOptions(province.value))
+const districtOptions = computed(() => thirdOptions(province.value, city.value))
 const area = computed(() => areaOf(province.value, city.value, district.value))
 const canPublish = computed(() => !!area.value && !!alias.value.trim())
 
@@ -43,9 +44,9 @@ function flash(msg: string) {
 onMounted(async () => {
   await store.meetRefresh()
   const s = splitArea(store.meetArea || '')
-  province.value = s.province
-  city.value = s.city
-  district.value = s.district
+  province.value = s.root
+  city.value = s.second
+  district.value = s.third
   const card = status.value?.card
   if (card) {
     alias.value = card.alias
@@ -164,11 +165,11 @@ async function doConfirm() {
         <div class="nc-meet-setup__selects">
           <select v-model="province" class="nc-input" @change="pickProvince">
             <option value="">{{ t('meet.setup.province') }}</option>
-            <option v-for="p in MEET_REGIONS" :key="p.province" :value="p.province">{{ p.province }}</option>
+            <option v-for="p in provinceOptions" :key="p.name" :value="p.name">{{ p.name }}</option>
           </select>
           <select v-model="city" class="nc-input" :disabled="!province" @change="pickCity">
             <option value="">{{ t('meet.setup.city') }}</option>
-            <option v-for="c in cityOptions" :key="c.city" :value="c.city">{{ c.city }}</option>
+            <option v-for="c in cityOptions" :key="c" :value="c">{{ c }}</option>
           </select>
           <select v-model="district" class="nc-input" :disabled="!city">
             <option value="">{{ t('meet.setup.district') }}</option>
