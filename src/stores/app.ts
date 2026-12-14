@@ -674,7 +674,7 @@ export const useAppStore = defineStore('app', () => {
         const reg = await navigator.serviceWorker.ready.catch(() => null)
         if (reg) {
           await reg.showNotification('NoChat', {
-            body, tag: 'nochat-msg', icon: './nc-round-v5.png', badge: './nc-round-v5.png',
+            body, tag: 'nochat-msg', icon: './nc-round-192.png', badge: './nc-round-192.png',
             data: { url: location.href.split('#')[0] + '#' + path, path }
           } as NotificationOptions)
           return

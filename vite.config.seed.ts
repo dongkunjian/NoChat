@@ -12,7 +12,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       manifestFilename: 'nc-seed-manifest-v5.webmanifest',
-      includeAssets: ['nc-round-v5.png', 'nc-maskable-v5.png'],
+      includeAssets: ['nc-logo-vector.svg'],
       manifest: {
         name: 'NoChat 无聊',
         short_name: 'NoChat',
@@ -22,9 +22,9 @@ export default defineConfig({
         display: 'standalone',
         start_url: './',
         scope: './',
+        // 与主站一致：矢量 SVG（sizes: any）优先；种子页的 manifest 运行时由同一份 SVG 生成
         icons: [
-          { src: 'nc-round-v5.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: 'nc-maskable-v5.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          { src: 'nc-logo-vector.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }
         ]
       },
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['**/nochat-seed.html'], navigateFallback: 'index.html' }

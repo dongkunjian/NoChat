@@ -96,8 +96,9 @@ self.addEventListener('push', (event: PushEvent) => {
   const { title, body } = notifyText(payload)
   const options: NotificationOptions = {
     body,
-    icon: './nc-round-v5.png',
-    badge: './nc-maskable-v5.png',
+    // 2026-12-15 logo 瘦身：通知图标/角标改用 192 PNG（47KB），不再为一条通知拉 179KB/167KB 大图
+    icon: './nc-round-192.png',
+    badge: './nc-round-192.png',
     tag: `nochat-${payload.type}-${payload.sid || ''}`, // 同类型/同会话只弹一条
     requireInteraction: payload.type === 'call', // 来电通知不自动消失
     data: { type: payload.type, eventIds: payload.eventIds || [], route: notifyRoute(payload) }

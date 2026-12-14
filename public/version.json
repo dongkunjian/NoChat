@@ -1,7 +1,7 @@
 {
-  "version": "0.6.11",
+  "version": "0.6.12",
   "protocol": 1,
-  "notes": "本版修「PC / 平板 登录码接入」真正的根因（2026-12-15 线上实证）：主网中继不索引自定义标签，按 #claim 订阅会被直接 CLOSED（unsupported: #claim is not indexed），手机批准的交接载荷投不出去。现在交接事件同时打标准 p 标签、新设备按 #p 订阅（会话绑定仍由 claim 标签兜底），两端核对 6 位核验码不变。配合 0.6.10：登录码页出码前先把中继连上。协议号不变(protocol=1)。",
+  "notes": "本版修复「logo 加载极慢」（2026-12-15 老板反馈）。一、主站各端页面 logo 早已统一为设计稿矢量 nc-logo-vector.svg；排查发现离线种子页 nochat-seed.html 仍把 175KB 的 nc-round-v5.png 转成 base64 内联 3 份（favicon / window.__NC_LOGO__ / manifest，共约 690KB），并覆盖全站 logo，导致种子页每个 logo 都在解码大 PNG。现在种子页改用设计稿矢量 SVG（只内联 1 份，favicon 与 manifest 运行时复用同一份），种子文件从 2.76MB 瘦身到 2.07MB。二、Service Worker 预缓存不再携带安装用大 PNG（512/180/maskable，约 390KB），只预缓存矢量 logo；预缓存体积明显下降。三、通知图标/角标从 512/179KB 大图改为 192（47KB）。协议不变(protocol=1)，向后兼容。",
   "downloads": [
     "https://mynochat.github.io/NoChat/"
   ],
