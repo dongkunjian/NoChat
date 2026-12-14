@@ -12,7 +12,7 @@ import type { WireEvent } from './types'
 import { addRelay, loadRelayVault } from './relay-vault'
 
 /** 内置种子签名公钥（hex，32B）。Lead 生成密钥后在此填入；空 = 动态种子未启用。 */
-export const RELAY_SEED_PUBKEY = ''
+export const RELAY_SEED_PUBKEY = 'c5897ac90c0d5850b26bd486f6ff8c999411bcded537097aba9be0ac9a5b07ca'
 
 export interface RelaySeedFile {
   v: 1

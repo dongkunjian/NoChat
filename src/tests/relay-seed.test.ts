@@ -27,4 +27,15 @@ describe('P2 签名中继种子', () => {
     expect(await verifyRelaySeed({ ...seed, sig: '' }, id.edPubHex)).toBe(false)
     expect(await verifyRelaySeed({ ...seed, v: 2 as any }, id.edPubHex)).toBe(false)
   })
+
+  // 2026-12-14：随包发布的种子必须能被内置公钥验签，防止发坏种子（签名/公钥不配套）。
+  it('随包发布的 public/relay-seed.json 能被内置公钥验签通过', async () => {
+    const { readFileSync } = await import('node:fs')
+    const raw = readFileSync('public/relay-seed.json', 'utf8')
+    const seed = JSON.parse(raw) as RelaySeedFile
+    expect(seed.v).toBe(1)
+    expect(seed.urls.length).toBeGreaterThanOrEqual(10)
+    expect(seed.urls.every(u => u.startsWith('wss://'))).toBe(true)
+    expect(await verifyRelaySeed(seed)).toBe(true)
+  })
 })
