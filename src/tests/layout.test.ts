@@ -8,7 +8,7 @@ import AppDetailPane from '../layouts/AppDetailPane.vue'
 import PcShell from '../layouts/PcShell.vue'
 import TabletShell from '../layouts/TabletShell.vue'
 import { resolveEntry } from '../router'
-import { LAYOUT_BREAKPOINTS, resolveLayout, resolvePane } from '../composables/useLayout'
+import { LAYOUT_BREAKPOINTS, LAYOUT_FAMILIES, resolveLayout, resolvePane } from '../composables/useLayout'
 
 const read = (p: string) => readFileSync(p, 'utf8')
 
@@ -217,5 +217,32 @@ describe('壳组件 · 槽位与资料栏', () => {
     expect(w.find('.nc-tab-shell__main .slot-main').exists()).toBe(true)
     expect(w.find('.nc-pc__rail').exists()).toBe(false)
     w.unmount()
+  })
+})
+
+describe('50 个 UI 族 · 全部进三端壳', () => {
+  it('族表恰好 50 条，编号不重复', () => {
+    expect(LAYOUT_FAMILIES).toHaveLength(50)
+    const ids = LAYOUT_FAMILIES.map(f => f.id)
+    expect(new Set(ids).size).toBe(50)
+  })
+
+  it('每一族都有明确归属：裸壳或列表列 + 主区', () => {
+    const bareFamilies = new Set(['29', '30', '33', '34', '35'])
+    for (const f of LAYOUT_FAMILIES) {
+      const path = f.sample.split('?')[0]
+      const pane = resolvePane(path, f.sample.includes('?c='))
+      if (bareFamilies.has(f.id)) {
+        expect(pane.bare, `${f.id} ${f.name} 应裸壳`).toBe(true)
+      } else {
+        expect(pane.bare, `${f.id} ${f.name} 应进三端壳`).toBe(false)
+        expect(pane.list, `${f.id} ${f.name} 列表列`).not.toBe('none')
+      }
+    }
+  })
+
+  it('扫一扫在 PC/平板是裸壳；视频号 7 页也是裸壳', () => {
+    expect(resolvePane('/add-friend/scan').bare).toBe(true)
+    for (const p of ['/v', '/v/pub1', '/v/pub1/q1']) expect(resolvePane(p).bare).toBe(true)
   })
 })

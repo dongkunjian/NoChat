@@ -51,6 +51,8 @@ export function resolveLayout(width: number, device: 'phone' | 'tablet' | 'deskt
 function isBare(path: string): boolean {
   return path === '/v' || path === '/identity' || path === '/recovery' || path === '/add-device'
     || path.startsWith('/call/') || path.startsWith('/v/') || path.startsWith('/identity/')
+    // 扫一扫在 PC/平板是整页相机，不放进三栏主区
+    || path === '/add-friend/scan'
 }
 
 /**
@@ -72,7 +74,7 @@ export function resolvePane(path: string, hasContactQuery = false): PaneConfig {
   if (path.startsWith('/chat/') || path.startsWith('/group/')) {
     return {
       section: 'messages', list: 'messages', listRoute: false,
-      centered: path === '/group/new', aside: false, bare: false,
+      centered: path === '/group/new' || path.startsWith('/group/') || path.startsWith('/chat/'), aside: false, bare: false,
     }
   }
   // 27 圈子详情
@@ -87,7 +89,7 @@ export function resolvePane(path: string, hasContactQuery = false): PaneConfig {
   }
   // 44 广场 / 46 招呼收件箱 / 遇见设置
   if (path.startsWith('/meet')) {
-    return { section: 'meet', list: 'meet', listRoute: false, centered: false, aside: false, bare: false }
+    return { section: 'meet', list: 'meet', listRoute: false, centered: path.startsWith('/meet/u/'), aside: false, bare: false }
   }
   // 11 我 / 12 设置：同一组导航，详情居中
   if (path === '/me' || path.startsWith('/me/') || path.startsWith('/profile')
@@ -106,6 +108,60 @@ export function resolvePane(path: string, hasContactQuery = false): PaneConfig {
     bare: false,
   }
 }
+
+/** 50 个 UI 族（01–56，去掉 05–10；视频号 7 页另计）的三端壳归属样例。 */
+export const LAYOUT_FAMILIES: ReadonlyArray<{ id: string; name: string; sample: string }> = [
+  { id: '01', name: '消息', sample: '/messages' },
+  { id: '02', name: '通讯录', sample: '/contacts' },
+  { id: '03', name: '圈子', sample: '/circle' },
+  { id: '04', name: '设置', sample: '/settings' },
+  { id: '11', name: '我', sample: '/me' },
+  { id: '12', name: '好友详情', sample: '/contacts/pub1' },
+  { id: '13', name: '新的朋友', sample: '/requests' },
+  { id: '14', name: '我的资料', sample: '/me/profile' },
+  { id: '15', name: '我的 NC 号', sample: '/settings/nc' },
+  { id: '16', name: '账号与安全', sample: '/account/security' },
+  { id: '17', name: '隐私', sample: '/privacy' },
+  { id: '18', name: '通知与翻译', sample: '/settings?tab=notify' },
+  { id: '19', name: '外观与字体', sample: '/settings/appearance' },
+  { id: '20', name: '我的设备', sample: '/devices' },
+  { id: '21', name: '群聊会话', sample: '/group/g1' },
+  { id: '22', name: '群资料', sample: '/group/g1/info' },
+  { id: '23', name: '群成员管理', sample: '/group/g1/members' },
+  { id: '24', name: '群公告', sample: '/group/g1/notice' },
+  { id: '25', name: '群二维码', sample: '/group/g1/qr' },
+  { id: '26', name: '圈子详情', sample: '/circle/p1' },
+  { id: '27', name: '发圈子', sample: '/circle/post' },
+  { id: '28', name: '加好友', sample: '/add-friend/no' },
+  { id: '29', name: '扫一扫', sample: '/add-friend/scan' },
+  { id: '30', name: '扫设备码', sample: '/add-device' },
+  { id: '31', name: '搜索', sample: '/search' },
+  { id: '32', name: '网络与转话站', sample: '/settings/network' },
+  { id: '33', name: '通话', sample: '/call/peer' },
+  { id: '34', name: '找回身份', sample: '/recovery' },
+  { id: '35', name: '身份门禁与引导', sample: '/identity' },
+  { id: '36', name: '社交01 好友请求', sample: '/requests' },
+  { id: '37', name: '社交02 好友资料', sample: '/contacts/pub1' },
+  { id: '38', name: '社交03 聊天页共同好友细条', sample: '/chat/peer' },
+  { id: '39', name: '社交04 共同好友列表', sample: '/mutual/pub1' },
+  { id: '40', name: '社交05 介绍给谁', sample: '/introduce/pub1' },
+  { id: '41', name: '社交06 介绍落地', sample: '/intro/i1' },
+  { id: '42', name: '社交07 介绍列表', sample: '/requests?tab=intro' },
+  { id: '43', name: '社交08 交友设置', sample: '/meet/setup' },
+  { id: '44', name: '社交09 遇见广场', sample: '/meet' },
+  { id: '45', name: '社交10 打个招呼', sample: '/hello/pub1' },
+  { id: '46', name: '社交11 招呼收件箱', sample: '/meet/hellos' },
+  { id: '47', name: '社交12 临时对话', sample: '/meet/chat/c1' },
+  { id: '48', name: '社交13 遇见隐私说明', sample: '/meet' },
+  { id: '49', name: '社交14 名片详情', sample: '/meet/u/t1' },
+  { id: '50', name: '社交15 我页入口三态', sample: '/me' },
+  { id: '51', name: '社交16 新的朋友双Tab', sample: '/requests?tab=intro' },
+  { id: '52', name: '社交17 全局通知横幅', sample: '/messages' },
+  { id: '53', name: '会话·媒体消息', sample: '/chat/peer' },
+  { id: '54', name: '会话·空态', sample: '/messages' },
+  { id: '55', name: '加我为好友', sample: '/invite' },
+  { id: '56', name: '创建群聊', sample: '/group/new' },
+]
 
 /** 极简设备形态读取，避免把 core/device 的副作用拉进布局层。 */
 function deviceKind(): 'phone' | 'tablet' | 'desktop' {

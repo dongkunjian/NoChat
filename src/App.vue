@@ -150,7 +150,7 @@ const showRecovery = computed(() => route.path.startsWith('/recovery') || route.
 const showGrant = computed(() => route.path.startsWith('/add-device') && !!route.query.s)
 // 全屏独立壳（02 篇 §3.2 形态 B）：锁屏 / 唤醒 / 退出 / 通话，不套主壳、不带侧栏与 TabBar。
 // 锁屏路由必须能在没有身份的冷启动下直接渲染，否则守卫跳过来会撞成白屏。
-const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true || route.path.startsWith('/recovery'))
+const bareShell = computed(() => (route.meta as Record<string, unknown>).shell === 'B' || (route.meta as Record<string, unknown>).fullscreen === true || route.path.startsWith('/recovery') || route.path === '/add-friend/scan')
 const needConfirm = computed(() => !!store.myPub && !store.recoveryConfirmed && !showRecovery.value)
 
 async function copyPhrase() {
