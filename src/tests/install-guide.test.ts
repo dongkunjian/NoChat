@@ -88,6 +88,8 @@ describe('PWA 安装元数据与缓存修复静态守卫', () => {
     expect(v).toMatch(/安装 NoChat 到这台电脑/)
     expect(v).toMatch(/\/add-device\?role=new/)
     expect(v).toMatch(/\/identity\/input/)
+    expect(v).toMatch(/v-if="guide\.kind !== 'installed' && !installed" class="pcw__bar"/)
+    expect(v).toMatch(/document\.title = 'NoChat'/)
     expect(v).toMatch(/将页面安装为应用/)
     expect(v).toMatch(/将此站点作为应用安装/)
   })

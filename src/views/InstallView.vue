@@ -43,7 +43,13 @@ function refreshGuide() {
   })
 }
 
-onMounted(refreshGuide)
+onMounted(() => {
+  refreshGuide()
+  // 已装 PWA（standalone）由系统窗口提供标题栏，不再让 document.title 显示“安装 NoChat”。
+  if (desktopMode.value && (installed.value || guide.value.kind === 'installed')) {
+    try { document.title = 'NoChat' } catch { /* ignore */ }
+  }
+})
 
 async function installNow() {
   if (busy.value) return
@@ -67,7 +73,7 @@ function goRecover() { router.push('/recovery') }
 
     <template v-if="desktopMode">
       <div class="pcw">
-        <header class="pcw__bar">
+        <header v-if="guide.kind !== 'installed' && !installed" class="pcw__bar">
           <img class="pcw__bar-logo" :src="logoSrc" alt="NoChat" />
           <span>NoChat</span>
         </header>
