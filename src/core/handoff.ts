@@ -32,7 +32,7 @@ import { hkdfSha256 } from './hkdf'
 import { caps } from './capabilities'
 import { phraseToBytes } from './mnemonic'
 import { buildSignedEvent } from './events'
-import { EVENT_KIND } from './types'
+import { EVENT_KIND, TAGS } from './types'
 import type { WireEvent, DeviceInfo } from './types'
 import { relay } from './relay'
 import { getIdentity, getDeviceId, listDevices, saveDevices } from './db'
@@ -249,8 +249,12 @@ export async function prepareHandoff(
     })
     const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(payload))
     const content = `${toB64(ephPubRaw)}:${toB64(iv)}:${toB64(cipher)}`
+    // 2026-12-15 修（跨端 E2E 抓到的 P0）：主网中继基本都不给自定义标签建索引，
+    // 订阅 `#claim` 会被直接 CLOSED（"unsupported: #claim is not indexed"），
+    // 交接载荷根本投不进新设备。所以同时打标准 `p` 标签（NIP-01 必索引、聊天主链路也用它），
+    // 新设备按 `#p=<自己的临时公钥>` 订阅；`claim` 标签保留做会话绑定与防串台。
     const ev = await buildSignedEvent(signSeed, signPub, EVENT_KIND.IDENTITY_HANDOFF,
-      [['claim', sessionId], ['v', '1']], content)
+      [[TAGS.claim, sessionId], [TAGS.recipient, xPubHex], [TAGS.version, '1']], content)
     // 等中继连上再发，最多 8 秒（国内慢网络给足时间）
     for (let i = 0; i < 40 && !relay.hasConnection(); i++) await new Promise(r => setTimeout(r, 200))
     return relay.publish(ev)
@@ -370,7 +374,7 @@ export function waitForHandoffOffer(
 
   const off = relay.onEvent(async (ev: WireEvent) => {
     if (done || ev.kind !== EVENT_KIND.IDENTITY_HANDOFF) return
-    if (!ev.tags.some(t => t[0] === 'claim' && t[1] === sessionId)) return
+    if (!ev.tags.some(t => t[0] === TAGS.claim && t[1] === sessionId)) return
     let offer: HandoffOffer | null = null
     try { offer = await openOffer(ev, xSeed) } catch { return }   // 不是发给我的密文 / 校验不过 → 忽略
     if (!offer || done) return
@@ -384,10 +388,14 @@ export function waitForHandoffOffer(
     onAccepted(offer)
   })
 
-  // 持续订阅这个 session（relay 的 REQ 用 #claim 标签过滤，减少无关流量）。
+  // 持续订阅「发给我的临时公钥」的交接事件。
+  // 2026-12-15：主网中继不给自定义 `claim` 标签建索引（REQ 直接被 CLOSED：
+  // "unsupported: #claim is not indexed"），所以改成标准 `#p`（NIP-01 必索引，
+  // 聊天主链路一直靠它）；会话绑定仍由回调里的 `claim` 标签判断兜底。
+  const xPubHex = toHex(x25519PublicKey(xSeed))
   const subId = `nochat-claim-${sessionId.slice(0, 8)}`
   const since = Math.floor(Date.now() / 1000) - 300
-  const sendReq = () => relay.openTaggedSubscription('claim', sessionId, subId, since)
+  const sendReq = () => relay.openTaggedSubscription(TAGS.recipient, xPubHex, subId, since)
   sendReq()
   const reqRetry = setInterval(sendReq, 1500)
 

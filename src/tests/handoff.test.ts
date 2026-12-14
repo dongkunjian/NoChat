@@ -11,14 +11,17 @@ import { verifyEvent } from '../core/events'
 function relayHarness() {
   let handlers: Set<(ev: WireEvent) => void> = new Set()
   let published: WireEvent[] = []
+  // 订阅口径也记下来：主网中继只索引 NIP-01 的 p，不索引自定义 claim 标签（2026-12-15 线上实证）
+  const subs: { tag: string; value: string; subId: string }[] = []
   vi.spyOn(relay, 'hasConnection').mockReturnValue(true)
   vi.spyOn(relay, 'publish').mockImplementation((ev: WireEvent) => { published.push(ev); return true })
   vi.spyOn(relay, 'onEvent').mockImplementation((h: any) => { handlers.add(h); return () => handlers.delete(h) })
-  vi.spyOn(relay, 'openTaggedSubscription').mockImplementation(() => {})
+  vi.spyOn(relay, 'openTaggedSubscription').mockImplementation(((tag: string, value: string, subId: string) => { subs.push({ tag, value, subId }) }) as any)
   vi.spyOn(relay, 'closeSubscription').mockImplementation(() => {})
   return {
     deliver(ev: WireEvent) { handlers.forEach(h => h(ev)) },
-    get published() { return published }
+    get published() { return published },
+    get subs() { return subs }
   }
 }
 
@@ -58,6 +61,9 @@ describe('新设备发起 + 老设备批准 的身份交接协议', () => {
       gotPhrase = phrase; gotPub = fromPub
     }, 5000)
     await new Promise(r => setTimeout(r, 50)) // 等 importKey 完成
+    // 订阅必须走中继真正索引的 #p（发给新设备临时公钥），不能只靠自定义 claim 标签
+    expect(net.subs.some(x => x.tag === 'p' && x.value === claim.xPubHex)).toBe(true)
+    expect(net.subs.some(x => x.tag === 'claim')).toBe(false)
 
     // 3) 老设备批准（用老身份签名）
     const xB64url = claim.url.split('&x=')[1]
@@ -69,6 +75,8 @@ describe('新设备发起 + 老设备批准 的身份交接协议', () => {
     const ev = net.published[0]
     expect(ev.kind).toBe(1016)
     expect(ev.tags.some(t => t[0] === 'claim' && t[1] === claim.sessionId)).toBe(true)
+    // 载荷必须带标准 p 标签，否则新设备按 #p 订阅收不到（主网中继不索引 claim）
+    expect(ev.tags.some(t => t[0] === 'p' && t[1] === claim.xPubHex)).toBe(true)
     // 中继看不到明文身份码
     expect(ev.content).not.toContain(oldPhrase.split(' ')[0])
     // 事件签名有效

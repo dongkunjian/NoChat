@@ -1,7 +1,7 @@
 {
-  "version": "0.6.10",
+  "version": "0.6.11",
   "protocol": 1,
-  "notes": "本版修一个线上跨端 E2E 抓到的 P0（2026-12-15）：PC / 平板「登录码接入」收不到手机批准。原因：登录码页本机还没有身份，中继从没连接，手机批准发出的交接载荷没人订阅；现出码前先把中继配起来并连上。顺带：批准页脚版本号改读 VERSION（原来写死 v0.4.0）；备用入口 dongkunjian.github.io 同步到同一版本。协议不变(protocol=1)，向后兼容。",
+  "notes": "本版修「PC / 平板 登录码接入」真正的根因（2026-12-15 线上实证）：主网中继不索引自定义标签，按 #claim 订阅会被直接 CLOSED（unsupported: #claim is not indexed），手机批准的交接载荷投不出去。现在交接事件同时打标准 p 标签、新设备按 #p 订阅（会话绑定仍由 claim 标签兜底），两端核对 6 位核验码不变。配合 0.6.10：登录码页出码前先把中继连上。协议号不变(protocol=1)。",
   "downloads": [
     "https://mynochat.github.io/NoChat/"
   ],
