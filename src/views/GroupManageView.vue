@@ -23,8 +23,11 @@ const groupName = computed(() => group.value?.name || t('group.defaultName'))
 // 群主 / 管理员判定统一从 core 读（IndexedDB 的群角色字段 + GROUP_META 同步）。
 // 老群由 core 按规格迁移：群主 = 首位成员，管理员 = 空。
 const roles = ref<GroupRoles | null>(null)
+const rolesLoaded = ref(false)
 async function loadRoles() {
-  roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null
+  try { roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null }
+  catch { roles.value = null }
+  finally { rolesLoaded.value = true }
 }
 const isOwner = computed(() => !!roles.value?.isOwner)
 
@@ -120,7 +123,7 @@ onMounted(async () => {
       </template>
 
       <NcEmptyState
-        v-else
+        v-else-if="rolesLoaded"
         :title="t('group.manage.ownerOnlyTitle')"
         :description="t('group.manage.ownerOnlyDesc')"
         :action-label="t('group.manage.backToChat')"

@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import NcIcon from '../components/NcIcon.vue'
+import NcEmptyState from '../components/NcEmptyState.vue'
 // 群名称（画布 #group-name-edit，01 篇 S95）
 // 画布口径：navbar「群名称」；两行 nc-input——第一行「当前：产品讨论群」灰字实心（filled 变黑字）、
 // 第二行占位「输入新的群名称」；底部整宽实心「保存」→ 群管理。
 // 画布 caption 写「最多 16 个字」，01 篇表格写 2–20 字：按表格的 2–20 校验，上限取 20。
+// W5 权限守卫：core updateGroupMeta 仅群主/管理员可改；进页先读 getGroupRoles 真实角色，
+// 无权者不渲染可提交表单，直接显示无权限空态并返回；保存失败区分无权限与网络失败。
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { getGroupRoles, type GroupRoles } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,13 +28,36 @@ const name = ref('')
 const busy = ref(false)
 const error = ref('')
 
+// 真实角色（core 唯一读入口）；无权访问时 denied=true 直接走无权限空态。
+const roles = ref<GroupRoles | null>(null)
+const rolesLoaded = ref(false)
+const denied = ref(false)
+const canEdit = computed(() => !denied.value && !!roles.value && (roles.value.isOwner || roles.value.isAdmin))
+function isPermissionError(e: unknown) {
+  const m = e instanceof Error ? e.message : String(e ?? '')
+  return /群主或管理员|权限|你不在这个群里|群不存在/.test(m)
+}
+
+async function guardRole() {
+  try {
+    roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null
+    if (!canEdit.value) denied.value = true
+  } catch {
+    roles.value = null
+    denied.value = true
+  } finally {
+    rolesLoaded.value = true
+  }
+}
+
 const trimmed = computed(() => name.value.trim())
-const canSave = computed(() => !busy.value && trimmed.value.length >= MIN && trimmed.value.length <= LIMIT)
+const canSave = computed(() => !busy.value && canEdit.value && trimmed.value.length >= MIN && trimmed.value.length <= LIMIT)
 
 function back() { router.push(`/group/${gid.value}/manage`) }
 
 async function save() {
   if (busy.value) return
+  if (!canEdit.value) { denied.value = true; return }
   if (trimmed.value.length < MIN) { error.value = t('group.nameEdit.min', { n: MIN }); return }
   if (trimmed.value.length > LIMIT) { error.value = t('group.nameEdit.max', { n: LIMIT }); return }
   if (trimmed.value === current.value) { back(); return }
@@ -39,8 +66,13 @@ async function save() {
   try {
     await store.renameGroup(gid.value, trimmed.value)
     back()
-  } catch {
-    error.value = t('group.nameEdit.fail')
+  } catch (e) {
+    // 无权限（core 抛「只有群主或管理员可以修改群信息」等）走拦截态；其余才是网络/未知失败
+    if (isPermissionError(e)) {
+      denied.value = true
+    } else {
+      error.value = t('group.nameEdit.fail')
+    }
   } finally {
     busy.value = false
   }
@@ -48,6 +80,7 @@ async function save() {
 
 onMounted(async () => {
   await store.refresh()
+  await guardRole()
 })
 </script>
 
@@ -62,22 +95,33 @@ onMounted(async () => {
     </header>
 
     <div class="nc-page__body nc-page__scroll g-body">
-      <!-- 画布 .nc-input.filled：46 高、radius 9、--row-line 描边、15 号、黑字 -->
-      <div class="g-input g-input--filled">{{ t('group.nameEdit.current', { name: current }) }}</div>
-      <input
-        v-model="name"
-        class="g-input"
-        :maxlength="LIMIT"
-        :placeholder="t('group.nameEdit.placeholder')"
-        @keyup.enter="save"
+      <template v-if="canEdit">
+        <!-- 画布 .nc-input.filled：46 高、radius 9、--row-line 描边、15 号、黑字 -->
+        <div class="g-input g-input--filled">{{ t('group.nameEdit.current', { name: current }) }}</div>
+        <input
+          v-model="name"
+          class="g-input"
+          :maxlength="LIMIT"
+          :placeholder="t('group.nameEdit.placeholder')"
+          @keyup.enter="save"
+        />
+
+        <p v-if="error" class="nc-hint g-error">{{ error }}</p>
+        <p v-else class="nc-hint g-hint">{{ t('group.nameEdit.hint', { min: MIN, max: LIMIT }) }}</p>
+
+        <button class="nc-btn nc-btn--primary nc-btn--block g-btn" :disabled="!canSave" @click="save">
+          {{ busy ? t('common.saving') : t('common.save') }}
+        </button>
+      </template>
+
+      <NcEmptyState
+        v-else-if="rolesLoaded && denied"
+        :title="t('group.manage.ownerOnlyTitle')"
+        :description="t('group.manage.ownerOnlyDesc')"
+        :action-label="t('group.manage.backToChat')"
+        icon="shield"
+        @action="router.push(`/group/${gid}`)"
       />
-
-      <p v-if="error" class="nc-hint g-error">{{ error }}</p>
-      <p v-else class="nc-hint g-hint">{{ t('group.nameEdit.hint', { min: MIN, max: LIMIT }) }}</p>
-
-      <button class="nc-btn nc-btn--primary nc-btn--block g-btn" :disabled="!canSave" @click="save">
-        {{ busy ? t('common.saving') : t('common.save') }}
-      </button>
     </div>
   </section>
 </template>

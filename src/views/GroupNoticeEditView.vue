@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import NcIcon from '../components/NcIcon.vue'
+import NcEmptyState from '../components/NcEmptyState.vue'
 // 编辑群公告（画布 #group-notice-edit，01 篇 S28）
 // 画布口径：navbar「编辑群公告」+ 右侧「保存」；白底 textarea（min-height 180、radius 11、
 // 描边 --border、padding 14、14 号、行高 1.8、不可拉伸）；底部一行提示。
 // 空公告保存要二次确认；core 侧 setGroupAnnouncement 截断 300 字，这里按 300 提示而不是 500。
+// W5 权限守卫：core updateGroupMeta 仅群主/管理员可改；进页先读 getGroupRoles 真实角色，
+// 无权者不渲染可提交表单，直接显示无权限空态并返回；保存失败区分无权限与网络失败。
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { getGroupRoles, type GroupRoles } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -23,26 +27,56 @@ const busy = ref(false)
 const error = ref('')
 const confirmEmpty = ref(false)
 
+// 真实角色（core 唯一读入口）；无权访问时 denied=true 直接走无权限空态。
+const roles = ref<GroupRoles | null>(null)
+const rolesLoaded = ref(false)
+const denied = ref(false)
+const canEdit = computed(() => !denied.value && !!roles.value && (roles.value.isOwner || roles.value.isAdmin))
+function isPermissionError(e: unknown) {
+  const m = e instanceof Error ? e.message : String(e ?? '')
+  return /群主或管理员|权限|你不在这个群里|群不存在/.test(m)
+}
+
+async function guardRole() {
+  try {
+    roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null
+    if (!canEdit.value) denied.value = true
+  } catch {
+    // 群不存在/读角色失败：按无权限拦截，绝不放出可提交表单
+    roles.value = null
+    denied.value = true
+  } finally {
+    rolesLoaded.value = true
+  }
+}
+
 const left = computed(() => LIMIT - text.value.length)
-const canSave = computed(() => !busy.value && text.value.length <= LIMIT)
+const canSave = computed(() => !busy.value && canEdit.value && text.value.length <= LIMIT)
 
 function back() { router.push(`/group/${gid.value}/notice`) }
 
 async function save() {
   if (busy.value) return
+  if (!canEdit.value) { denied.value = true; return }
   if (!text.value.trim()) { confirmEmpty.value = true; return }
   await commit()
 }
 
 async function commit() {
+  if (!canEdit.value) { denied.value = true; return }
   confirmEmpty.value = false
   error.value = ''
   busy.value = true
   try {
     await store.setGroupAnnouncement(gid.value, text.value.slice(0, LIMIT))
     back()
-  } catch {
-    error.value = t('group.noticeEdit.fail')
+  } catch (e) {
+    // 无权限（core 抛「只有群主或管理员可以修改群信息」等）走拦截态；其余才是网络/未知失败
+    if (isPermissionError(e)) {
+      denied.value = true
+    } else {
+      error.value = t('group.noticeEdit.fail')
+    }
   } finally {
     busy.value = false
   }
@@ -50,6 +84,7 @@ async function commit() {
 
 onMounted(async () => {
   await store.refresh()
+  await guardRole()
   text.value = group.value?.announcement || ''
 })
 </script>
@@ -61,26 +96,38 @@ onMounted(async () => {
         <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('group.noticeEdit.title') }}</span>
-      <button class="g-save" :disabled="!canSave" @click="save">{{ busy ? t('common.saving') : t('common.save') }}</button>
+      <button v-if="canEdit" class="g-save" :disabled="!canSave" @click="save">{{ busy ? t('common.saving') : t('common.save') }}</button>
+      <span v-else class="nc-header__spacer" />
     </header>
 
     <div class="nc-page__body nc-page__scroll g-body">
-      <textarea
-        v-model="text"
-        class="g-textarea"
-        :maxlength="LIMIT"
-        :placeholder="t('group.noticeEdit.placeholder')"
+      <template v-if="canEdit">
+        <textarea
+          v-model="text"
+          class="g-textarea"
+          :maxlength="LIMIT"
+          :placeholder="t('group.noticeEdit.placeholder')"
+        />
+
+        <div class="g-meta">
+          <span class="nc-hint g-hint">{{ t('group.noticeEdit.hint', { n: LIMIT }) }}</span>
+          <span class="g-count" :class="{ 'g-count--warn': left <= 20 }">{{ t('group.noticeEdit.left', { n: left }) }}</span>
+        </div>
+
+        <p v-if="error" class="nc-hint g-error">{{ error }}</p>
+      </template>
+
+      <NcEmptyState
+        v-else-if="rolesLoaded && denied"
+        :title="t('group.manage.ownerOnlyTitle')"
+        :description="t('group.manage.ownerOnlyDesc')"
+        :action-label="t('group.manage.backToChat')"
+        icon="shield"
+        @action="router.push(`/group/${gid}`)"
       />
-
-      <div class="g-meta">
-        <span class="nc-hint g-hint">{{ t('group.noticeEdit.hint', { n: LIMIT }) }}</span>
-        <span class="g-count" :class="{ 'g-count--warn': left <= 20 }">{{ t('group.noticeEdit.left', { n: left }) }}</span>
-      </div>
-
-      <p v-if="error" class="nc-hint g-error">{{ error }}</p>
     </div>
 
-    <div v-if="confirmEmpty" class="nc-overlay nc-overlay--center" @click.self="confirmEmpty = false">
+    <div v-if="confirmEmpty && canEdit" class="nc-overlay nc-overlay--center" @click.self="confirmEmpty = false">
       <div class="g-confirm">
         <div class="g-confirm__body">
           <b>{{ t('group.noticeEdit.clearConfirmTitle') }}</b>
