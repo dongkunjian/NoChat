@@ -89,6 +89,9 @@ export default defineConfig({
     // 同一套代码单跑必过、全量并行偶发 1~2 条。这是测试环境的时序问题，不是产品缺陷。
     // Vitest 2.1 的 fileParallelism 只有全局开关、没有单文件粒度，所以这里整体串行；
     // 全量耗时约 100s，换来结果确定性。测试文件内部仍各自独立。
-    fileParallelism: false
+    fileParallelism: false,
+    // R1：F: 盘+并发负载下 5s 默认超时会产生假红；统一调宽到 30s（单跑最快 1-4s）。
+    testTimeout: 30000
   }
 } as any)
+

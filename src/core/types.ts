@@ -30,6 +30,9 @@ export interface Contact {
 export interface Member {
   pubkey: string
   invitedBy: string     // 谁拉进来的（pubkey），用于「谁拉谁负责」
+  /** 群昵称（R2：补进公共 Member 类型，避免各处 casts） */
+  groupNick?: string
+  groupNickAt?: number
 }
 
 export interface Group {
@@ -337,3 +340,4 @@ export interface RelayConfig {
   url: string           // ws:// 或 wss://
   enabled: boolean
 }
+

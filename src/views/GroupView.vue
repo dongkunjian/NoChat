@@ -362,7 +362,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
           <button @click="go('info')">{{ t('group.info.title') }}</button>
           <button @click="go('notice')">{{ t('group.notice') }}</button>
           <button @click="go('members')">{{ t('group.members') }}</button>
-          <button @click="go('manage')">{{ t('group.manage.title') }}</button>
+          <button v-if="roles?.isOwner" @click="go('manage')">{{ t('group.manage.title') }}</button>
         </div>
         <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="showEntries=false">{{ t('common.cancel') }}</button>
       </div>
@@ -410,3 +410,4 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
 .nc-bubble { border-radius: 12px; }
 .nc-bubble--image img { border-radius: 8px; }
 </style>
+
