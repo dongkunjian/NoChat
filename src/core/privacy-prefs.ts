@@ -2,6 +2,7 @@
 // 「隐私开关都是真实可切换的状态，不做死按钮」：读回执开关真的决定 ChatView 是否发送已读回执；
 // 消息预览开关决定消息列表是否显示正文摘要。
 export const PRIVACY_PREF_KEY = 'nochat-privacy-prefs'
+export const PRIVACY_PREFS_EVENT = 'nochat:privacy-prefs-changed'
 
 export interface PrivacyPrefs {
   /** 通过 NC 号加我 */
@@ -53,5 +54,7 @@ export function readPrivacyPrefs(): PrivacyPrefs {
 
 export function writePrivacyPrefs(p: PrivacyPrefs): void {
   try { localStorage.setItem(PRIVACY_PREF_KEY, JSON.stringify(p)) } catch { /* 存不下不影响本次生效 */ }
+  try { if (typeof window !== 'undefined') window.dispatchEvent(new Event(PRIVACY_PREFS_EVENT)) } catch { /* ignore */ }
 }
+
 

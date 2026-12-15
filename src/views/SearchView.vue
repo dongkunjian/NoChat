@@ -11,6 +11,7 @@ import { useAppStore } from '../stores/app'
 import * as db from '../core/db'
 import type { Contact, Message } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
+import { readPrivacyPrefs, PRIVACY_PREFS_EVENT } from '../core/privacy-prefs'
 
 const router = useRouter()
 const store = useAppStore()
@@ -20,6 +21,8 @@ const keyword = ref('')
 const debounced = ref('')
 const allMessages = ref<Message[]>([])
 const loading = ref(true)
+const previewEnabled = ref(true)
+function refreshPreview() { previewEnabled.value = readPrivacyPrefs().preview }
 const inputEl = ref<HTMLInputElement | null>(null)
 let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -66,7 +69,7 @@ const matchedGroups = computed(() => {
 })
 
 const matchedMessages = computed(() => {
-  if (!hasQuery.value) return []
+  if (!hasQuery.value || !previewEnabled.value) return []
   return allMessages.value
     .filter(m => (m.plaintext || '').toLowerCase().includes(q.value))
     .sort((a, b) => b.ts - a.ts)
@@ -133,11 +136,16 @@ function openMessage(m: Message) {
 }
 
 onMounted(async () => {
+  refreshPreview()
+  window.addEventListener(PRIVACY_PREFS_EVENT, refreshPreview)
   await store.refresh()
   await loadAll()
   inputEl.value?.focus()
 })
-onUnmounted(() => { if (timer) clearTimeout(timer) })
+onUnmounted(() => {
+  if (timer) clearTimeout(timer)
+  window.removeEventListener(PRIVACY_PREFS_EVENT, refreshPreview)
+})
 </script>
 
 <template>
@@ -252,3 +260,4 @@ onUnmounted(() => { if (timer) clearTimeout(timer) })
 .nc-cell { min-height: 56px; }
 
 /* 批次2视觉接线 */</style>
+

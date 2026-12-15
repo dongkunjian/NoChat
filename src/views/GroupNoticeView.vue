@@ -5,10 +5,11 @@ import NcIcon from '../components/NcIcon.vue'
 // 画布口径：navbar「群公告」+ 右侧「编辑」（--brand-deep、15 号）；白卡正文 padding 14、
 // 14 号、行高 1.8；底部整宽实心「修改群公告」→ 编辑页。
 // 普通成员只读：不显示「编辑」和「修改群公告」，只看到公告正文。
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { getGroupRoles } from '../core/group'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,25 +20,18 @@ const gid = computed(() => String(route.params.gid || ''))
 const group = computed(() => store.groupList.find(g => g.id === gid.value) || null)
 const announcement = computed(() => (group.value?.announcement || '').trim())
 
-const ROLES_KEY = 'nochat-group-roles'
-function readJson<T>(key: string): Record<string, T> {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) as Record<string, T> : {}
-  } catch { return {} }
+const roles = ref<{ isOwner: boolean } | null>(null)
+const isOwner = computed(() => !!roles.value?.isOwner)
+async function loadRoles() {
+  try { roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null } catch { roles.value = null }
 }
-const isOwner = computed(() => {
-  const list = group.value?.members || []
-  const saved = readJson<{ owner?: string }>(ROLES_KEY)[gid.value]
-  const owner = saved?.owner && list.some(m => m.pubkey === saved.owner) ? saved.owner : (list[0]?.pubkey || '')
-  return !!owner && owner === store.myPub
-})
 
 function back() { router.push(`/group/${gid.value}/info`) }
 function edit() { router.push(`/group/${gid.value}/notice/edit`) }
 
 onMounted(async () => {
   await store.refresh()
+  await loadRoles()
 })
 </script>
 
@@ -114,3 +108,4 @@ onMounted(async () => {
 .g-notice { padding: 16px; }
 .g-notice__text { font-size: 15px; line-height: 1.7; color: var(--text); }
 </style>
+

@@ -9,7 +9,7 @@ import { listMissedCalls, clearMissedCall, type MissedCall } from '../core/call'
 import * as db from '../core/db'
 import type { Message, Contact } from '../core/types'
 import { useI18n } from '../i18n/composables/useI18n'
-import { readPrivacyPrefs } from '../core/privacy-prefs'
+import { readPrivacyPrefs, PRIVACY_PREFS_EVENT } from '../core/privacy-prefs'
 
 const store = useAppStore()
 const router = useRouter()
@@ -19,6 +19,7 @@ const pickContact = ref(false)
 const lastById = ref<Record<string, Message>>({})
 const missedCalls = ref<MissedCall[]>([])
 const previewEnabled = ref(true)
+function refreshPreview() { previewEnabled.value = readPrivacyPrefs().preview }
 
 // 层 0：未接来电（一键回拨）。
 async function loadMissed() { missedCalls.value = await listMissedCalls() }
@@ -78,7 +79,7 @@ const matchedGroups = computed(() => q.value
   ? store.groupList.filter(g => (g.name || t('contacts.groups')).toLowerCase().includes(q.value))
   : store.groupList)
 const matchedMessages = computed(() => {
-  if (!q.value) return []
+  if (!q.value || !previewEnabled.value) return []
   return allMessages.value
     .filter(m => (m.plaintext || '').toLowerCase().includes(q.value))
     .sort((a, b) => b.ts - a.ts)
@@ -142,6 +143,12 @@ const selfTime = computed(() => timeOf(store.SELF_CONV))
 const selfSummary = computed(() => {
   const m = lastById.value[store.SELF_CONV]
   if (!m) return t('msg.self.desc')
+  if (!previewEnabled.value) {
+    if (m.type === 'image') return t('msg.summary.image')
+    if (m.type === 'voice') return t('msg.summary.voice')
+    if (m.type === 'file') return t('msg.summary.file')
+    return t('msg.summary.text')
+  }
   if (m.type === 'text') return m.plaintext || t('chat.msg.placeholder')
   if (m.type === 'emoji') return m.plaintext || t('msg.summary.emoji')
   if (m.type === 'image') return t('chat.image.placeholder')
@@ -165,7 +172,8 @@ async function startDM(pubkey: string) {
 }
 
 onMounted(async () => {
-  previewEnabled.value = readPrivacyPrefs().preview
+  refreshPreview()
+  window.addEventListener(PRIVACY_PREFS_EVENT, refreshPreview)
   await store.refresh()
   await loadLast()
   // 刚配对完成的轻提示，不拦路
@@ -180,7 +188,10 @@ onMounted(async () => {
   relayTimer = setInterval(() => { relayStatus.value = relay.getStatus() }, 2000)
 })
 
-onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
+onUnmounted(() => {
+  if (relayTimer) clearInterval(relayTimer)
+  window.removeEventListener(PRIVACY_PREFS_EVENT, refreshPreview)
+})
 </script>
 
 <template>
@@ -380,3 +391,4 @@ onUnmounted(() => { if (relayTimer) clearInterval(relayTimer) })
 .nc-missed-call__title { font-size: 14px; color: var(--text); }
 .nc-missed-call__time { font-size: 12px; color: var(--text-tertiary); }
 </style>
+

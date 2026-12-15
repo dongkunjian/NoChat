@@ -3,10 +3,9 @@
 //
 // 画布口径：顶栏「聊天详情」左返回→会话；四组格子：
 //   ① 头像 40 + 名字 + ›（进对方资料）
-//   ② 消息免打扰（关）/ 置顶聊天（开）/ 查找聊天记录 ›
+//   ② 消息免打扰 / 置顶聊天（尚未接核心行为：置灰标「暂未开放」，不写假本地开关）/ 查找聊天记录 ›
 //   ③ 清空聊天记录 ›
 //   ④ 删除并退出（红字居中）
-// 两个开关点一下立刻生效并记住（localStorage `nochat-chat-prefs`，不与群设置那张表混用）。
 //
 // 真实动作：
 //   清空聊天记录 → core/db 的 delMessagesByConv 真删本机消息，再回读会话；
@@ -23,10 +22,7 @@ const router = useRouter()
 const store = useAppStore()
 const { t, locale } = useI18n()
 
-const PREFS_KEY = 'nochat-chat-prefs'
-
 interface ChatPrefs { mute: boolean; pinned: boolean }
-type PrefsTable = Record<string, ChatPrefs>
 
 const convId = computed(() => String(route.params.convId || ''))
 const isSelf = computed(() => convId.value === store.SELF_CONV)
@@ -46,34 +42,14 @@ const sheet = ref<'' | 'clear' | 'delete'>('')
 const busy = ref(false)
 const toast = ref('')
 
-function readTable(): PrefsTable {
-  try {
-    const raw = localStorage.getItem(PREFS_KEY)
-    return raw ? JSON.parse(raw) as PrefsTable : {}
-  } catch { return {} }
-}
-function savePrefs(next: ChatPrefs) {
-  prefs.value = next
-  try {
-    const table = readTable()
-    table[convId.value] = next
-    localStorage.setItem(PREFS_KEY, JSON.stringify(table))
-  } catch { /* 存不下也不影响本次会话 */ }
-}
+// 免打扰/置顶尚未接入核心行为（无可切换能力）：不写 localStorage 假开关，UI 置灰标注「暂未开放」
 
 function flash(msg: string) {
   toast.value = msg
   setTimeout(() => { if (toast.value === msg) toast.value = '' }, 2600)
 }
 
-function toggleMute() {
-  savePrefs({ ...prefs.value, mute: !prefs.value.mute })
-  flash(prefs.value.mute ? t('chatDetail.muteOn') : t('chatDetail.muteOff'))
-}
-function togglePinned() {
-  savePrefs({ ...prefs.value, pinned: !prefs.value.pinned })
-  flash(prefs.value.pinned ? t('chatDetail.pinOn') : t('chatDetail.pinOff'))
-}
+
 
 function back() { router.push(`/chat/${convId.value}`) }
 function openPeer() {
@@ -126,7 +102,6 @@ async function deleteAndExit() {
 }
 
 onMounted(async () => {
-  prefs.value = readTable()[convId.value] || { mute: false, pinned: false }
   try {
     await store.loadMessages(convId.value)
     msgCount.value = store.messages.length
@@ -184,15 +159,17 @@ onMounted(async () => {
       <div class="nc-cellgrp">
         <div class="nc-cell nc-cell--switch">
           <span class="nc-cell__label">{{ t('group.mute') }}</span>
-          <label class="nc-switch" :aria-label="t('chatDetail.mute')">
-            <input type="checkbox" :checked="prefs.mute" @change="toggleMute" />
+          <span class="cd-soon">暂未开放</span>
+          <label class="nc-switch cd-disabled" :aria-label="t('chatDetail.mute')">
+            <input type="checkbox" :checked="prefs.mute" :disabled="true" />
             <span class="nc-switch__track" />
           </label>
         </div>
         <div class="nc-cell nc-cell--switch">
           <span class="nc-cell__label">{{ t('group.pinned') }}</span>
-          <label class="nc-switch" :aria-label="t('chatDetail.pin')">
-            <input type="checkbox" :checked="prefs.pinned" @change="togglePinned" />
+          <span class="cd-soon">暂未开放</span>
+          <label class="nc-switch cd-disabled" :aria-label="t('chatDetail.pin')">
+            <input type="checkbox" :checked="prefs.pinned" :disabled="true" />
             <span class="nc-switch__track" />
           </label>
         </div>
@@ -304,4 +281,9 @@ button.nc-cell:last-child { border-bottom: 0; }
 .d-confirm__btn + .d-confirm__btn { border-left: 1px solid var(--row-line); }
 .d-confirm__btn:disabled { opacity: .5; cursor: default; }
 .d-confirm__danger { color: var(--danger); font-weight: 600; }
+.cd-soon { margin-left: auto; margin-right: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; color: var(--text-tertiary); background: var(--bg-subtle); }
+.cd-disabled { opacity: .45; pointer-events: none; }
+.nc-cell--switch { display: flex; align-items: center; }
 </style>
+
+
