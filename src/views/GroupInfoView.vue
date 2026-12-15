@@ -51,6 +51,9 @@ function toggle(key: 'mute' | 'pinned') {
 
 const myNick = ref('')
 const roles = ref<GroupRoles | null>(null)
+// GRP-18 裁决 8：群管理页仅群主可见（群主可移出任何其他成员）。
+// 普通成员"仅可移出自己邀请的非管理员"的移出操作在群聊页抽屉（GroupView.canKick）实现，
+// 本页不承担移出功能，故不展示移出入口——群主/普通成员口径分离，避免误导。
 const isOwner = computed(() => !!roles.value?.isOwner)
 
 async function loadRolesAndNick() {

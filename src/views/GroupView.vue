@@ -18,6 +18,7 @@ const gid = computed(() => String(route.params.gid || ''))
 const draft = ref('')
 const showEmoji = ref(false)
 const showManage = ref(false)
+const showEntries = ref(false) // W3：群聊页四入口菜单（资料/公告/成员/管理）
 const showInvite = ref(false)
 const toast = ref('')
 const recording = ref(false)
@@ -56,6 +57,16 @@ function memberName(pub: string) {
   return c ? nameOf(c) : t('common.unnamedFriend')
 }
 const roles = ref<GroupRoles | null>(null)
+
+// W3：群资料/群公告/群成员/群管理统一走 /group/:gid/* 路由
+function go(path: string) { router.push(`/group/${gid.value}/${path}`) }
+
+// W3/GRP-18：i18n 的 group.manage.hint 含"只能移出自己邀请的成员"，对群主不成立。
+// 群主可移出任何其他成员；普通成员仅可移出自己邀请的非管理员——此处按角色覆盖提示，不越界改 i18n。
+const manageHint = computed(() => {
+  if (roles.value?.isOwner) return '作为群主，你可以移出群内任何其他成员；移出后群钥匙将更换。'
+  return t('group.manage.hint')
+})
 async function loadRoles() {
   try { roles.value = await getGroupRoles(gid.value, store.myPub) } catch { roles.value = null }
 }
@@ -249,7 +260,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
       <div class="nc-u-clickable-title" @click="showManage = true">
         <div class="nc-header__title">{{ groupName }} <span class="nc-header__sub">{{ t('group.memberCount', { count: memberCount }) }}</span></div>
       </div>
-      <button class="nc-icon-btn" aria-label="群管理" @click="showManage = true">
+      <button class="nc-icon-btn" aria-label="群聊功能" @click="showEntries = true">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3v-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V3h4v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4h-.2a1.7 1.7 0 0 0-1.6 1Z"/></svg>
       </button>
     </header>
@@ -307,7 +318,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
     <div v-if="showManage" class="nc-overlay" @click.self="showManage = false">
       <div class="nc-sheet">
         <div class="nc-sheet__title">{{ t('group.manage.title') }}</div>
-        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">{{ t('group.manage.hint') }}</p>
+        <p class="nc-hint nc-u-hint-flush nc-u-mb-3">{{ manageHint }}</p>
         <div class="nc-group-settings">
           <div v-if="!editingName" class="nc-list-item nc-list-item--compact" @click="startEditName">
             <div class="nc-list-item__body"><div class="nc-list-item__title">{{ t('group.chat.nameLabel') }}</div><div class="nc-list-item__desc">{{ groupName }}</div></div>
@@ -340,6 +351,20 @@ onUnmounted(() => { if (timer) window.clearInterval(timer); if (recorder?.state 
           <button class="nc-btn nc-btn--danger nc-btn--block" @click="leave">{{ t('group.chat.leave') }}</button>
           <button class="nc-btn nc-btn--ghost nc-btn--block" @click="showManage=false">{{ t('common.close') }}</button>
         </div>
+      </div>
+    </div>
+
+    <!-- W3：群聊页四入口（群资料/群公告/群成员/群管理），统一跳 /group/:gid/* -->
+    <div v-if="showEntries" class="nc-overlay" @click.self="showEntries = false">
+      <div class="nc-sheet">
+        <div class="nc-sheet__title">{{ t('group.info.title') }}</div>
+        <div class="nc-menu">
+          <button @click="go('info')">{{ t('group.info.title') }}</button>
+          <button @click="go('notice')">{{ t('group.notice') }}</button>
+          <button @click="go('members')">{{ t('group.members') }}</button>
+          <button @click="go('manage')">{{ t('group.manage.title') }}</button>
+        </div>
+        <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="showEntries=false">{{ t('common.cancel') }}</button>
       </div>
     </div>
 
