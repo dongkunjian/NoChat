@@ -18,6 +18,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { restoreFromPhrase } from '../core/identity'
 import { getIdentity } from '../core/db'
+import { deviceType } from '../core/device'
 import { fromHex } from '../core/crypto'
 import { bytesToPhrase } from '../core/mnemonic'
 import { makeQr } from '../core/qr'
@@ -390,10 +391,15 @@ onMounted(async () => {
     await beginClaim()
     return
   }
-  // 默认方向：本机已有身份（老设备）→ 打开相机扫对方二维码；
-  // 本机还没有身份（新设备 / 无身份的 PC 入口）→ 显示自己的二维码。
+  // 默认方向：手机上本机已有身份（老设备）→ 打开相机扫对方二维码；
+  // 本机还没有身份（新设备 / 无身份的 PC 入口）→ 显示自己的登录码。
   const id = await getIdentity()
   if (id) {
+    // 方向铁律（派工裁决⑤ / 全页审查 P0）：PC / 平板是消费端，不承担摄像头扫码动作
+    if (deviceType() !== 'phone') {
+      router.replace('/devices')
+      return
+    }
     role.value = 'scan'
     await nextTick()
     void startScan()
@@ -429,10 +435,13 @@ watch(isApprove, async (yes) => {
     await beginApprove()
   } else {
     const id = await getIdentity()
-    if (id) {
+    if (id && deviceType() === 'phone') {
       role.value = 'scan'
       await nextTick()
       void startScan()
+    } else if (id) {
+      role.value = 'new'
+      await beginClaim()
     } else {
       role.value = 'new'
       await beginClaim()
@@ -480,36 +489,49 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
             <textarea v-model="manualClaim" class="nc-textarea" rows="3" :placeholder="t('pair.manual.placeholder')"></textarea>
             <button class="nc-btn nc-btn--secondary nc-btn--block" @click="submitManual">{{ t('pair.manual.submit') }}</button>
           </div>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="showMyQr">{{ t('device.new.lead') }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="showMyQr">显示登录码</button>
         </div>
       </template>
 
-      <!-- ========== 发起页：新设备出码 ========== -->
+      <!-- ========== 发起页：新设备出登录码（批1 设计稿 NC-331/332 等待扫描 / NC-339/340 已过期） ========== -->
       <template v-else-if="role === 'new' || role === 'init'">
-        <div class="nc-card nc-u-center">
-          <h2 class="nc-dev-lead">{{ t('device.new.lead') }}</h2>
-          <p class="nc-hint nc-u-hint-flush nc-u-mb-4">{{ t('device.new.noScanHint') }}</p>
-
-          <div class="nc-qr nc-u-mt-2">
-            <img v-if="qr && !expired" :src="qr" alt="添加设备的二维码" />
-            <div v-else-if="expired" class="nc-dev-expired">
-              <div class="nc-dev-expired__title">{{ t('device.qr.expiredTitle') }}</div>
-              <p class="nc-dev-expired__desc">{{ t('device.qr.expiredDesc') }}</p>
+        <div class="nc-card nc-u-center nc-login-code">
+          <template v-if="expired">
+            <h2 class="nc-dev-lead">登录码已过期</h2>
+            <div class="nc-login-code__expired">
+              <div class="nc-dev-expired__title nc-login-code__expired-tag">已过期</div>
+              <p class="nc-dev-expired__desc">出于安全，过期码不可再用，请重新生成。</p>
             </div>
-            <div v-else class="nc-dev-expired"><div class="nc-dev-expired__title nc-pair__spin">···</div></div>
-          </div>
+            <button class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="restart">重新生成登录码</button>
+            <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-2" @click="goInput">输入身份码</button>
+            <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="back">← 换一种接入方式</button>
+          </template>
+          <template v-else>
+            <h2 class="nc-dev-lead">登录码</h2>
+            <p class="nc-hint nc-u-hint-flush">请用手机上的 NoChat 扫一扫扫描下方登录码</p>
 
-          <p v-if="!expired && qr" class="nc-dev-count">{{ countdownText[0] }}<strong>{{ countdownText[1] }}</strong>{{ countdownText[2] }}</p>
+            <div class="nc-qr nc-u-mt-3">
+              <img v-if="qr" :src="qr" alt="登录码二维码，请用手机 NoChat 扫一扫" />
+              <div v-else class="nc-login-code__loading">···</div>
+            </div>
+            <div class="nc-login-code__time" role="timer" aria-live="off">{{ countdown }}</div>
+            <p class="nc-hint nc-u-hint-flush">登录码 3 分钟内有效 · 仅限单次使用</p>
+            <p class="nc-login-code__safe">白底黑码 · 静区≥4模块 · 请用 NoChat 扫一扫</p>
 
-          <button v-if="expired" class="nc-btn nc-btn--primary nc-btn--block nc-u-mt-4" @click="restart">
-            {{ t('device.qr.refresh') }}
-          </button>
-          <button v-else class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-4" @click="goInput">
-            {{ t('identity.import.manual') }}
-          </button>
-          <!-- 方向铁律：本机没有身份时不能去扫别人的码（PC 永远出码，手机才扫） -->
-          <button v-if="store.myPub" class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="backToScan">{{ t('friend.scan.title') }}</button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="back">{{ t('common.back') }}</button>
+            <div class="nc-login-code__steps">
+              <div class="nc-login-code__steps-title">手机上确认，才会接入</div>
+              <ol>
+                <li>手机打开 NoChat 扫一扫，扫描登录码</li>
+                <li>手机确认请求并显示 12 词身份码</li>
+                <li>电脑上核对两端 12 词一致，点「接入」；不一致就取消</li>
+              </ol>
+              <p class="nc-login-code__warn">扫到登录码 ≠ 授权，手机上确认才生效</p>
+            </div>
+
+            <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="goInput">输入身份码</button>
+            <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" :disabled="busy" @click="restart">重新生成登录码（旧码作废）</button>
+            <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="back">← 换一种接入方式</button>
+          </template>
         </div>
 
         <p class="nc-dev-foot">
@@ -662,7 +684,7 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
           <p class="nc-hint nc-warn">{{ msg }}</p>
           <p v-if="detail" class="nc-hint">{{ detail }}</p>
           <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-5" @click="restart">{{ t('device.error.retry') }}</button>
-          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="goRecovery">{{ t('identity.import.manual') }}</button>
+          <button class="nc-btn nc-btn--ghost nc-btn--block nc-u-mt-2" @click="goInput">{{ t('identity.import.manual') }}</button>
         </div>
       </template>
     </div>
@@ -670,6 +692,16 @@ onUnmounted(() => { cancelWait?.(); stopTick(); stopScan() })
 </template>
 
 <style scoped>
+.nc-login-code { padding-bottom: 18px; }
+.nc-login-code__time { margin-top: 10px; font-size: 22px; font-weight: 700; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
+.nc-login-code__safe { margin: 10px 0 0; font-size: 11px; line-height: 1.6; color: var(--text-tertiary); }
+.nc-login-code__loading { display: flex; align-items: center; justify-content: center; width: 224px; height: 224px; margin: 0 auto; color: var(--text-tertiary); font-size: 20px; }
+.nc-login-code__steps { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--bg-subtle, #f5f6f8); text-align: left; }
+.nc-login-code__steps-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.nc-login-code__steps ol { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.8; color: var(--text-secondary); }
+.nc-login-code__warn { margin: 6px 0 0; font-size: 11px; color: var(--text-tertiary); }
+.nc-login-code__expired { margin-top: 16px; padding: 18px 14px; border-radius: 12px; background: var(--bg-subtle, #f5f6f8); }
+.nc-login-code__expired-tag { color: var(--danger); }
 .nc-dev-phrase { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 14px 0 6px; }
 .nc-dev-phrase__w { min-height: 34px; padding: 0 4px; border-radius: 8px; background: var(--bg-subtle, #f2f3f5); color: var(--text); display: flex; align-items: center; justify-content: center; font-size: 13px; }
 .nc-dev-phrase__cap { margin: 0 0 14px; text-align: center; font-size: 12px; color: var(--text-tertiary); }

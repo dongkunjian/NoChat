@@ -47,7 +47,15 @@ const mobileEnv = computed<MobileEnv>(() => detectMobileEnv(ua))
 /** iOS 的主按钮点下去才展开「分享 → 添加到主屏幕」的详细步骤（iOS 无法用代码唤起安装） */
 const showSteps = ref(false)
 const guide = ref<InstallGuide>(detectInstallGuide({ ua }))
-const desktopMode = computed(() => route.query.mode === 'desktop' || guide.value.platform === 'desktop')
+/**
+ * 平板（iPad / Android 平板 / iPadOS 伪装 Mac + 触控）= 消费端，只接入：
+ * 不画安装引导、不给「创建新身份」入口（派工裁决⑤ / 批 1 NC-421~424）。
+ */
+const isTabletUA = /iPad|Tablet|PlayBook|Silk/i.test(ua)
+  || (/Macintosh/i.test(ua) && typeof navigator !== 'undefined'
+    && ((navigator as Navigator & { maxTouchPoints?: number }).maxTouchPoints || 0) > 1)
+const tabletMode = computed(() => isTabletUA)
+const desktopMode = computed(() => route.query.mode === 'desktop' || guide.value.platform === 'desktop' || tabletMode.value)
 /** 桌面浏览器「安装到电脑」分步引导（按 Chrome / Edge / Opera / Firefox 给不同步骤） */
 const desktopSteps = computed(() => desktopInstallInstructions(ua))
 /**
@@ -55,7 +63,8 @@ const desktopSteps = computed(() => desktopInstallInstructions(ua))
  *   · 浏览器标签页 + 未安装 PWA → 先显示「安装引导页」（把 NoChat 安装到这台电脑）；
  *   · 已安装 PWA（独立窗口）或用户主动选「直接接入」→ 显示「这台电脑还没有身份」接入页。
  */
-const desktopGuideMode = computed(() => desktopMode.value && !standalone.value && route.query.login !== '1')
+// 平板不画安装引导：直接进「接入方式选择」（NC-421/422）
+const desktopGuideMode = computed(() => desktopMode.value && !standalone.value && route.query.login !== '1' && !tabletMode.value)
 
 /* ---- 手机侧文案：三种环境各一套（设计稿 NC-400 / NC-401 / NC-402），全部走 i18n ---- */
 const isInstalled = computed(() => installed.value || guide.value.kind === 'installed')
@@ -186,17 +195,24 @@ function goInstallGuide() { router.replace('/install?mode=desktop') }
           <main class="pcw__main pcw__main--guide">
             <div class="pcw-guide">
               <p class="pcw-guide__kicker">尚未安装到这台电脑</p>
-              <h2 class="pcw-guide__h2">把 NoChat 安装到这台电脑</h2>
-              <p class="pcw__sub">安装后从桌面或开始菜单直接打开，独立窗口运行；不必每次开浏览器找网址。</p>
+              <h2 class="pcw-guide__h2">{{ guide.installable ? '把 NoChat 安装到这台电脑' : '改用 Chrome / Edge 安装' }}</h2>
+              <p class="pcw__sub">{{ guide.installable ? '安装后从桌面或开始菜单直接打开，独立窗口运行；不必每次开浏览器找网址。' : '当前浏览器不支持一键安装，桌面版建议用 Chrome 或 Edge；也可以直接在浏览器里用。' }}</p>
 
-              <div v-if="installed" class="pcw-guide__done">✓ 已安装到这台电脑。请从桌面或开始菜单打开 NoChat。</div>
+              <!-- NC-415/416 已安装成功态 -->
+              <div v-if="installed" class="pcw-guide__done">
+                <p>✓ 已安装到这台电脑，请从桌面或开始菜单打开 NoChat</p>
+                <p class="pcw-guide__done-sub">安装后每次从桌面图标打开，独立窗口运行；本页可以关闭。</p>
+                <button class="install__link" @click="continueToLogin">已在独立窗口打开？直接接入已有身份 →</button>
+              </div>
               <button v-else-if="guide.canOneTap" class="pcw-guide__cta" :disabled="busy" @click="installNow">
                 {{ busy ? '正在唤起安装…' : '安装 NoChat 到这台电脑' }}
               </button>
+              <p v-if="guide.canOneTap && !installed" class="pcw-guide__hint">点上方按钮即可安装（浏览器支持一键安装时）</p>
               <p v-if="note" class="pcw-guide__hint">{{ note }}</p>
 
-              <section class="pcw-guide__steps">
-                <h3>{{ desktopSteps.title }}</h3>
+              <!-- NC-413/414 无安装事件 / NC-329/330 的兜底步骤 -->
+              <section v-if="!installed" class="pcw-guide__steps">
+                <h3>{{ guide.canOneTap ? '如果浏览器没有弹出安装按钮' : desktopSteps.title }}</h3>
                 <ol>
                   <li v-for="(st, i) in desktopSteps.steps" :key="i">{{ st }}</li>
                 </ol>
@@ -215,7 +231,7 @@ function goInstallGuide() { router.replace('/install?mode=desktop') }
 
       <!-- 状态 B：已装 PWA 独立窗口，或用户在浏览器里选择“直接接入” → 接入方式选择页 -->
       <div v-else class="pcw">
-        <header v-if="!standalone && !installed" class="pcw__bar">
+        <header v-if="!standalone && !installed && !tabletMode" class="pcw__bar">
           <img class="pcw__bar-logo" :src="logoSrc" alt="NoChat" />
           <span>NoChat</span>
         </header>
@@ -230,26 +246,27 @@ function goInstallGuide() { router.replace('/install?mode=desktop') }
           </aside>
           <main class="pcw__main">
             <h2>这台电脑还没有身份</h2>
-            <p class="pcw__sub">请选择一种接入方式</p>
+            <p class="pcw__sub">用手机上的 NoChat 接入，或输入 12 词身份码</p>
             <div class="pcw__cards">
               <section class="pcw-card">
                 <div class="pcw-card__icon"><NcIcon name="qr-code" :size="28" /></div>
-                <h3>用手机扫码接入</h3>
-                <p>登录码接入：手机出身份，电脑出登录码；手机扫码并核对 12 词身份码后才接入。</p>
-                <button class="pcw-card__btn pcw-card__btn--primary" @click="router.push('/add-device?role=new')">扫码 / 出登录码</button>
+                <h3>登录码接入</h3>
+                <p>手机出身份，电脑出登录码；手机扫码并核对 12 词身份码后才接入。</p>
+                <button class="pcw-card__btn pcw-card__btn--primary" @click="router.push('/add-device?role=new')">显示登录码</button>
               </section>
               <section class="pcw-card">
                 <div class="pcw-card__icon"><NcIcon name="key-round" :size="28" /></div>
-                <h3>输入身份码</h3>
-                <p>用之前保存的 12 个词接入；通讯录会同步，聊天记录不会。</p>
+                <h3>输入身份码接入</h3>
+                <p>用之前保存的 12 个词接入；通讯录/群/动态同步，聊天记录不同步。</p>
                 <button class="pcw-card__btn" @click="router.push('/identity/input')">输入身份码</button>
               </section>
             </div>
+            <p class="pcw-guide__why">接入后：通讯录 / 群 / 动态会同步；聊天记录不同步（留在原设备）。</p>
+            <p class="pcw-guide__why">手机上还没有 NoChat？用手机浏览器打开同一网址安装。</p>
             <div class="pcw__install">
               <template v-if="installed || standalone">已安装到这台电脑 · PWA</template>
-              <template v-else><button class="install__link" @click="goInstallGuide">← 返回安装引导：把 NoChat 安装到这台电脑</button></template>
+              <template v-else-if="!tabletMode"><button class="install__link" @click="goInstallGuide">← 返回安装引导</button></template>
             </div>
-            <p class="pcw__note">聊天记录不会同步到电脑，历史消息仍留在手机</p>
           </main>
         </div>
       </div>
@@ -361,7 +378,9 @@ function goInstallGuide() { router.replace('/install?mode=desktop') }
 .pcw-guide .pcw__sub { margin: 12px 0 0; text-align: left; }
 .pcw-guide__cta { margin-top: 24px; width: 100%; height: 48px; border: 0; border-radius: 12px; background: #2f6fed; color: #fff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 .pcw-guide__cta:disabled { opacity: .6; cursor: default; }
-.pcw-guide__done { margin-top: 22px; padding: 12px 14px; border-radius: 10px; background: #e8f5ec; color: #1d7a3a; font-size: 14px; font-weight: 600; }
+.pcw-guide__done { margin-top: 22px; padding: 12px 14px; border-radius: 10px; background: #e8f5ec; color: #1d7a3a; font-size: 14px; font-weight: 600; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.pcw-guide__done p { margin: 0; }
+.pcw-guide__done-sub { font-size: 12px; font-weight: 400; line-height: 1.6; color: #1d7a3a; }
 .pcw-guide__hint { margin: 10px 0 0; font-size: 12px; line-height: 1.7; color: #7e858f; }
 .pcw-guide__steps { margin-top: 22px; padding: 16px 18px; border: 1px solid #e5e5e5; border-radius: 12px; background: #f7f7f7; }
 .pcw-guide__steps h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #111318; }
