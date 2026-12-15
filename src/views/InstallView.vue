@@ -13,6 +13,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { doInstall, getInstallState } from '../core/install'
 import { detectInstallGuide, desktopInstallInstructions, type InstallGuide } from '../core/install-guide'
+import { makeQr } from '../core/qr'
 import { VERSION } from '../core/update'
 import { useI18n } from '../i18n/composables/useI18n'
 
@@ -25,6 +26,8 @@ const installed = ref(false)
 const standalone = ref(false)
 const busy = ref(false)
 const note = ref('')
+/** 品牌首屏（NC-425/426）右侧「用手机相机扫一扫」二维码：当前站点根地址（手机扫开 → 手机安装页） */
+const phoneQr = ref('')
 const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
 
 /**
@@ -150,7 +153,18 @@ onMounted(() => {
   if (desktopMode.value && (installed.value || guide.value.kind === 'installed')) {
     try { document.title = 'NoChat' } catch { /* ignore */ }
   }
+  // 品牌首屏手机安装二维码（PC 上扫一扫装到手机）
+  if (typeof location !== 'undefined') {
+    const url = location.origin + location.pathname
+    makeQr(url, { width: 168, margin: 4 }).then(q => { phoneQr.value = q }).catch(() => { /* 生成失败不展示二维码 */ })
+  }
 })
+
+/** 品牌首屏主 CTA：有一键安装事件 → 唤起安装；没有事件（或浏览器不弹窗）→ 展开分步安装步骤 */
+async function onDesktopInstall() {
+  if (guide.value.canOneTap) { await installNow(); return }
+  showSteps.value = true
+}
 
 async function installNow() {
   if (busy.value) return
@@ -177,52 +191,68 @@ function goInstallGuide() { router.replace('/install?mode=desktop') }
     <img v-if="!desktopMode" class="install__logo" :src="logoSrc" alt="NoChat" />
 
     <template v-if="desktopMode">
-      <!-- 状态 A：桌面浏览器标签页、未安装 PWA → 安装引导页（主目标：安装到电脑） -->
-      <div v-if="desktopGuideMode" class="pcw pcw--guide">
-        <header class="pcw__bar">
-          <img class="pcw__bar-logo" :src="logoSrc" alt="NoChat" />
-          <span>NoChat</span>
-        </header>
-        <div class="pcw__body">
-          <aside class="pcw__brand">
-            <img class="pcw__logo" :src="logoSrc" alt="NoChat" />
-            <h1>NoChat</h1>
-            <p v-for="line in ['分布式中继 无官方服务器','数据存本地 安全自己决定','永远不封号 去中心化设计','人人可维护 代码永远开源']" :key="line" class="pcw__manifesto">{{ line }}</p>
-            <div class="pcw__rule"></div>
-            <p class="pcw__brand-note">12 词身份码只在本机校验</p>
-            <p class="pcw__brand-note">v{{ VERSION }} · 开源客户端 · 无账号体系</p>
+      <!-- 状态 A：桌面浏览器标签页、未安装 PWA → 品牌首屏（NC-425/426 大厂风煽情版 + 一键安装） -->
+      <div v-if="desktopGuideMode" class="pcw pcw--brand">
+        <div class="pcw__body pcw-brand__body">
+          <aside class="pcw-brand__left">
+            <span class="pcw-brand__eyebrow">一种更安静的聊天方式</span>
+            <h1 class="pcw-brand__h1">想聊就聊<br />去中心化 永不封号</h1>
+            <div class="pcw-brand__angry">
+              <p>某些平台，动不动就封号、禁言。</p>
+              <p>这不能说，那不能做。</p>
+              <p>这不能发，那不能转。</p>
+              <p>聊个天——凭什么要看别人的脸色？</p>
+            </div>
+            <p class="pcw-brand__shout">我们受够了！NoChat！<br />我们的聊天自己做主！</p>
+            <ul class="pcw-brand__feats">
+              <li><NcIcon name="lock" :size="18" /><span>密文传输，不设服务器</span></li>
+              <li><NcIcon name="users" :size="18" /><span>好友聊天，不受监管</span></li>
+              <li><NcIcon name="shield" :size="18" /><span>惟一账号，永不被封</span></li>
+            </ul>
+            <div class="pcw-brand__foot">
+              <p>12 词身份码只在本机校验</p>
+              <p>v{{ VERSION }} · 开源客户端 · 无账号体系</p>
+            </div>
           </aside>
-          <main class="pcw__main pcw__main--guide">
-            <div class="pcw-guide">
-              <p class="pcw-guide__kicker">尚未安装到这台电脑</p>
-              <h2 class="pcw-guide__h2">{{ guide.installable ? '把 NoChat 安装到这台电脑' : '改用 Chrome / Edge 安装' }}</h2>
-              <p class="pcw__sub">{{ guide.installable ? '安装后从桌面或开始菜单直接打开，独立窗口运行；不必每次开浏览器找网址。' : '当前浏览器不支持一键安装，桌面版建议用 Chrome 或 Edge；也可以直接在浏览器里用。' }}</p>
 
-              <!-- NC-415/416 已安装成功态 -->
-              <div v-if="installed" class="pcw-guide__done">
-                <p>✓ 已安装到这台电脑，请从桌面或开始菜单打开 NoChat</p>
-                <p class="pcw-guide__done-sub">安装后每次从桌面图标打开，独立窗口运行；本页可以关闭。</p>
-                <button class="install__link" @click="continueToLogin">已在独立窗口打开？直接接入已有身份 →</button>
-              </div>
-              <button v-else-if="guide.canOneTap" class="pcw-guide__cta" :disabled="busy" @click="installNow">
-                {{ busy ? '正在唤起安装…' : '安装 NoChat 到这台电脑' }}
+          <main class="pcw-brand__right">
+            <div class="pcw-brand__logo-row">
+              <img class="pcw-brand__logo" :src="logoSrc" alt="NoChat" />
+              <div class="pcw-brand__name">NoChat</div>
+              <div class="pcw-brand__slogan">畅快聊天，自由一点</div>
+            </div>
+
+            <!-- 已安装成功态（NC-415/416） -->
+            <div v-if="installed" class="pcw-guide__done pcw-brand__done">
+              <p>✓ 已安装到这台电脑，请从桌面或开始菜单打开 NoChat</p>
+              <p class="pcw-guide__done-sub">安装后每次从桌面图标打开，独立窗口运行；本页可以关闭。</p>
+              <button class="install__link" @click="continueToLogin">已在独立窗口打开？直接接入已有身份 →</button>
+            </div>
+            <template v-else>
+              <button class="pcw-brand__cta" :disabled="busy" @click="onDesktopInstall">
+                {{ busy ? '正在唤起安装…' : (guide.installable ? '安装 NoChat 到这台电脑' : '改用 Chrome / Edge 安装') }}
               </button>
-              <p v-if="guide.canOneTap && !installed" class="pcw-guide__hint">点上方按钮即可安装（浏览器支持一键安装时）</p>
+              <p class="pcw-brand__cta-sub">从桌面或开始菜单打开，独立窗口运行</p>
+              <button class="pcw-brand__skip" @click="continueToLogin">暂时不安装？直接接入已有身份 →</button>
+              <button v-if="guide.canOneTap && !showSteps" class="install__link pcw-brand__more" @click="showSteps = true">没弹出安装界面？看手动安装步骤</button>
               <p v-if="note" class="pcw-guide__hint">{{ note }}</p>
 
-              <!-- NC-413/414 无安装事件 / NC-329/330 的兜底步骤 -->
-              <section v-if="!installed" class="pcw-guide__steps">
+              <!-- 安装步骤（NC-329/413 兜底；无安装事件或点了手动步骤时展开） -->
+              <section v-if="!guide.canOneTap || showSteps" class="pcw-guide__steps pcw-brand__steps">
                 <h3>{{ guide.canOneTap ? '如果浏览器没有弹出安装按钮' : desktopSteps.title }}</h3>
                 <ol>
                   <li v-for="(st, i) in desktopSteps.steps" :key="i">{{ st }}</li>
                 </ol>
                 <p class="pcw-guide__hint">{{ desktopSteps.note }}</p>
               </section>
+            </template>
 
-              <p class="pcw-guide__why">为什么要安装：桌面图标 + 独立窗口 + 离线可用。数据仍只存在本机，聊天记录不会从手机同步。</p>
-
-              <div class="pcw-guide__alt">
-                <button class="install__link" @click="continueToLogin">暂时不安装？直接接入已有身份（扫码 / 输入身份码）→</button>
+            <!-- 手机安装二维码 -->
+            <div class="pcw-brand__phone">
+              <img v-if="phoneQr" class="pcw-brand__qr" :src="phoneQr" alt="扫码打开 NoChat 并安装到手机" />
+              <div class="pcw-brand__phone-txt">
+                <p class="pcw-brand__phone-title">用手机相机扫一扫，安装到手机</p>
+                <p class="pcw-brand__phone-sub">扫一扫打开分布式中继页，安装到手机</p>
               </div>
             </div>
           </main>
@@ -370,6 +400,45 @@ function goInstallGuide() { router.replace('/install?mode=desktop') }
 .pcw__install { margin-top:18px; min-height:20px; font-size:12px; color:#7e858f; text-align:center; }
 .pcw__install .install__link { font-size:13px; }
 .pcw__note { margin:26px 0 0; font-size:12px; color:#7e858f; text-align:center; }
+/* PC 品牌首屏（NC-425/426 大厂风煽情版） */
+.pcw--brand { background:#fff; }
+.pcw-brand__body { flex:1; min-height:0; display:flex; }
+.pcw-brand__left {
+  width: 48%; max-width: 680px; flex: none; padding: 56px 56px 32px;
+  display: flex; flex-direction: column; text-align: left;
+  background: linear-gradient(160deg, #f3f7ff 0%, #eef3fb 100%);
+  border-right: 1px solid #e5e9f2;
+}
+.pcw-brand__eyebrow { align-self:flex-start; padding: 5px 12px; border-radius: 999px; background:#e3edff; color:#2f6fed; font-size:12px; font-weight:600; }
+.pcw-brand__h1 { margin: 18px 0 0; font-size: 38px; line-height: 1.25; font-weight: 800; color:#111318; }
+.pcw-brand__angry { margin-top: 22px; font-size: 14px; line-height: 1.9; color:#5f6772; }
+.pcw-brand__angry p { margin: 0; }
+.pcw-brand__shout { margin: 18px 0 0; font-size: 16px; line-height: 1.7; font-weight: 700; color:#2f6fed; }
+.pcw-brand__feats { list-style:none; margin: 26px 0 0; padding:0; display:flex; flex-direction:column; gap:12px; font-size:14px; color:#3d434c; }
+.pcw-brand__feats li { display:flex; align-items:center; gap:10px; }
+.pcw-brand__feats :deep(svg) { color:#2f6fed; flex:none; }
+.pcw-brand__foot { margin-top:auto; padding-top:24px; font-size:12px; line-height:1.9; color:#7e858f; }
+.pcw-brand__foot p { margin:0; }
+
+.pcw-brand__right { flex:1; min-width:0; padding: 44px 40px 32px; display:flex; flex-direction:column; align-items:center; text-align:center; background:#fff; overflow:auto; }
+.pcw-brand__logo-row { display:flex; flex-direction:column; align-items:center; }
+.pcw-brand__logo { width: 72px; height: 72px; border-radius: 16px; display:block; }
+.pcw-brand__name { margin-top: 10px; font-size: 22px; font-weight: 800; color:#111318; }
+.pcw-brand__slogan { margin-top: 4px; font-size: 13px; color:#7e858f; }
+.pcw-brand__cta { margin-top: 26px; width: 100%; max-width: 420px; height: 48px; border:0; border-radius:12px; background:#2f6fed; color:#fff; font:inherit; font-size:16px; font-weight:600; cursor:pointer; }
+.pcw-brand__cta:disabled { opacity:.6; cursor:default; }
+.pcw-brand__cta-sub { margin: 8px 0 0; font-size: 12px; color:#7e858f; }
+.pcw-brand__skip { margin-top: 16px; border:0; background:none; color:#2f6fed; font:inherit; font-size:13px; cursor:pointer; }
+.pcw-brand__more { padding: 6px 0; font-size:12px; }
+.pcw-brand__done { max-width: 420px; width:100%; }
+.pcw-brand__steps { width: 100%; max-width: 420px; margin-top: 16px; text-align:left; }
+.pcw-brand__phone { margin-top: 26px; display:flex; flex-direction:column; align-items:center; gap:8px; }
+.pcw-brand__qr { width: 132px; height: 132px; border-radius: 12px; border:1px solid #e5e9f2; padding: 6px; background:#fff; display:block; }
+.pcw-brand__phone-txt { text-align:center; }
+.pcw-brand__phone-title { margin:0; font-size:13px; font-weight:600; color:#111318; }
+.pcw-brand__phone-sub { margin:4px 0 0; font-size:11px; color:#7e858f; }
+
+/* 旧状态 A 引导样式保留（mobile 分支/兜底会复用部分类名） */
 /* PC 安装引导页（状态 A） */
 .pcw--guide .pcw__main--guide { padding: 56px 48px 32px; align-items: center; }
 .pcw-guide { width: 100%; max-width: 560px; text-align: left; }
@@ -397,7 +466,15 @@ function goInstallGuide() { router.replace('/install?mode=desktop') }
   .pcw__cards { gap:16px; margin-top:28px; }
   .pcw-card { padding:20px 16px; min-height:0; }
 }
+@media (max-width: 1023px) {
+  .pcw-brand__left { width: 34%; max-width: 340px; padding: 32px 24px 24px; }
+  .pcw-brand__h1 { font-size: 26px; }
+  .pcw-brand__angry, .pcw-brand__shout { font-size: 12px; }
+  .pcw-brand__right { padding: 28px 20px 24px; }
+}
 @media (max-width: 760px) {
+  .pcw-brand__left { display:none; }
+  .pcw-brand__right { padding: 20px 16px; }
   .pcw__brand { display:none; }
   .pcw__main { padding:32px 16px 20px; }
   .pcw__main h2 { font-size:22px; }

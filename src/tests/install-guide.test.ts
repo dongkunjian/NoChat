@@ -82,8 +82,10 @@ describe('PWA 安装元数据与缓存修复静态守卫', () => {
   it('PC 两态：未装 PWA 先看安装引导页；已装/选择直接接入才看接入方式页', () => {
     const v = read('src/views/InstallView.vue')
     expect(v).toMatch(/desktopGuideMode/)
-    expect(v).toMatch(/把 NoChat 安装到这台电脑/)
-    expect(v).toMatch(/尚未安装到这台电脑/)
+    // 品牌首屏（NC-425/426 大厂风煽情版）
+    expect(v).toMatch(/一种更安静的聊天方式/)
+    expect(v).toMatch(/想聊就聊/)
+    expect(v).toMatch(/去中心化 永不封号/)
     expect(v).toMatch(/这台电脑还没有身份/)
     // 批 1 设计稿 NC-417/418：接入方式选择
     expect(v).toMatch(/用手机上的 NoChat 接入，或输入 12 词身份码/)
@@ -94,10 +96,11 @@ describe('PWA 安装元数据与缓存修复静态守卫', () => {
     // 批 1：平板 = 消费端（不画安装引导，直接接入选择）
     expect(v).toMatch(/tabletMode/)
     expect(v).toMatch(/!tabletMode/)
-    // 批 1：安装引导三态（一键安装 / 无安装事件 / 已安装成功）
-    expect(v).toMatch(/点上方按钮即可安装/)
+    // 批 1：安装引导三态（一键安装 / 无安装事件 / 已安装成功）+ 手机安装二维码
+    expect(v).toMatch(/暂时不安装？直接接入已有身份/)
     expect(v).toMatch(/改用 Chrome \/ Edge 安装/)
     expect(v).toMatch(/已安装到这台电脑，请从桌面或开始菜单打开 NoChat/)
+    expect(v).toMatch(/用手机相机扫一扫，安装到手机/)
     expect(v).toMatch(/安装 NoChat 到这台电脑/)
     expect(v).toMatch(/\/add-device\?role=new/)
     expect(v).toMatch(/\/identity\/input/)

@@ -579,7 +579,7 @@ onUnmounted(() => {
         v-if="!store.messages.length"
         icon="message-square"
         :title="t('chat.empty.title')"
-        :description="t('chat.empty.desc')"
+        :description="isSelf ? '发给自己的消息会同步到你的其他设备，可当文件传输助手用。' : t('chat.empty.desc')"
         :action-label="!isSelf ? t('chat.sayHello') : ''"
         @action="sendHello"
       >

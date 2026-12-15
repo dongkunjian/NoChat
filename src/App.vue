@@ -256,7 +256,8 @@ onMounted(async () => {
       const stuckOnEntry = (route.path === '/identity' || route.path === '/add-device')
         && !store.deviceRemoved && !route.query.s
       if (stuckOnEntry) router.replace(resolveEntry(true, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1))
-    } else if (!['/identity', '/add-device', '/recovery', '/install'].some(x => route.path.startsWith(x))) {
+    } else if (!['/identity', '/add-device', '/recovery', '/install', '/v'].some(x => route.path.startsWith(x))) {
+      // /v*（视频号 + 游客只读 /v/:pub/:q）对无身份游客开放：公开视频不需要身份（裁决④/⑦）
       // 带上 query（如邀请码 ?c=）：建完身份 enterMain 还要靠它续上加好友流程
       router.replace({ path: resolveEntry(false, navigator.userAgent, deviceType() !== 'phone' && navigator.maxTouchPoints > 1), query: route.query })
     }

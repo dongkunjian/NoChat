@@ -71,6 +71,10 @@ async function enter() {
     sessionStorage.removeItem('nochat_pending_phrase')
     // 刚抄完自己的身份码，本会话不再要求刷脸
     sessionStorage.setItem('nochat_face_bypass', '1')
+    // 冷启时无身份 → App onMounted 不会调用 startListening/announceDevice；这里补上，
+    // 否则新用户进入主壳后收不到任何实时消息 / 好友请求 / 来电（页面审查 P0）。
+    store.startListening()
+    void store.announceDevice().catch(() => { /* 中继未连上不影响本机使用 */ })
     router.replace('/messages')
   } catch (e) {
     error.value = e instanceof Error ? e.message : t('identity.code.enterFail')

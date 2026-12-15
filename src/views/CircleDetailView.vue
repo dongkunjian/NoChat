@@ -14,6 +14,7 @@ import NcIcon from '../components/NcIcon.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
+import { loadCirclePosts, addCircleComment, setCircleLike, type CirclePost as CoreCirclePost } from '../core/circle'
 
 const route = useRoute()
 const router = useRouter()
@@ -36,22 +37,13 @@ interface CirclePost {
   comments: CircleComment[]
 }
 
-/** 画布示例（#circle-detail 原文）：仅在没有本机动态时兜底，保证画布这一屏能看。 */
-const DEMO: CirclePost = {
-  id: 'demo-lizhou-hike',
-  owner: 'demo:lizhou',
-  name: '李舟',
-  text: '周末爬了趟山，天气好到不像话。',
-  imgs: [{ art: 'm1' }],
-  time: '今天 09:18',
-  likes: ['王悦、张三'],
-  comments: [
-    { name: '王悦', text: '景色真好 👍' },
-    { name: '张三', text: '下次带我' }
-  ]
-}
-
 const postId = computed(() => String(route.params.postId || ''))
+const post = ref<CirclePost | null>(null)
+const missing = ref(false)
+const extraComments = ref<CircleComment[]>([])
+const myLike = ref(false)
+const draft = ref('')
+const toast = ref('')
 
 function readList(): CirclePost[] {
   try {
@@ -74,24 +66,33 @@ function writeMap(key: string, postId: string, value: unknown) {
   } catch { /* 存不下不影响阅读 */ }
 }
 
-const post = ref<CirclePost>(DEMO)
-const extraComments = ref<CircleComment[]>([])
-const myLike = ref(false)
-const draft = ref('')
-const toast = ref('')
+/** core 解密后的真实动态 → 详情页形态（远端动态不再伪造图片/点赞/评论）。 */
+function fromCore(p: CoreCirclePost): CirclePost {
+  const c = store.contactList.find(x => x.pubkey === p.author)
+  const name = p.author === store.myPub ? '我'
+    : (c?.remark || c?.profile?.displayName || p.author.slice(0, 8))
+  const ago = Date.now() - p.createdAt
+  const time = ago < 60_000 ? t('time.justNow')
+    : ago < 3_600_000 ? t('time.minutesAgo', { n: Math.floor(ago / 60_000) })
+    : ago < 86_400_000 ? t('time.hoursAgo', { n: Math.floor(ago / 3_600_000) })
+    : (() => { const d = new Date(p.createdAt); const tt = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; return t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate(), time: tt }) })()
+  return { id: `core-${p.q}`, owner: p.author, name, text: p.text, imgs: [], time, likes: [], comments: [] }
+}
 
-/** 作者头像：owner 是真实联系人且设了头像就用真头像（['o', author] 归属身份）。 */
+/** 远端动态 id = `core-<q>`：q 用于 1020 评论 / 1021 点赞 */
+const coreQ = computed(() => (post.value && post.value.id.startsWith('core-')) ? post.value.id.slice(5) : '')
+
+/** 作者头像：owner 是真实联系人且设了头像就用真头像。 */
 const authorAvatar = computed(() => {
-  const owner = post.value.owner
+  const owner = post.value?.owner || ''
   if (!owner || owner.startsWith('demo:')) return ''
   return store.contactList.find(c => c.pubkey === owner)?.profile?.avatar || ''
 })
 
-const comments = computed<CircleComment[]>(() => [...post.value.comments, ...extraComments.value])
+const comments = computed<CircleComment[]>(() => [...(post.value?.comments || []), ...extraComments.value])
 /** 点赞人一行：线性心形图标 + 人名，我点了就接一个「我」在后面，不另造人数。 */
 const likeLine = computed(() => {
-  const names = post.value.likes
-    // 兼容历史本地数据里带 ❤️ 前缀的点赞文本，避免与新线性心形图标重复显示
+  const names = (post.value?.likes || [])
     .map(x => x.replace(/^❤️\s*/, '').trim())
     .filter(Boolean)
   if (myLike.value) names.push('我')
@@ -105,26 +106,49 @@ function flash(msg: string) {
 
 function back() { router.push('/circle') }
 
-function toggleLike() {
+async function toggleLike() {
+  if (!post.value) return
   myLike.value = !myLike.value
   writeMap(LIKES_KEY, postId.value, myLike.value)
+  const q = coreQ.value
+  if (q) {
+    try { await setCircleLike(q, myLike.value ? 'like' : 'unlike') } catch { /* 离线只记本机 */ }
+  }
 }
 
-function submit() {
+async function submit() {
   const text = draft.value.trim()
-  if (!text) return
+  if (!text || !post.value) return
   draft.value = ''
   extraComments.value.push({ name: '我', text })
   writeMap(COMMENTS_KEY, postId.value, extraComments.value)
-  flash(t('circle.detail.commentLocal'))
+  const q = coreQ.value
+  if (q) {
+    try {
+      const ev = await addCircleComment(q, text)
+      flash(ev ? '评论已发送' : t('circle.detail.commentLocal'))
+    } catch { flash(t('circle.detail.commentLocal')) }
+  } else {
+    flash(t('circle.detail.commentLocal'))
+  }
 }
 
 onMounted(async () => {
+  try { await store.refresh() } catch { /* 离线也能看 */ }
   const found = readList().find(p => p.id === postId.value)
-  post.value = found || DEMO
+  if (found) {
+    post.value = found
+  } else {
+    // 远端动态：core 列表 id = `core-<q>`；找不到就如实显示「动态不存在」，绝不回退演示假数据
+    try {
+      const core = await loadCirclePosts()
+      const hit = core.find(p => `core-${p.q}` === postId.value)
+      if (hit) post.value = fromCore(hit)
+    } catch { /* 离线 */ }
+  }
+  if (!post.value) missing.value = true
   extraComments.value = readMap<CircleComment[]>(COMMENTS_KEY)[postId.value] || []
   myLike.value = !!readMap<boolean>(LIKES_KEY)[postId.value]
-  try { await store.refresh() } catch { /* 离线也能看 */ }
 })
 </script>
 
@@ -139,53 +163,55 @@ onMounted(async () => {
     </header>
 
     <div class="nc-page__body nc-page__scroll d-body">
-      <!-- 画布 .moment（详情页去掉了底部 6px 分隔） -->
-      <article class="d-moment">
-        <span class="d-mav">
-          <img v-if="authorAvatar" :src="authorAvatar" alt="" />
-          <svg v-else-if="post.name === '李舟'" viewBox="0 0 48 48" aria-hidden="true">
-            <rect width="48" height="48" fill="#d8e6f5" />
-            <circle cx="24" cy="19" r="10" fill="#f3c9a2" />
-            <path d="M13 18 Q13 7 24 7 Q35 7 35 18 Q31 12 24 12 Q17 12 13 18Z" fill="#33312f" />
-            <ellipse cx="24" cy="48" rx="15" ry="13" fill="#4f6f96" />
-          </svg>
-          <span v-else class="d-mav__letter">{{ post.name.slice(0, 1) }}</span>
-        </span>
+      <template v-if="post">
+        <!-- 画布 .moment（详情页去掉了底部 6px 分隔） -->
+        <article class="d-moment">
+          <span class="d-mav">
+            <img v-if="authorAvatar" :src="authorAvatar" alt="" />
+            <span v-else class="d-mav__letter">{{ post.name.slice(0, 1) }}</span>
+          </span>
 
-        <div class="d-mcont">
-          <div class="d-mnm">{{ post.name }}</div>
-          <div class="d-mtxt">{{ post.text }}</div>
-          <div v-if="post.imgs.length" class="d-mimgs">
-            <span v-for="(im, i) in post.imgs" :key="i" class="d-mimg">
-              <img v-if="im.src" :src="im.src" alt="" />
-              <svg v-else viewBox="0 0 60 60" aria-hidden="true">
-                <rect width="60" height="60" fill="#8fc7ee" />
-                <path d="M0 60L25 22L50 60Z" fill="#5b9e6b" />
-              </svg>
-            </span>
+          <div class="d-mcont">
+            <div class="d-mnm">{{ post.name }}</div>
+            <div class="d-mtxt">{{ post.text }}</div>
+            <div v-if="post.imgs.length" class="d-mimgs">
+              <span v-for="(im, i) in post.imgs" :key="i" class="d-mimg">
+                <img v-if="im.src" :src="im.src" alt="" />
+                <svg v-else viewBox="0 0 60 60" aria-hidden="true">
+                  <rect width="60" height="60" fill="#8fc7ee" />
+                  <path d="M0 60L25 22L50 60Z" fill="#5b9e6b" />
+                </svg>
+              </span>
+            </div>
+            <div class="d-mmeta">
+              <span>{{ post.time }}</span>
+              <button class="d-like" :aria-label="myLike ? '取消点赞' : '点赞'" @click="toggleLike">
+                <NcIcon name="heart" :size="14" />
+                {{ likeLine || t('circle.like') }}
+              </button>
+            </div>
           </div>
-          <div class="d-mmeta">
-            <span>{{ post.time }}</span>
-            <button class="d-like" :aria-label="myLike ? '取消点赞' : '点赞'" @click="toggleLike">
-              <NcIcon name="heart" :size="14" />
-              {{ likeLine || t('circle.like') }}
-            </button>
-          </div>
+        </article>
+
+        <!-- 画布 .cellgrp：每条评论一行，左「名字：」右内容 -->
+        <div v-if="comments.length" class="nc-cellgrp d-cmtgrp">
+          <button v-for="(c, i) in comments" :key="i" class="nc-cell d-cmt" @click="flash(t('circle.detail.commentToast'))">
+            <span class="nc-cell__label d-cmt__who">{{ c.name }}：</span>
+            <span class="nc-cell__value d-cmt__text">{{ c.text }}</span>
+          </button>
         </div>
-      </article>
+        <p v-else class="nc-hint d-hint">{{ t('circle.detail.noComments') }}</p>
 
-      <!-- 画布 .cellgrp：每条评论一行，左「名字：」右内容 -->
-      <div v-if="comments.length" class="nc-cellgrp d-cmtgrp">
-        <button v-for="(c, i) in comments" :key="i" class="nc-cell d-cmt" @click="flash(t('circle.detail.commentToast'))">
-          <span class="nc-cell__label d-cmt__who">{{ c.name }}：</span>
-          <span class="nc-cell__value d-cmt__text">{{ c.text }}</span>
-        </button>
-      </div>
-      <p v-else class="nc-hint d-hint">{{ t('circle.detail.noComments') }}</p>
+        <div class="d-compose">
+          <input v-model="draft" class="d-input" :placeholder="t('circle.detail.commentPlaceholder')" maxlength="300" aria-label="评论" @keyup.enter="submit" />
+          <button v-if="draft.trim()" class="d-send" @click="submit">{{ t('chat.send') }}</button>
+        </div>
+      </template>
 
-      <div class="d-compose">
-        <input v-model="draft" class="d-input" :placeholder="t('circle.detail.commentPlaceholder')" maxlength="300" aria-label="评论" @keyup.enter="submit" />
-        <button v-if="draft.trim()" class="d-send" @click="submit">{{ t('chat.send') }}</button>
+      <div v-else-if="missing" class="d-missing">
+        <p class="d-missing__title">动态不存在</p>
+        <p class="nc-hint">这条动态可能已被删除，或不在本机。</p>
+        <button class="nc-btn nc-btn--secondary nc-btn--block nc-u-mt-3" @click="router.push('/circle')">返回圈子</button>
       </div>
     </div>
 
@@ -196,6 +222,8 @@ onMounted(async () => {
 <style scoped>
 /* 画布 .formpage：底 --form-bg、padding 16 */
 .d-body { padding: 16px; }
+.d-missing { padding: 48px 16px; text-align: center; }
+.d-missing__title { margin: 0 0 8px; font-size: 17px; font-weight: 600; color: var(--text); }
 
 /* 画布 .moment：gap 11、padding 15 13、底 --card-bg（= --surface）；详情页 border-bottom:none、圆角 0 */
 .d-moment {
