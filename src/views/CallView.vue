@@ -243,9 +243,21 @@ function hangup() {
 function backToChat() { hangup() }
 
 function contactOf(pub: string) { return store.contactList.find(c => c.pubkey === pub) }
-function nameOf(pub: string) {
+// W2 群昵称真源：IndexedDB group.members[].groupNick（core/group.ts setGroupNick 写入）。
+// Member 类型未声明该字段，用局部类型转换读取；群昵称优先于通讯录名。
+function groupNickOf(pub: string): string {
+  const ms = (group.value?.members || []) as Array<{ pubkey: string; groupNick?: string }>
+  const m = ms.find(x => x.pubkey === pub)
+  return (m?.groupNick || '').trim()
+}
+function contactNameOf(pub: string): string {
   const c = contactOf(pub)
-  return c?.remark || c?.profile?.displayName || pub.slice(0, 8)
+  return c?.remark || c?.profile?.displayName || ''
+}
+function nameOf(pub: string) {
+  const gn = groupNickOf(pub)
+  if (gn) return gn
+  return contactNameOf(pub) || pub.slice(0, 8)
 }
 function avatarOf(pub: string) { return contactOf(pub)?.profile?.avatar || '' }
 
@@ -260,7 +272,7 @@ function rebuildGroupTiles() {
   const streams = getGroupRemoteStreams()
   groupTiles.value = getGroupParticipants().map(m => ({
     edPub: m.edPub,
-    name: m.name || nameOf(m.edPub),
+    name: groupNickOf(m.edPub) || contactNameOf(m.edPub) || m.name,
     avatar: avatarOf(m.edPub),
     stream: streams.get(m.edPub) || null
   }))

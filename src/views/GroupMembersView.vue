@@ -27,7 +27,16 @@ async function loadRoles() {
   try { roles.value = group.value ? await getGroupRoles(gid.value, store.myPub) : null } catch { roles.value = null }
 }
 
+// W2 群昵称真源：IndexedDB group.members[].groupNick（core/group.ts setGroupNick 写入）。
+// Member 类型未声明该字段，用局部类型转换读取；群昵称优先于通讯录名。
+function groupNickOf(pub: string): string {
+  const ms = (group.value?.members || []) as Array<{ pubkey: string; groupNick?: string }>
+  const m = ms.find(x => x.pubkey === pub)
+  return (m?.groupNick || '').trim()
+}
 function nameOf(pub: string): string {
+  const gn = groupNickOf(pub)
+  if (gn) return gn
   if (pub === store.myPub) return '我'
   const c = store.contactList.find(x => x.pubkey === pub)
   return c?.remark || c?.profile?.displayName || t('common.unnamedFriend')
