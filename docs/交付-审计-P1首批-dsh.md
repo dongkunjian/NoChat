@@ -73,3 +73,16 @@
 ## 五、SSOT 更新
 - `agent-brain/knowledge/NoChat-接力棒.md` §2/§3/§4 已更新至 `12d2a6d`（0.7.1 上线 / 0.7.2 候选内容 / P1 状态）。
 - `agent-brain/knowledge/NoChat-接力日志.md` 追加 2026-12-15 14:15 条（D1 审计）。
+
+---
+
+## 六、D2 复验（84860b9，R1–R3 落地后，`--maxWorkers=2`）
+
+- 复核对象：`84860b9`（R1 `vite.config` testTimeout=30000 / R2 `Member.groupNick`+`groupNickAt` 类型 / R3 群管理入口仅 `roles.isOwner` 可见）；同一 worktree `rel-072-rc` 切到 84860b9。
+- `vue-tsc --noEmit`：**exit 0**。
+- `vitest run --maxWorkers=2`（新 30s 超时）：**749 条 / 748 通过 / 1 失败**。
+  - 唯一失败：`src/tests/handoff-sas.test.ts` G03（`截获真机事件、只换签名者 → 共享秘密不变也必被拒`：`expected +0 to be 1`）。
+  - 单跑该文件 **两次均 12/12 通过**（5.5s / 4.9s）→ 并发下偶发，非回归；该测试文件自 12-13 未改，与 84860b9 无关。建议记 known-flaky（CI 遇它重跑一次）。
+  - 对比 D1：`meet-media` / `nc-suffix` / `routes` 等 5s 超时假红在本轮 **未再出现**（30s 超时生效）。
+- `vite build`：成功，precache 150 项 / **2645.40 KiB**；`dist/assets/*.js` `wss://` **0**；`version.json` 仍 0.7.1。
+- 结论：**R1/R2/R3 三项返修已验证落地；0.7.2 代码门禁通过**（详见 `docs/0.7.2发版门禁核对表-dsh.md`）。
