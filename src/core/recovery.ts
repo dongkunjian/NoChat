@@ -6,8 +6,8 @@
 //
 // 删除铁律：本模块不提供任何删除 API；所有合并只 put，从不 del/clear。
 import {
-  getIdentity, getProfile, putContact, putGroup, putMessage,
-  listContacts, listGroups, listMessages, getSyncRev, setSyncRev
+  getIdentity, getProfile, putContact, putGroup,
+  listContacts, listGroups, getSyncRev, setSyncRev
 } from './db'
 import type { StoredIdentity } from './db'
 import { deriveIdentity, encryptFor, decryptFrom, sha256Hex } from './crypto'
@@ -46,9 +46,20 @@ export interface RecoverSession {
   phrase?: string
 }
 
+export interface RecoveryProgress {
+  stage: RecoverState
+  /** 已真实广播的 1031 轮数 */
+  roundsSent: number
+  /** 已真实收到的 1032 回传事件数 */
+  responsesReceived: number
+  /** 已真实写入的新联系人/群数量（不含消息） */
+  contacts: number
+  groups: number
+}
+
 export interface RecoveryHooks {
   onState?(s: RecoverState, session: RecoverSession): void
-  onProgress?(p: { percent: number; contacts: number; groups: number; posts: number; messages: number }): void
+  onProgress?(p: RecoveryProgress): void
   onError?(e: { code: string; message: string; actions: string[] }): void
 }
 
@@ -91,11 +102,6 @@ export function assertTransition(from: RecoverState, to: RecoverState): void {
 export function allStates(): RecoverState[] { return Object.keys(TRANSITIONS) as RecoverState[] }
 export function nextStates(s: RecoverState): RecoverState[] { return TRANSITIONS[s] || [] }
 
-const PERCENT: Record<RecoverState, number> = {
-  idle: 0, awaiting_handoff: 5, phrase_entered: 10, phrase_error: 10, derived: 25,
-  announcing: 30, collecting: 50, merging: 80, partial_ready: 85, partial: 90,
-  complete: 100, degraded_empty: 30, failed_offline: 0, failed_no_data: 30
-}
 
 type Timer = ReturnType<typeof setTimeout>
 const sessions = new Map<string, RecoverSession>()
@@ -112,14 +118,17 @@ function clearTimers(id: string): void {
   for (const t of timers.get(id) || []) clearTimeout(t)
   timers.delete(id)
 }
+function emitProgress(s: RecoverSession, hooks: RecoveryHooks): void {
+  hooks.onProgress?.({
+    stage: s.state, roundsSent: s.rounds, responsesReceived: s.received.events,
+    contacts: s.merged.contacts, groups: s.merged.groups
+  })
+}
 function enter(s: RecoverSession, state: RecoverState, hooks: RecoveryHooks): void {
   assertTransition(s.state, state)
   s.state = state
   hooks.onState?.(state, s)
-  hooks.onProgress?.({
-    percent: PERCENT[state], contacts: s.merged.contacts, groups: s.merged.groups,
-    posts: s.merged.posts, messages: s.merged.messages
-  })
+  emitProgress(s, hooks)
   sessions.set(s.id, s)
 }
 
@@ -244,7 +253,7 @@ export async function broadcastRound(s: RecoverSession, hooks: RecoveryHooks): P
   const ev = await buildSignedEvent(
     s.keys!.edSeedHex, s.ownerPub, DIST_EVENT_KIND.RECOVER_REQ,
     [['o', s.ownerPub], ['ep', String(s.epoch)], ['v', '1'], ['n', nonce], ['t', String(Math.floor(now / 1000))]],
-    JSON.stringify({ v: 1, want: ['contacts', 'groups', 'posts', 'messages'], page: 0, bloomHint: '', sigProof: 'event-signature' })
+    JSON.stringify({ v: 1, want: ['contacts', 'groups'], page: 0, bloomHint: '', sigProof: 'event-signature' })
   )
   relay.publish(ev)
   s.rounds++
@@ -319,7 +328,7 @@ export async function handleRecoverReq(ev: WireEvent): Promise<boolean> {
   return true
 }
 
-/** 恢复方侧：1032 → 验签 → 解密 → 并集合并（只增不改不删）。 */
+/** 恢复方侧：1032 → 验签 → 解密 → 并集合并联系人/群（只增不改不删；不合并消息）。 */
 export async function handleRecoverRes(ev: WireEvent, hooks: RecoveryHooks = {}): Promise<boolean> {
   if (ev.kind !== DIST_EVENT_KIND.RECOVER_RES) return false
   if (!(await verifyEvent(ev))) return false
@@ -340,22 +349,22 @@ export async function handleRecoverRes(ev: WireEvent, hooks: RecoveryHooks = {})
     if (!s.received.holders.includes(ev.pub)) s.received.holders.push(ev.pub)
     s.merged.contacts += merged.contacts
     s.merged.groups += merged.groups
-    s.merged.messages += merged.messages
     if (s.state !== 'merging') enter(s, 'merging', hooks)
-    const total = s.merged.contacts + s.merged.groups + s.merged.messages
+    const total = s.merged.contacts + s.merged.groups
     if (total > 0) {
       if (s.state === 'merging') enter(s, s.merged.contacts > 0 ? 'partial_ready' : 'partial', hooks)
       else if (s.state === 'partial_ready' || s.state === 'partial') {
         if (s.state === 'partial_ready' && s.merged.contacts === 0) enter(s, 'partial', hooks)
       }
     }
+    emitProgress(s, hooks)
   }
   return true
 }
 
 /**
- * 备份并集合并：绝不"只取最新一份"。同一 pubkey/id/消息 id 只写一次；
- * 只 put，不 del、不 clear —— 删除铁律。
+ * 备份关系并集合并：同一 pubkey/id 只写一次；只 put，不 del、不 clear。
+ * 历史消息不参与恢复（messages 恒为 0）。
  */
 export async function applyBackupPayload(payload: BackupPayload): Promise<{ contacts: number; groups: number; messages: number }> {
   let c = 0, g = 0, m = 0
@@ -377,14 +386,8 @@ export async function applyBackupPayload(payload: BackupPayload): Promise<{ cont
     await setSyncRev(`group:${entry.id}`, rev)
     haveG.add(entry.id); g++
   }
-  if (Array.isArray(payload.messages)) {
-    for (const msg of payload.messages) {
-      if (!msg?.id || !msg.convId) continue
-      const localIds = new Set((await listMessages(msg.convId)).map(x => x.id))
-      if (localIds.has(msg.id)) continue
-      await putMessage(msg); m++
-    }
-  }
+  // 裁决①：找回只恢复身份与关系（联系人/群），历史消息一律不合并；旧 v2 包里的 messages 字段直接忽略。
+
   return { contacts: c, groups: g, messages: m }
 }
 
@@ -394,3 +397,7 @@ export function cancelRecovery(sessionId: string): void {
   sessions.delete(sessionId)
 }
 export function getSession(id: string): RecoverSession | undefined { return sessions.get(id) }
+
+
+
+

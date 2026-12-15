@@ -11,7 +11,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '../i18n/composables/useI18n'
 import type { MessageKey } from '../i18n/types'
-import { PRIVACY_DEFAULTS, readPrivacyPrefs, writePrivacyPrefs, type PrivacyPrefs } from '../core/privacy-prefs'
+import { PRIVACY_DEFAULTS, readPrivacyPrefs, writePrivacyPrefs, isPrivacyToggleWired, type PrivacyPrefs } from '../core/privacy-prefs'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -25,6 +25,7 @@ function flash(msg: string) {
 }
 
 function toggle(key: keyof PrivacyPrefs, e: Event) {
+  if (!isPrivacyToggleWired(key)) return
   const on = (e.target as HTMLInputElement).checked
   prefs.value = { ...prefs.value, [key]: on }
   writePrivacyPrefs(prefs.value)
@@ -63,22 +64,25 @@ onMounted(() => { prefs.value = readPrivacyPrefs() })
         <div class="nc-cellgrp">
           <div class="nc-cell nc-cell--switch">
             <span class="nc-cell__label">{{ t('privacy.byNC') }}</span>
-            <label class="nc-switch" @click.stop>
-              <input type="checkbox" :checked="prefs.byNC" :aria-label="t('privacy.byNC')" @change="toggle('byNC', $event)" />
+            <span class="pv-soon">暂未开放</span>
+            <label class="nc-switch nc-switch--disabled" @click.stop>
+              <input type="checkbox" :checked="prefs.byNC" :disabled="true" :aria-label="t('privacy.byNC')" />
               <span class="nc-switch__track"></span>
             </label>
           </div>
           <div class="nc-cell nc-cell--switch">
             <span class="nc-cell__label">{{ t('privacy.byQR') }}</span>
-            <label class="nc-switch" @click.stop>
-              <input type="checkbox" :checked="prefs.byQR" :aria-label="t('privacy.byQR')" @change="toggle('byQR', $event)" />
+            <span class="pv-soon">暂未开放</span>
+            <label class="nc-switch nc-switch--disabled" @click.stop>
+              <input type="checkbox" :checked="prefs.byQR" :disabled="true" :aria-label="t('privacy.byQR')" />
               <span class="nc-switch__track"></span>
             </label>
           </div>
           <div class="nc-cell nc-cell--switch">
             <span class="nc-cell__label">{{ t('privacy.inPlaza') }}</span>
-            <label class="nc-switch" @click.stop>
-              <input type="checkbox" :checked="prefs.inPlaza" :aria-label="t('privacy.inPlaza')" @change="toggle('inPlaza', $event)" />
+            <span class="pv-soon">暂未开放</span>
+            <label class="nc-switch nc-switch--disabled" @click.stop>
+              <input type="checkbox" :checked="prefs.inPlaza" :disabled="true" :aria-label="t('privacy.inPlaza')" />
               <span class="nc-switch__track"></span>
             </label>
           </div>
@@ -107,8 +111,9 @@ onMounted(() => { prefs.value = readPrivacyPrefs() })
           </div>
           <div class="nc-cell nc-cell--switch">
             <span class="nc-cell__label">{{ t('privacy.offlineMsg') }}</span>
-            <label class="nc-switch" @click.stop>
-              <input type="checkbox" :checked="prefs.offlineMsg" :aria-label="t('privacy.offlineMsg')" @change="toggle('offlineMsg', $event)" />
+            <span class="pv-soon">暂未开放</span>
+            <label class="nc-switch nc-switch--disabled" @click.stop>
+              <input type="checkbox" :checked="prefs.offlineMsg" :disabled="true" :aria-label="t('privacy.offlineMsg')" />
               <span class="nc-switch__track"></span>
             </label>
           </div>
@@ -138,4 +143,8 @@ onMounted(() => { prefs.value = readPrivacyPrefs() })
 .nc-cellgrp { border-radius: 12px; overflow: hidden; }
 .nc-cell { min-height: 52px; font-size: 15px; }
 .nc-hint { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.pv-soon { margin-left: auto; margin-right: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; color: var(--text-tertiary); background: var(--bg-subtle); }
+.nc-switch--disabled { opacity: .45; pointer-events: none; }
+.nc-cell--switch { display: flex; align-items: center; }
 </style>
+

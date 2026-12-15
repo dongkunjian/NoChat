@@ -1,13 +1,15 @@
 // 通讯录自备份 + 恢复事件（1031 RECOVER_REQ / 1032 RECOVER_RES）。
-// 中继只看到密文；换设备凭 12 词身份码还原身份 → 1031 广播 → 持有者 1032 自动回传 → 并集合并。
-//
-// 老板 2026-12-02 决策：聊天记录备份「默认关、用户自己开」。
-// 删除铁律：恢复/同步只增不改不删；applyLatest 已改为多来源并集合并，绝不"只取最新一份"。
-import { getIdentity, putContact, putGroup, putMessage, listContacts, listGroups, listMessages, getMsgBackupEnabled } from './db'
+// 中继只看到密文；换设备凭 12 词身份码还原身份 → 1031 广播 → 持有者 1032 自动回传 → 合并关系。
+// 裁决①（2026-12-15）：聊天记录不同步、不备份、不参与找回；找回只恢复身份与关系（联系人/群）。
+// 恢复备份（本地/中继自备份）= 用最新备份覆盖本机联系人/群，本机旧会话消息清空且不并入。
+import {
+  getIdentity, putContact, putGroup, listContacts, listGroups, setSyncRev,
+  clearContacts, clearGroups, clearMessages
+} from './db'
 import { encryptFor, decryptFrom } from './crypto'
 import { buildSignedEvent } from './events'
 import { EVENT_KIND } from './types'
-import type { WireEvent, Contact, Group, Message } from './types'
+import type { WireEvent, Contact, Group } from './types'
 import { DIST_EVENT_KIND, tag } from './distributed-constants'
 import { applyBackupPayload, type BackupPayload } from './recovery'
 import { relay } from './relay'
@@ -15,8 +17,8 @@ import { relay } from './relay'
 export type { BackupPayload } from './recovery'
 export { applyBackupPayload } from './recovery'
 
-/** 1031 RECOVER_REQ：标签 ep=身份代数（非 e），o=归属身份。 */
-export async function publishRecoveryRequest(ownerPub: string, edSeedHex: string, epoch = 1, want: string[] = ['contacts', 'groups', 'posts', 'messages']): Promise<WireEvent> {
+/** 1031 RECOVER_REQ：标签 ep=身份代数（非 e），o=归属身份；只要身份/关系，不要消息。 */
+export async function publishRecoveryRequest(ownerPub: string, edSeedHex: string, epoch = 1, want: string[] = ['contacts', 'groups']): Promise<WireEvent> {
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   return buildSignedEvent(edSeedHex, ownerPub, DIST_EVENT_KIND.RECOVER_REQ,
@@ -26,7 +28,7 @@ export async function publishRecoveryRequest(ownerPub: string, edSeedHex: string
 
 /**
  * 持有者侧：收到 1031 → 自动回传 1032（只发给请求者，不广播）。
- * 这是"持有者自动回传"的实现：无数据者沉默；加密给请求者 ownerPub 对应 xpub。
+ * 只回传联系人/群（关系），不含任何消息。
  */
 export async function publishRecoveryResponse(req: WireEvent, payload: BackupPayload, toXPubHex: string, edSeedHex: string, edPubHex: string): Promise<WireEvent | null> {
   if (req.kind !== DIST_EVENT_KIND.RECOVER_REQ) return null
@@ -39,39 +41,51 @@ export async function publishRecoveryResponse(req: WireEvent, payload: BackupPay
     content)
 }
 
-// 生成并发布一份自备份。通讯录/群/消息变化时调用。
-// includeMessages 默认由 getMsgBackupEnabled 决定（默认关）。
+// 生成并发布一份自备份：只有联系人/群；聊天记录留在原设备，不进备份。
 export async function publishBackup(): Promise<void> {
   const id = await getIdentity()
   if (!id || !relay.hasConnection()) return
-  const withMessages = await getMsgBackupEnabled()
   const payload: BackupPayload = {
-    v: withMessages ? 2 : 1,
+    v: 1,
     contacts: await listContacts(),
     groups: await listGroups(),
     ts: Date.now()
   }
-  if (withMessages) {
-    const convs = new Set<string>()
-    for (const c of payload.contacts) convs.add(c.pubkey)
-    for (const g of payload.groups) convs.add(g.id)
-    convs.add('self')
-    const messages: Message[] = []
-    for (const conv of convs) messages.push(...await listMessages(conv))
-    payload.messages = messages
-  }
   const content = await encryptFor(id.xPubHex, JSON.stringify(payload))
-  // v1 备份事件保持兼容（老端仍可读）；新的恢复走 1031/1032，标签带 ep/o。
   const ev = await buildSignedEvent(id.edSeedHex, id.edPubHex, EVENT_KIND.BACKUP,
-    [['p', id.edPubHex], ['o', id.edPubHex], ['ep', '1'], ['v', String(payload.v)]], content)
+    [['p', id.edPubHex], ['o', id.edPubHex], ['ep', '1'], ['v', '1']], content)
   relayedPublish(ev)
 }
 
 function relayedPublish(ev: WireEvent): void { relay.publish(ev) }
 
 /**
- * 从中继取回所有自备份并**并集合并**（05 规格 §4.5，修正"只取最新一份"单点失败）。
- * 删除 2.4 s 硬等待趋势：事件驱动收齐后合并，不覆盖本地已有数据。
+ * 恢复备份：取 ts 最新的一份自备份，用其覆盖本机联系人/群；旧会话消息清空且不并入。
+ * 旧 v2 备份里的 messages 字段兼容忽略（不再恢复历史消息）。
+ */
+async function replaceWithBackupPayload(payload: BackupPayload): Promise<{ contacts: number; groups: number; messages: number }> {
+  await clearMessages()
+  await clearContacts()
+  await clearGroups()
+  let c = 0, g = 0
+  for (const entry of payload.contacts || []) {
+    if (!entry?.pubkey) continue
+    await putContact(entry)
+    await setSyncRev(`contact:${entry.pubkey}`, entry.addedAt || Date.now())
+    c++
+  }
+  for (const entry of payload.groups || []) {
+    if (!entry?.id) continue
+    await putGroup(entry)
+    await setSyncRev(`group:${entry.id}`, entry.createdAt || Date.now())
+    g++
+  }
+  return { contacts: c, groups: g, messages: 0 }
+}
+
+/**
+ * 从中继取回自备份：解密所有来源，取 ts 最新一份执行「恢复备份」覆盖本机。
+ * 不再并集合并、不再恢复历史消息。
  */
 export async function restoreBackupFromRelay(): Promise<{ contacts: number; groups: number; messages: number } | null> {
   const id = await getIdentity()
@@ -87,7 +101,7 @@ export async function restoreBackupFromRelay(): Promise<{ contacts: number; grou
   return applyLatest(seen, id.xSeedHex)
 }
 
-/** 兼容旧名：多来源并集合并，绝不"只取最新一份"。 */
+/** 恢复备份（兼容旧名）：取最新备份覆盖本机关系数据；旧会话消息不并入。 */
 export async function applyLatest(events: WireEvent[], xSeedHex: string): Promise<{ contacts: number; groups: number; messages: number } | null> {
   if (!events.length) return null
   const payloads: BackupPayload[] = []
@@ -98,15 +112,11 @@ export async function applyLatest(events: WireEvent[], xSeedHex: string): Promis
     } catch { /* 单个损坏包不影响其他来源 */ }
   }
   if (!payloads.length) return null
-  let total = { contacts: 0, groups: 0, messages: 0 }
-  for (const p of payloads) {
-    const part = await applyBackupPayload(p)
-    total = { contacts: total.contacts + part.contacts, groups: total.groups + part.groups, messages: total.messages + part.messages }
-  }
-  return total
+  const latest = payloads.reduce((a, b) => ((b.ts || 0) > (a.ts || 0) ? b : a))
+  return replaceWithBackupPayload(latest)
 }
 
-/** 收到 1032：验签 → 解密 → 并集合并（委托 recovery.handleRecoverRes）。 */
+/** 收到 1032：验签 → 解密 → 只合并联系人/群（委托 recovery.handleRecoverRes）。 */
 export async function handleRecoveryResponse(ev: WireEvent): Promise<boolean> {
   const { verifyEvent } = await import('./events')
   if (ev.kind !== DIST_EVENT_KIND.RECOVER_RES || !(await verifyEvent(ev))) return false

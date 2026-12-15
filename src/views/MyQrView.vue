@@ -17,10 +17,13 @@ import { useAppStore } from '../stores/app'
 import { getProfile } from '../core/db'
 import { makeSpreadCommand } from '../core/spread'
 import { makeQr } from '../core/qr'
+import { deviceType } from '../core/device'
 import { useI18n } from '../i18n/composables/useI18n'
 
 const router = useRouter()
 const store = useAppStore()
+/** 消费端越权：PC/平板不展示扫一扫入口（仅手机端可用相机） */
+const isPhone = deviceType() === 'phone'
 const { t, locale } = useI18n()
 
 const myName = ref('')
@@ -103,7 +106,7 @@ onMounted(build)
         <NcIcon name="arrow-left" :size="20" />
       </button>
       <span class="nc-header__title">{{ t('me.myQr') }}</span>
-      <button class="nc-icon-btn" :aria-label="t('aria.scan')" @click="router.push('/add-friend/scan')">
+      <button v-if="isPhone" class="nc-icon-btn" :aria-label="t('aria.scan')" @click="router.push('/add-friend/scan')">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M4 12v7a1 1 0 0 0 1 1h7" /><path d="M20 12V5a1 1 0 0 0-1-1h-7" />
           <path d="M8 8h8v8H8z" opacity=".55" />
@@ -145,7 +148,7 @@ onMounted(build)
       </div>
 
       <div class="q-acts">
-        <button class="nc-btn q-act q-act--line" @click="router.push('/add-friend/scan')">{{ t('friend.scan.title') }}</button>
+        <button v-if="isPhone" class="nc-btn q-act q-act--line" @click="router.push('/add-friend/scan')">{{ t('friend.scan.title') }}</button>
         <button class="nc-btn nc-btn--primary q-act" :disabled="busy || !qr" @click="saveImage">
           {{ savedFlash ? t('qr.savePressed') : t('me.qrSave') }}
         </button>
@@ -230,3 +233,4 @@ onMounted(build)
 .q-card { border-radius: 12px; border: 1px solid var(--border); }
 .q-act { min-height: 46px; border-radius: 8px; }
 </style>
+

@@ -7,15 +7,15 @@ import NcIcon from '../components/NcIcon.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
+import { deviceType } from '../core/device'
 import { restoreFromPhrase } from '../core/identity'
 import {
   startRecoveryFlow, submitPhrase, handleRecoverRes, cancelRecovery,
-  type RecoverState, type RecoveryHooks
+  type RecoverState, type RecoveryHooks, type RecoveryProgress
 } from '../core/recovery'
 import { DIST_EVENT_KIND } from '../core/distributed-constants'
 import { relay } from '../core/relay'
 import { useI18n } from '../i18n/composables/useI18n'
-import type { MessageKey } from '../i18n/types'
 
 const store = useAppStore()
 const router = useRouter()
@@ -29,30 +29,22 @@ const error = ref('')
 const errorActions = ref<string[]>([])
 const toast = ref('')
 
-// 状态机投影：UI 只读这几个响应式值，不自己判断走哪条路
+// 状态机投影：UI 只读这些真实阶段/计数，不自己编百分比
 const sessionId = ref('')
 const recoverState = ref<RecoverState>('idle')
-const percent = ref(0)
-const merged = ref({ contacts: 0, groups: 0, posts: 0, messages: 0 })
+const progress = ref<RecoveryProgress>({ stage: 'idle', roundsSent: 0, responsesReceived: 0, contacts: 0, groups: 0 })
 /** 扫码等待态是否已被跳过：状态机自动降级（30s）或用户主动点「直接输入身份码」 */
 const phraseMode = ref(false)
+/** PC / 平板消费端：/recovery 一律降级为「请在手机上操作」 */
+const blocked = ref(false)
 
-const STATE_HINT: Record<RecoverState, MessageKey> = {
-  idle: 'recovery.state.idle',
-  awaiting_handoff: 'recovery.state.awaiting',
-  phrase_entered: 'recovery.state.phraseEntered',
-  phrase_error: 'recovery.state.phraseError',
-  derived: 'recovery.state.derived',
-  announcing: 'recovery.state.announcing',
-  collecting: 'recovery.state.collecting',
-  merging: 'recovery.state.merging',
-  partial_ready: 'recovery.state.partialReady',
-  partial: 'recovery.state.partial',
-  complete: 'recovery.state.complete',
-  degraded_empty: 'recovery.state.degradedEmpty',
-  failed_offline: 'recovery.state.failedOffline',
-  failed_no_data: 'recovery.state.failedNoData'
-}
+const STEPS = [
+  { key: 'derived', label: '派生身份' },
+  { key: 'announcing', label: '广播请求' },
+  { key: 'collecting', label: '收集回传' },
+  { key: 'merging', label: '整理关系' },
+  { key: 'complete', label: '完成' }
+] as const
 
 const hooks: RecoveryHooks = {
   onState: (s, session) => {
@@ -60,10 +52,7 @@ const hooks: RecoveryHooks = {
     sessionId.value = session.id
     if (s !== 'idle' && s !== 'awaiting_handoff') phraseMode.value = true
   },
-  onProgress: (p) => {
-    percent.value = p.percent
-    merged.value = { contacts: p.contacts, groups: p.groups, posts: p.posts, messages: p.messages }
-  },
+  onProgress: (p) => { progress.value = p },
   onError: (e) => {
     error.value = e.message
     errorActions.value = e.actions || []
@@ -71,32 +60,60 @@ const hooks: RecoveryHooks = {
   }
 }
 
-const statusHint = computed(() => {
-  // 用户提前选了输入路径时，状态机还在等扫码，但文案不该再让人去等
+const stageTitle = computed(() => {
   if (phraseMode.value && (recoverState.value === 'idle' || recoverState.value === 'awaiting_handoff')) {
-    return STATE_HINT.phrase_entered
+    return '等待输入 12 词身份码'
   }
-  return STATE_HINT[recoverState.value]
+  const map: Record<RecoverState, string> = {
+    idle: '尚未开始找回',
+    awaiting_handoff: '等待旧设备扫码交接',
+    phrase_entered: '等待输入 12 词身份码',
+    phrase_error: '身份码不对，请检查后重新输入',
+    derived: '正在从身份码派生密钥',
+    announcing: '正在连接转话站并广播找回请求',
+    collecting: `正在收集好友与群备份（已广播 ${progress.value.roundsSent} 轮）`,
+    merging: '正在整理收到的关系数据',
+    partial_ready: '已收到部分关系数据，仍可继续',
+    partial: '已收到部分关系数据，仍可继续',
+    complete: '成功：身份与关系已找回',
+    degraded_empty: '暂未收到关系数据，身份可用',
+    failed_offline: '失败：无法连接转话站',
+    failed_no_data: '失败：未找到任何关系备份'
+  }
+  return map[recoverState.value]
 })
 const showScanning = computed(() => !phraseMode.value &&
   (recoverState.value === 'idle' || recoverState.value === 'awaiting_handoff'))
-const showProgress = computed(() => percent.value > 0)
-/** 设计稿 NC-247 的进度标签：「可进入 · 30%」「失败 · 0%」「部分完成 · 85%」 */
-const stateBadge = computed(() => {
-  const params = { percent: percent.value }
-  if (recoverState.value === 'degraded_empty') return t('recovery.badge.enter', params)
-  if (recoverState.value === 'failed_offline' || recoverState.value === 'failed_no_data') return t('recovery.badge.fail', params)
-  if (recoverState.value === 'partial' || recoverState.value === 'partial_ready') return t('recovery.badge.partial', params)
-  if (recoverState.value === 'complete') return t('recovery.badge.complete', params)
+const started = computed(() => ['derived', 'announcing', 'collecting', 'merging', 'partial_ready', 'partial', 'complete', 'degraded_empty'].includes(recoverState.value))
+const showProgress = computed(() => started.value)
+const stepIndex = computed(() => {
+  const s = recoverState.value
+  if (s === 'derived') return 0
+  if (s === 'announcing') return 1
+  if (s === 'collecting' || s === 'degraded_empty') return 2
+  if (s === 'merging' || s === 'partial_ready' || s === 'partial') return 3
+  if (s === 'complete') return 4
+  return 0
+})
+/** 三态徽标：进行中 / 成功 / 失败（不编百分比） */
+const statusBadge = computed(() => {
+  const s = recoverState.value
+  if (s === 'complete') return '成功 · 已完成'
+  if (s === 'failed_offline' || s === 'failed_no_data') return '失败'
+  if (started.value && s !== 'degraded_empty') return '进行中'
+  if (s === 'degraded_empty') return '进行中 · 身份可用'
   return ''
+})
+const progressSummary = computed(() => {
+  const p = progress.value
+  return `已广播 ${p.roundsSent}/3 轮 · 已收到 ${p.responsesReceived} 份回传 · 联系人 +${p.contacts} · 群 +${p.groups}`
 })
 const failedState = computed(() => recoverState.value === 'failed_offline' || recoverState.value === 'failed_no_data')
 
 async function retryRecovery() {
   error.value = ''
   errorActions.value = []
-  percent.value = 0
-  merged.value = { contacts: 0, groups: 0, posts: 0, messages: 0 }
+  progress.value = { stage: 'idle', roundsSent: 0, responsesReceived: 0, contacts: 0, groups: 0 }
   const s = await startRecoveryFlow({ hooks })
   sessionId.value = s.id
 }
@@ -125,6 +142,7 @@ async function paste() {
 let offRecoverRes: (() => void) | null = null
 
 onMounted(() => {
+  if (deviceType() !== 'phone') { blocked.value = true; return }
   // 入口自动选择：无身份 → 等扫码 30s → 状态机自己降级，页面不替用户判断
   void startRecoveryFlow({ hooks })
   // 1032 自动回传：交给状态机验签/解密/并集合并，进度通过 hooks 推到界面
@@ -194,25 +212,32 @@ async function restore() {
     </header>
 
     <div class="nc-page__body nc-page__scroll nc-subpage">
+      <div v-if="blocked" class="nc-recover-blocked" role="alert">
+        <p class="nc-recover-blocked__title">请在手机上操作</p>
+        <p class="nc-recover-hint">找回身份只支持手机端；电脑和平板为消费端，不承担找回操作。请用手机打开 NoChat 输入 12 词身份码，或在电脑/平板上使用「输入身份码接入」。</p>
+        <button class="nc-btn nc-btn--primary nc-btn--block" @click="router.back()">返回</button>
+      </div>
+      <template v-else>
       <h2 class="nc-subpage__h2">{{ t('recovery.title') }}</h2>
 
       <!-- 当前状态：14 态状态机投影，30s 无扫码应答自动降级到 12 词身份码 -->
       <div class="nc-recover-status" role="status" aria-live="polite" :class="{ 'nc-recover-status--fail': failedState }">
         <span class="nc-recover-status__dot" :class="{ 'nc-recover-status__dot--busy': !canEnter }"></span>
         <span class="nc-recover-status__text">
-          <span v-if="stateBadge" class="nc-recover-status__badge">{{ stateBadge }}</span>
-          {{ t(statusHint) }}
+          <span v-if="statusBadge" class="nc-recover-status__badge">{{ statusBadge }}</span>
+          {{ stageTitle }}
         </span>
       </div>
 
-      <!-- 进度：1032 回传后的并集合并结果 -->
-      <div v-if="showProgress" class="nc-recover-progress">
-        <div class="nc-recover-progress__bar">
-          <span class="nc-recover-progress__fill" :style="{ width: percent + '%' }"></span>
+      <!-- 真实阶段进度：只展示状态机实际处于的阶段 + 实际广播轮数/回传份数/新增关系数，不显示假百分比 -->
+      <div v-if="showProgress" class="nc-recover-progress" role="group" aria-label="找回进度">
+        <ol class="nc-recover-steps">
+          <li v-for="(st, i) in STEPS" :key="st.key" :class="{ 'is-done': i < stepIndex, 'is-current': i === stepIndex }">{{ st.label }}</li>
+        </ol>
+        <div class="nc-recover-progress__bar" role="progressbar" :aria-valuemin="1" :aria-valuemax="STEPS.length" :aria-valuenow="stepIndex + 1" :aria-valuetext="stageTitle">
+          <span class="nc-recover-progress__fill" :style="{ width: ((stepIndex + 1) / STEPS.length * 100) + '%' }"></span>
         </div>
-        <div class="nc-recover-progress__meta">
-          {{ t('recovery.progress', { percent, contacts: merged.contacts, groups: merged.groups, posts: merged.posts, messages: merged.messages }) }}
-        </div>
+        <div class="nc-recover-progress__meta">{{ progressSummary }}</div>
       </div>
 
       <!-- 扫码交接等待态：可手动提前输入身份码，不点也会在 30s 后自动降级 -->
@@ -265,6 +290,7 @@ async function restore() {
         <p>{{ t('common.honest.loseWarning') }}</p>
         <p>{{ t('recovery.honest.last') }}</p>
       </div>
+      </template>
     </div>
     <div v-if="toast" class="nc-toast">{{ toast }}</div>
   </section>
@@ -336,4 +362,13 @@ async function restore() {
 .nc-subpage { padding: 24px 16px; }
 .nc-phrase-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .nc-phrase-grid__w { min-height: 48px; border-radius: 8px; background: var(--bg-subtle); color: var(--text); }
+.nc-recover-steps { display: flex; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 12px; color: var(--text-tertiary); }
+.nc-recover-steps li { flex: 1; text-align: center; padding: 4px 2px; border-radius: 6px; background: var(--bg-subtle); }
+.nc-recover-steps li.is-done { color: var(--text-secondary); }
+.nc-recover-steps li.is-current { color: var(--primary); font-weight: 600; background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.nc-recover-blocked { padding: 28px 4px; text-align: center; }
+.nc-recover-blocked__title { margin: 0 0 8px; font-size: 18px; font-weight: 600; color: var(--text); }
+.nc-recover-hint { margin: 0 0 16px; font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
 </style>
+
+

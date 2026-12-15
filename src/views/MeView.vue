@@ -12,9 +12,12 @@ import { probeNetworkVersion } from '../core/version-beacon'
 import { relay } from '../core/relay'
 import { useI18n } from '../i18n/composables/useI18n'
 import { areaShort } from '../core/meet-regions'
+import { deviceType } from '../core/device'
 
 const store = useAppStore()
 const router = useRouter()
+/** 消费端越权：PC/平板不展示扫一扫入口（仅手机端可用相机） */
+const isPhone = deviceType() === 'phone'
 const { t } = useI18n()
 const checking = ref(false)
 const updateInfo = ref<UpdateInfo | null>(null)
@@ -322,7 +325,7 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
           <input v-else v-model="pushGatewayUrl" class="nc-cell__input" @keyup.enter="savePushGateway" @keyup.esc="pushGatewayEdit = false" />
           <button v-if="!pushGatewayEdit" class="nc-push-test" @click="doPushTest">{{ t('me.push.test') }}</button>
         </div>
-        <div class="nc-cell" role="button" tabindex="0" @click="router.push('/add-friend/scan')">
+        <div v-if="isPhone" class="nc-cell" role="button" tabindex="0" @click="router.push('/add-friend/scan')">
           <span class="nc-cell__label">{{ t('friend.scan.title') }}</span>
           <NcIcon class="nc-cell__chev" name="chevron-right" :size="18" />
         </div>
@@ -451,3 +454,4 @@ onActivated(() => { loadMyProfile(); void store.meetRefresh() })
 .nc-meet-entry__sub { color: var(--text-tertiary); font-size: 11px; }
 .nc-meet-entry__badge { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--primary); color: var(--on-primary); font-size: 10px; line-height: 16px; text-align: center; }
 </style>
+

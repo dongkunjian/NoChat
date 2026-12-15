@@ -27,6 +27,13 @@ export const PRIVACY_DEFAULTS: PrivacyPrefs = {
   offlineMsg: true,
 }
 
+/** 尚未接真实核心逻辑的四项：UI 必须置灰并标注「暂未开放」，不得只写 localStorage 假装生效。 */
+export const PRIVACY_UNSUPPORTED_KEYS: ReadonlyArray<keyof PrivacyPrefs> = ['byNC', 'byQR', 'inPlaza', 'offlineMsg']
+
+export function isPrivacyToggleWired(key: keyof PrivacyPrefs): boolean {
+  return !PRIVACY_UNSUPPORTED_KEYS.includes(key)
+}
+
 export function readPrivacyPrefs(): PrivacyPrefs {
   const out: PrivacyPrefs = { ...PRIVACY_DEFAULTS }
   try {
@@ -47,3 +54,4 @@ export function readPrivacyPrefs(): PrivacyPrefs {
 export function writePrivacyPrefs(p: PrivacyPrefs): void {
   try { localStorage.setItem(PRIVACY_PREF_KEY, JSON.stringify(p)) } catch { /* 存不下不影响本次生效 */ }
 }
+

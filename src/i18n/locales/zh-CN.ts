@@ -213,10 +213,10 @@ export const zhCN = {
   'recovery.state.derived': '正在从身份码派生密钥…',
   'recovery.state.announcing': '广播中 · 正在向网络广播找回请求…',
   'recovery.state.collecting': '收集中 · 正在收集好友与群聊备份… 等待其他设备回传',
-  'recovery.state.merging': '合并中 · 解密并合并备份集合…',
+  'recovery.state.merging': '整理中 · 正在整理回传的好友与群关系…',
   'recovery.state.partialReady': '部分完成 · 部分数据已找回，仍可继续',
   'recovery.state.partial': '部分完成 · 部分数据已找回，仍可继续',
-  'recovery.state.complete': '完成 · 身份与数据已全部找回',
+  'recovery.state.complete': '完成 · 身份与关系已找回（不含历史消息）',
   'recovery.state.degradedEmpty': '暂未找到数据，但身份可用',
   'recovery.state.failedOffline': '设备离线，无法连接网络',
   'recovery.state.failedNoData': '网络中没有找到你的备份',
@@ -1450,3 +1450,4 @@ export const zhCN = {
   'me.profile.privacyHint': '这些信息只有你的好友能看到。',
   'me.profile.copyHint': '点击号码即可复制',
 } as const
+

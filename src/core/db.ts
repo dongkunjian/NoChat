@@ -178,12 +178,14 @@ export async function putContact(c: Contact) { (await db()).put('contacts', c) }
 export async function getContact(pubkey: string) { return (await db()).get('contacts', pubkey) }
 export async function listContacts(): Promise<Contact[]> { return (await db()).getAll('contacts') }
 export async function delContact(pubkey: string) { (await db()).delete('contacts', pubkey) }
+export async function clearContacts(): Promise<void> { await (await db()).clear('contacts') }
 
 // --- groups ---
 export async function putGroup(g: Group) { (await db()).put('groups', g) }
 export async function getGroup(id: string) { return (await db()).get('groups', id) }
 export async function listGroups(): Promise<Group[]> { return (await db()).getAll('groups') }
 export async function delGroup(id: string) { (await db()).delete('groups', id) }
+export async function clearGroups(): Promise<void> { await (await db()).clear('groups') }
 
 // --- messages ---
 export async function putMessage(m: Message) { (await db()).put('messages', m) }
@@ -202,6 +204,7 @@ export async function listMessagesByClientId(clientId: string): Promise<Message[
   return d.getAllFromIndex('messages', 'by-clientid', clientId)
 }
 export async function delMessage(id: string) { (await db()).delete('messages', id) }
+export async function clearMessages(): Promise<void> { await (await db()).clear('messages') }
 export async function delMessagesByConv(convId: string): Promise<void> {
   const d = await db()
   const tx = d.transaction('messages', 'readwrite')
@@ -461,3 +464,4 @@ export async function importRecovery(data: any) {
   for (const g of data.groups || []) await putGroup(g)
   for (const r of data.relays || []) await putRelay(r)
 }
+

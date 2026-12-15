@@ -22,12 +22,15 @@ import { useQrScanner } from '../core/qrScan'
 import { useAppStore } from '../stores/app'
 import { useI18n } from '../i18n/composables/useI18n'
 import { looksLikeGroupInviteCode, parseGroupInviteCode } from '../core/group'
+import { deviceType } from '../core/device'
 import jsQR from '../core/vendor/jsQR.esm.js'
 import NcIcon from '../components/NcIcon.vue'
 
 const router = useRouter()
 const store = useAppStore()
 const { t } = useI18n()
+/** 消费端越权：扫一扫仅手机端可用；PC/平板直接访问时降级为提示，不打开相机 */
+const blocked = deviceType() !== 'phone'
 
 /** scan=正常取景；ok=好友请求已发出；fail=码像名片但验签不过 */
 type Phase = 'scan' | 'ok' | 'fail'
@@ -441,7 +444,7 @@ async function onCode(raw: string) {
   void resume()
 }
 
-onMounted(() => { void resume() })
+onMounted(() => { if (blocked) return; void resume() })
 onUnmounted(() => {
   clearHold()
   clearAlbumTip()
@@ -450,8 +453,15 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <div v-if="blocked" class="nc-scan nc-scan--blocked" role="alert">
+    <div class="nc-scan__fallback-body">
+      <p class="nc-scan__fallback-title">请在手机上操作</p>
+      <p class="nc-scan__fallback-desc">扫一扫只支持手机端；电脑和平板为消费端，不能打开摄像头扫码。</p>
+      <button type="button" class="nc-scan__cta" @click="router.back()">返回</button>
+    </div>
+  </div>
   <!-- 全屏相机：fixed inset:0 盖住整个视口（含底部 tabbar），z-index 高于现有最高层 80 -->
-  <div class="nc-scan" :class="{ 'nc-scan--fallback': camError }" @click="retry">
+  <div v-else class="nc-scan" :class="{ 'nc-scan--fallback': camError }" @click="retry">
     <video ref="videoEl" class="nc-scan__video" playsinline muted></video>
 
     <!-- 相册输入始终在 DOM 里：取景态与 NC-407 / NC-408 两个兜底态共用同一个 input，不依赖相机 -->
@@ -833,3 +843,4 @@ onUnmounted(() => {
 .nc-scan-view { background: #000; color: #fff; }
 
 /* 批次2视觉接线 */</style>
+
