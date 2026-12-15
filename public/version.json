@@ -1,7 +1,7 @@
 {
-  "version": "0.6.12",
+  "version": "0.7.0",
   "protocol": 1,
-  "notes": "本版修复「logo 加载极慢」（2026-12-15 老板反馈）。一、主站各端页面 logo 早已统一为设计稿矢量 nc-logo-vector.svg；排查发现离线种子页 nochat-seed.html 仍把 175KB 的 nc-round-v5.png 转成 base64 内联 3 份（favicon / window.__NC_LOGO__ / manifest，共约 690KB），并覆盖全站 logo，导致种子页每个 logo 都在解码大 PNG。现在种子页改用设计稿矢量 SVG（只内联 1 份，favicon 与 manifest 运行时复用同一份），种子文件从 2.76MB 瘦身到 2.07MB。二、Service Worker 预缓存不再携带安装用大 PNG（512/180/maskable，约 390KB），只预缓存矢量 logo；预缓存体积明显下降。三、通知图标/角标从 512/179KB 大图改为 192（47KB）。协议不变(protocol=1)，向后兼容。",
+  "notes": "本版是「跨设备永远收不到」的根因修复（2026-12-15 线上取证）：公网中继只认 Nostr 标准 secp256k1/BIP340 签名与 pubkey 字段，旧版用 Ed25519 签名、字段名用 pub，事件被中继直接拒收（invalid: pubkey / signature is wrong）。现在签名改为 secp256k1（BIP340），线格式改为标准 pubkey（内部字段不变），实测中继回执 OK true。影响：① iOS 13 及以下不再支持（缺 BigInt，会给升级提示页）；② NC号 随新公钥变化；③ 已有身份按同一 12 词自动迁移到新公钥，无需重新输入身份码。本版同时包含：logo 矢量修复（0.6.12）、安装引导/接入方式/登录码全族接线、PC 品牌首屏重做（NC-425/426）、页面审查 P0 第一批。协议号不变(protocol=1)。",
   "downloads": [
     "https://mynochat.github.io/NoChat/"
   ],
